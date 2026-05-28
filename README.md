@@ -1,36 +1,77 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Patrimoine App
+
+Local-first Next.js app for family wealth tracking.
+
+This repo is the clean rewrite of the previous PyQt project. The legacy app remains the calculation reference while the new product experience is rebuilt progressively.
+
+## Stack
+
+- Next.js 16
+- React 19
+- TypeScript
+- SQLite via `better-sqlite3`
+- Tailwind CSS
+- Vitest
 
 ## Getting Started
 
-First, run the development server:
+Install dependencies:
+
+```bash
+npm install
+```
+
+Create the local SQLite database:
+
+```bash
+npm run db:migrate
+```
+
+Seed demo data:
+
+```bash
+npm run db:seed
+```
+
+Run the app:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Checks
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run lint
+npm run test -- --run
+npm run build
+```
 
-## Learn More
+## Local Data
 
-To learn more about Next.js, take a look at the following resources:
+The app writes local data to:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```text
+data/patrimoine.db
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+SQLite databases, imports, exports, and environment files are ignored by Git.
 
-## Deploy on Vercel
+## Current Scope
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Implemented foundation:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- local Next.js app
+- centralized SQLite access
+- demo seed
+- dashboard metrics
+- first dashboard shell
+
+Next priorities:
+
+- harden the dashboard data model
+- add Bankin CSV preview/import
+- add account and transaction screens
+- map legacy metrics one by one
