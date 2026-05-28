@@ -28,7 +28,7 @@ const seed = db.transaction(() => {
   const checking = insertAccount.run(personId, "Compte courant", "checking", "EUR", "Banque Demo", 420_000);
   const savings = insertAccount.run(personId, "Livret", "savings", "EUR", "Banque Demo", 8_500_000);
   const broker = insertAccount.run(personId, "CTO", "brokerage", "EUR", "Courtier Demo", 24_000_000);
-  const mortgage = insertAccount.run(personId, "Credit immobilier", "loan", "EUR", "Banque Demo", -180_000_000);
+  const mortgage = insertAccount.run(personId, "Credit immobilier", "loan", "EUR", "Banque Demo", -18_000_000);
 
   const insertTransaction = db.prepare(`
     INSERT INTO transactions(account_id, person_id, booked_at, label, category, direction, amount_cents, source)
