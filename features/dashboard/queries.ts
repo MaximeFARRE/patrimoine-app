@@ -128,6 +128,17 @@ function emptyDashboardData(): DashboardData {
       monthInflowCents: 0,
       monthOutflowCents: 0,
       monthSavingsCents: 0,
+      trailingTwelveMonthInflowCents: 0,
+      trailingTwelveMonthOutflowCents: 0,
+      trailingTwelveMonthSavingsCents: 0,
+      trailingTwelveMonthSavingsRate: null,
+      cashflowCoverageMonths: 0,
+      latestTransactionDate: null,
+      allocation: [
+        { label: "Liquidites", valueCents: 0, share: 0 },
+        { label: "Investi", valueCents: 0, share: 0 },
+        { label: "Dette", valueCents: 0, share: 0 },
+      ],
     },
     recentTransactions: [],
   };

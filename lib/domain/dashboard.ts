@@ -21,6 +21,19 @@ export type DashboardSummary = {
   monthInflowCents: number;
   monthOutflowCents: number;
   monthSavingsCents: number;
+  trailingTwelveMonthInflowCents: number;
+  trailingTwelveMonthOutflowCents: number;
+  trailingTwelveMonthSavingsCents: number;
+  trailingTwelveMonthSavingsRate: number | null;
+  cashflowCoverageMonths: number;
+  latestTransactionDate: string | null;
+  allocation: AllocationSlice[];
+};
+
+export type AllocationSlice = {
+  label: "Liquidites" | "Investi" | "Dette";
+  valueCents: number;
+  share: number;
 };
 
 const LIQUID_ACCOUNT_TYPES = new Set(["checking", "savings"]);
@@ -71,6 +84,11 @@ export function computeDashboardSummary(
   const monthTransactions = transactions.filter((transaction) => transaction.bookedAt.startsWith(month));
   const monthInflowCents = sumTransactions(monthTransactions, "inflow");
   const monthOutflowCents = sumTransactions(monthTransactions, "outflow");
+  const trailingTransactions = filterTrailingTwelveMonths(transactions, month);
+  const trailingTwelveMonthInflowCents = sumTransactions(trailingTransactions, "inflow");
+  const trailingTwelveMonthOutflowCents = sumTransactions(trailingTransactions, "outflow");
+  const trailingTwelveMonthSavingsCents = trailingTwelveMonthInflowCents - trailingTwelveMonthOutflowCents;
+  const allocation = computeAllocation(liquidAssetsCents, investedAssetsCents, debtCents);
 
   return {
     netWorthCents: [...balances.values()].reduce((total, balance) => total + balance, 0),
@@ -80,6 +98,14 @@ export function computeDashboardSummary(
     monthInflowCents,
     monthOutflowCents,
     monthSavingsCents: monthInflowCents - monthOutflowCents,
+    trailingTwelveMonthInflowCents,
+    trailingTwelveMonthOutflowCents,
+    trailingTwelveMonthSavingsCents,
+    trailingTwelveMonthSavingsRate:
+      trailingTwelveMonthInflowCents > 0 ? trailingTwelveMonthSavingsCents / trailingTwelveMonthInflowCents : null,
+    cashflowCoverageMonths: countCoveredMonths(trailingTransactions),
+    latestTransactionDate: getLatestTransactionDate(transactions),
+    allocation,
   };
 }
 
@@ -87,4 +113,52 @@ function sumTransactions(transactions: DashboardTransaction[], direction: Dashbo
   return transactions
     .filter((transaction) => transaction.direction === direction)
     .reduce((total, transaction) => total + transaction.amountCents, 0);
+}
+
+function filterTrailingTwelveMonths(transactions: DashboardTransaction[], month: string): DashboardTransaction[] {
+  const monthStart = new Date(`${month}-01T00:00:00.000Z`);
+  const firstMonth = new Date(monthStart);
+  firstMonth.setUTCMonth(firstMonth.getUTCMonth() - 11);
+  const firstMonthKey = firstMonth.toISOString().slice(0, 7);
+
+  return transactions.filter((transaction) => {
+    const transactionMonth = transaction.bookedAt.slice(0, 7);
+    return transactionMonth >= firstMonthKey && transactionMonth <= month;
+  });
+}
+
+function countCoveredMonths(transactions: DashboardTransaction[]): number {
+  return new Set(transactions.map((transaction) => transaction.bookedAt.slice(0, 7))).size;
+}
+
+function getLatestTransactionDate(transactions: DashboardTransaction[]): string | null {
+  if (transactions.length === 0) {
+    return null;
+  }
+
+  return transactions.reduce((latest, transaction) =>
+    transaction.bookedAt > latest ? transaction.bookedAt : latest,
+  transactions[0].bookedAt);
+}
+
+function computeAllocation(
+  liquidAssetsCents: number,
+  investedAssetsCents: number,
+  debtCents: number,
+): AllocationSlice[] {
+  const slices: AllocationSlice[] = [
+    { label: "Liquidites", valueCents: Math.max(liquidAssetsCents, 0), share: 0 },
+    { label: "Investi", valueCents: Math.max(investedAssetsCents, 0), share: 0 },
+    { label: "Dette", valueCents: Math.max(debtCents, 0), share: 0 },
+  ];
+  const total = slices.reduce((sum, slice) => sum + slice.valueCents, 0);
+
+  if (total === 0) {
+    return slices;
+  }
+
+  return slices.map((slice) => ({
+    ...slice,
+    share: slice.valueCents / total,
+  }));
 }
