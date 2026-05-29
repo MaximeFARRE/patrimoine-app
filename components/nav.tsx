@@ -1,33 +1,35 @@
 import { BarChart3, Database, Landmark, LineChart, PieChart, Wallet } from "lucide-react";
+import Link from "next/link";
 
 const items = [
-  { label: "Vue d'ensemble", icon: BarChart3, active: true },
-  { label: "Comptes", icon: Wallet },
-  { label: "Flux", icon: PieChart },
-  { label: "Portefeuille", icon: Landmark },
-  { label: "Projections", icon: LineChart },
-  { label: "Donnees", icon: Database },
+  { label: "Vue d'ensemble", icon: BarChart3, href: "/" },
+  { label: "Comptes", icon: Wallet, href: "/comptes" },
+  { label: "Flux", icon: PieChart, href: "/flux" },
+  { label: "Portefeuille", icon: Landmark, href: "/portefeuille" },
+  { label: "Projections", icon: LineChart, href: "/projections" },
+  { label: "Donnees", icon: Database, href: "/donnees" },
 ];
 
-export function Nav() {
+export function Nav({ activeHref }: { activeHref: string }) {
   return (
     <nav className="flex flex-col gap-1" aria-label="Navigation principale">
       {items.map((item) => {
         const Icon = item.icon;
+        const isActive = item.href === activeHref;
 
         return (
-          <button
+          <Link
             className={`flex h-10 items-center gap-3 rounded-md px-3 text-left text-sm font-medium transition ${
-              item.active
+              isActive
                 ? "bg-slate-950 text-white"
                 : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"
             }`}
+            href={item.href}
             key={item.label}
-            type="button"
           >
             <Icon aria-hidden="true" className="size-4" />
             <span>{item.label}</span>
-          </button>
+          </Link>
         );
       })}
     </nav>

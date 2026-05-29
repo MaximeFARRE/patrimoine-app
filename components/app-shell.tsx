@@ -1,6 +1,6 @@
 import { Nav } from "./nav";
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ activeHref, children }: { activeHref: string; children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-950">
       <div className="grid min-h-screen grid-cols-1 lg:grid-cols-[260px_1fr]">
@@ -9,7 +9,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <p className="text-xs font-semibold uppercase text-slate-500">Patrimoine</p>
             <h1 className="mt-1 text-xl font-semibold">Pilotage familial</h1>
           </div>
-          <Nav />
+          <Nav activeHref={activeHref} />
         </aside>
         <main className="min-w-0">{children}</main>
       </div>
