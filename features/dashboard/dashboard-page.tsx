@@ -1,7 +1,7 @@
-import { ArrowDownRight, ArrowUpRight, BadgeEuro, CircleDollarSign } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, BadgeEuro, CircleDollarSign, Clock3, ShieldCheck } from "lucide-react";
 
 import { getDashboardData } from "@/features/dashboard/queries";
-import { formatEuros, formatSignedEuros } from "@/lib/domain/format";
+import { formatEuros, formatPercent, formatSignedEuros } from "@/lib/domain/format";
 
 const formatter = new Intl.DateTimeFormat("fr-FR", {
   day: "2-digit",
@@ -12,13 +12,16 @@ const formatter = new Intl.DateTimeFormat("fr-FR", {
 export function DashboardPage() {
   const data = getDashboardData();
   const { summary } = data;
+  const latestTransactionLabel = summary.latestTransactionDate
+    ? formatter.format(new Date(summary.latestTransactionDate))
+    : "Aucune operation";
 
   return (
     <div className="px-5 py-5 lg:px-8 lg:py-7">
       <header className="mb-7 flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-sm font-medium text-slate-500">{data.personName}</p>
-          <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">Vue ensemble</h2>
+          <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">{"Vue d'ensemble"}</h2>
         </div>
         <div className="flex items-center gap-2 text-sm text-slate-500">
           <BadgeEuro aria-hidden="true" className="size-4" />
@@ -48,6 +51,15 @@ export function DashboardPage() {
             <FlowMetric icon="out" label="Sorties" value={formatEuros(summary.monthOutflowCents)} />
             <FlowMetric icon="net" label="Epargne" value={formatSignedEuros(summary.monthSavingsCents)} />
           </div>
+
+          <div className="mt-5 grid gap-3 border-t border-slate-100 pt-5 md:grid-cols-3">
+            <CompactMetric label="Epargne 12 mois" value={formatSignedEuros(summary.trailingTwelveMonthSavingsCents)} />
+            <CompactMetric
+              label="Taux epargne 12 mois"
+              value={summary.trailingTwelveMonthSavingsRate === null ? "n/a" : formatPercent(summary.trailingTwelveMonthSavingsRate)}
+            />
+            <CompactMetric label="Mois couverts" value={`${summary.cashflowCoverageMonths}/12`} />
+          </div>
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white p-5">
@@ -72,6 +84,29 @@ export function DashboardPage() {
                 </p>
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="mt-6 grid gap-6 xl:grid-cols-[1fr_380px]">
+        <div className="rounded-lg border border-slate-200 bg-white p-5">
+          <h3 className="text-lg font-semibold">Allocation simple</h3>
+          <div className="mt-5 space-y-4">
+            {summary.allocation.map((slice) => (
+              <AllocationRow key={slice.label} label={slice.label} value={formatEuros(slice.valueCents)} share={slice.share} />
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-slate-200 bg-white p-5">
+          <div className="mb-4 flex items-center gap-2">
+            <ShieldCheck aria-hidden="true" className="size-5 text-emerald-700" />
+            <h3 className="text-lg font-semibold">Qualite des donnees</h3>
+          </div>
+          <div className="space-y-3 text-sm">
+            <StatusLine icon={<Clock3 aria-hidden="true" className="size-4" />} label="Derniere operation" value={latestTransactionLabel} />
+            <StatusLine label="Couverture cashflow" value={`${summary.cashflowCoverageMonths} mois sur 12`} />
+            <StatusLine label="Source actuelle" value="SQLite local demo" />
           </div>
         </div>
       </section>
@@ -101,6 +136,43 @@ function FlowMetric({ icon, label, value }: { icon: "in" | "out" | "net"; label:
         <span>{label}</span>
       </div>
       <p className="text-xl font-semibold text-slate-950">{value}</p>
+    </div>
+  );
+}
+
+function CompactMetric({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <p className="text-xs font-medium uppercase text-slate-500">{label}</p>
+      <p className="mt-1 text-lg font-semibold text-slate-950">{value}</p>
+    </div>
+  );
+}
+
+function AllocationRow({ label, value, share }: { label: string; value: string; share: number }) {
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between gap-4 text-sm">
+        <span className="font-medium text-slate-700">{label}</span>
+        <span className="text-slate-500">
+          {value} · {formatPercent(share)}
+        </span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+        <div className="h-full rounded-full bg-slate-950" style={{ width: `${Math.round(share * 100)}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function StatusLine({ icon, label, value }: { icon?: React.ReactNode; label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-4 rounded-md bg-slate-50 px-3 py-2">
+      <span className="flex items-center gap-2 text-slate-500">
+        {icon}
+        {label}
+      </span>
+      <span className="font-medium text-slate-950">{value}</span>
     </div>
   );
 }
