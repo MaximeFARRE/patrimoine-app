@@ -4,6 +4,7 @@ import Link from "next/link";
 const items = [
   { label: "Vue d'ensemble", icon: BarChart3, href: "/" },
   { label: "Comptes", icon: Wallet, href: "/comptes" },
+  { label: "Transactions", icon: PieChart, href: "/transactions" },
   { label: "Flux", icon: PieChart, href: "/flux" },
   { label: "Portefeuille", icon: Landmark, href: "/portefeuille" },
   { label: "Projections", icon: LineChart, href: "/projections" },
