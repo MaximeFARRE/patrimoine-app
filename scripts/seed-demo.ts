@@ -28,7 +28,7 @@ const seed = db.transaction(() => {
   const checking = insertAccount.run(personId, "Compte courant", "checking", "EUR", "Banque Demo", 420_000);
   const savings = insertAccount.run(personId, "Livret", "savings", "EUR", "Banque Demo", 8_500_000);
   const broker = insertAccount.run(personId, "CTO", "brokerage", "EUR", "Courtier Demo", 24_000_000);
-  const mortgage = insertAccount.run(personId, "Credit immobilier", "loan", "EUR", "Banque Demo", -18_000_000);
+  insertAccount.run(personId, "Credit immobilier", "loan", "EUR", "Banque Demo", -18_000_000);
 
   const insertTransaction = db.prepare(`
     INSERT INTO transactions(account_id, person_id, booked_at, label, category, direction, amount_cents, source)
@@ -38,8 +38,6 @@ const seed = db.transaction(() => {
   const checkingId = Number(checking.lastInsertRowid);
   const savingsId = Number(savings.lastInsertRowid);
   const brokerId = Number(broker.lastInsertRowid);
-  const mortgageId = Number(mortgage.lastInsertRowid);
-
   const rows = [
     [checkingId, "2026-01-02", "Salaire", "Revenus", "inflow", 5_200_00],
     [checkingId, "2026-01-03", "Courses", "Vie courante", "outflow", 680_00],
@@ -50,7 +48,7 @@ const seed = db.transaction(() => {
     [checkingId, "2026-02-15", "Virement epargne", "Epargne", "outflow", 1_200_00],
     [savingsId, "2026-02-15", "Virement entrant", "Epargne", "inflow", 1_200_00],
     [brokerId, "2026-02-20", "Dividende ETF", "Revenus passifs", "inflow", 96_00],
-    [mortgageId, "2026-02-28", "Mensualite credit", "Credit", "outflow", 1_050_00],
+    [checkingId, "2026-02-28", "Mensualite credit", "Credit", "outflow", 1_050_00],
   ] as const;
 
   for (const row of rows) {
