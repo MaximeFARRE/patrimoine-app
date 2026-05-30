@@ -269,7 +269,7 @@ export function runDeterministicProjection(
   };
 
   const totalInitial = BUCKET_NAMES.reduce((sum, b) => sum + currentValues[b], 0);
-  const dist: Record<AssetClass, number> = {} as any;
+  const dist = {} as Record<AssetClass, number>;
   for (const b of BUCKET_NAMES) {
     dist[b] = totalInitial > 0 ? currentValues[b] / totalInitial : 0;
   }
@@ -281,8 +281,8 @@ export function runDeterministicProjection(
   const inflationMonthly = Math.pow(1 + config.inflationRate, 1 / 12) - 1;
 
   // Month 0
-  let initialAssets = totalInitial;
-  let initialDebt = debtsSchedule 
+  const initialAssets = totalInitial;
+  const initialDebt = debtsSchedule 
     ? getRemainingDebtAtDate(debtsSchedule, dates[0]) 
     : base.currentCredits;
   series.push({
@@ -572,7 +572,7 @@ export function runStressProjection(
   }
 
   const totalStressedInitial = BUCKET_NAMES.reduce((sum, b) => sum + currentValues[b], 0);
-  const dist: Record<AssetClass, number> = {} as any;
+  const dist = {} as Record<AssetClass, number>;
   for (const b of BUCKET_NAMES) {
     dist[b] = totalStressedInitial > 0 ? currentValues[b] / totalStressedInitial : 0;
   }
@@ -584,8 +584,8 @@ export function runStressProjection(
   const inflationMonthly = Math.pow(1 + config.inflationRate, 1 / 12) - 1;
 
   // Month 0
-  let initialAssets = totalStressedInitial;
-  let initialDebt = debtsSchedule 
+  const initialAssets = totalStressedInitial;
+  const initialDebt = debtsSchedule 
     ? getRemainingDebtAtDate(debtsSchedule, dates[0]) 
     : base.currentCredits;
   stressedSeries.push(initialAssets - initialDebt);

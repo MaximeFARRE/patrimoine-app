@@ -47,7 +47,7 @@ export function buildAmortizationSchedule(params: CreditParams): AmortizationRow
 
     const interets = Math.round(crd * r_m);
     // Principal part is regular payment minus interest
-    let principalPart = mensualiteCalc - interets;
+    const principalPart = mensualiteCalc - interets;
     
     // Make sure we don't amortize more than remaining capital
     const capitalAmorti = Math.max(0, Math.min(Math.round(principalPart), crd));

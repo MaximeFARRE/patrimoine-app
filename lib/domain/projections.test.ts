@@ -6,7 +6,6 @@ import {
   runDeterministicProjection,
   runMonteCarloSimulation,
   runStressProjection,
-  DEFAULT_CORRELATION_MATRIX,
   ProjectionBase,
   ProjectionConfig,
   STRESS_SCENARIOS,
