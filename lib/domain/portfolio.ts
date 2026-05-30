@@ -1,0 +1,342 @@
+export interface Asset {
+  id: number;
+  symbol: string;
+  name: string;
+  assetType: string; // 'action' | 'etf' | 'crypto' | 'private_equity' | 'cash_equivalent' | 'autre'
+  currency: string;
+}
+
+export interface Price {
+  id?: number;
+  assetId: number;
+  date: string; // YYYY-MM-DD
+  priceCents: number;
+  currency: string;
+}
+
+export interface FxRate {
+  id?: number;
+  baseCcy: string;
+  quoteCcy: string;
+  asof: string; // YYYY-MM-DD
+  rate: number;
+}
+
+export interface PortfolioTransaction {
+  id: number;
+  accountId: number;
+  personId: number;
+  bookedAt: string; // YYYY-MM-DD
+  label: string;
+  category: string | null;
+  direction: "inflow" | "outflow";
+  amountCents: number; // Cashflow amount (e.g. in account currency, usually EUR)
+  transactionType: "ACHAT" | "VENTE" | "DIVIDENDE" | null;
+  assetId: number | null;
+  quantity: number | null;
+  unitPriceCents: number | null; // in asset native currency
+  feesCents: number; // in asset native currency
+}
+
+export interface Position {
+  assetId: number;
+  symbol: string;
+  name: string;
+  assetType: string;
+  currency: string;
+
+  // Quantities & Prices
+  quantity: number;
+  pruNativeCents: number; // Weighted Average cost in native currency
+  pruTargetCents: number; // Weighted Average cost in target currency (EUR)
+  latestPriceCents: number; // Latest price in native currency
+  latestPriceDate: string | null;
+
+  // Totals in Native Currency
+  totalCostNativeCents: number;
+  totalValuationNativeCents: number;
+  totalGainNativeCents: number;
+
+  // Totals in Target Currency
+  totalCostTargetCents: number;
+  totalValuationTargetCents: number;
+  totalGainTargetCents: number;
+
+  // Performance & Decompositions
+  totalGainPercent: number; // e.g. 0.15 for 15%
+  marketGainTargetCents: number;
+  fxGainTargetCents: number;
+
+  // Dividends
+  totalDividendsNativeCents: number;
+  totalDividendsTargetCents: number;
+}
+
+export interface PortfolioSummary {
+  positions: Position[];
+  totalValuationCents: number; // Target currency
+  totalCostCents: number; // Target currency
+  totalGainCents: number; // Target currency
+  totalGainPercent: number;
+  marketGainCents: number; // Target currency
+  fxGainCents: number; // Target currency
+  totalDividendsCents: number; // Target currency
+  allocationByType: { type: string; valueCents: number; percentage: number }[];
+  allocationByAsset: { symbol: string; valueCents: number; percentage: number }[];
+}
+
+/**
+ * Retrieves the closest FX rate on or before the given date.
+ * If base === quote, returns 1.0.
+ */
+export function getFxRate(
+  fxRates: FxRate[],
+  base: string,
+  quote: string,
+  date: string
+): number {
+  if (base === quote) return 1.0;
+
+  // Direct rates
+  const directRates = fxRates.filter(
+    (r) => r.baseCcy === base && r.quoteCcy === quote && r.asof <= date
+  );
+  if (directRates.length > 0) {
+    directRates.sort((a, b) => b.asof.localeCompare(a.asof));
+    return directRates[0].rate;
+  }
+
+  // Inverse rates
+  const inverseRates = fxRates.filter(
+    (r) => r.baseCcy === quote && r.quoteCcy === base && r.asof <= date
+  );
+  if (inverseRates.length > 0) {
+    inverseRates.sort((a, b) => b.asof.localeCompare(a.asof));
+    return 1 / inverseRates[0].rate;
+  }
+
+  // Fallback to any available rate for the pair
+  const fallbackDirect = fxRates.find((r) => r.baseCcy === base && r.quoteCcy === quote);
+  if (fallbackDirect) return fallbackDirect.rate;
+
+  const fallbackInverse = fxRates.find((r) => r.baseCcy === quote && r.quoteCcy === base);
+  if (fallbackInverse) return 1 / fallbackInverse.rate;
+
+  return 1.0;
+}
+
+/**
+ * Computes positions and aggregate summary from transaction and price data.
+ */
+export function computePortfolioPositions(
+  transactions: PortfolioTransaction[],
+  assets: Asset[],
+  prices: Price[],
+  fxRates: FxRate[],
+  targetCurrency: string = "EUR"
+): PortfolioSummary {
+  // Sort transactions chronologically
+  const sortedTx = [...transactions]
+    .filter((tx) => tx.assetId !== null && tx.transactionType !== null)
+    .sort((a, b) => {
+      const cmp = a.bookedAt.localeCompare(b.bookedAt);
+      if (cmp !== 0) return cmp;
+      return a.id - b.id; // stable sort
+    });
+
+  const assetMap = new Map<number, Asset>();
+  for (const asset of assets) {
+    assetMap.set(asset.id, asset);
+  }
+
+  // Group prices by asset
+  const pricesByAsset = new Map<number, Price[]>();
+  for (const price of prices) {
+    if (!pricesByAsset.has(price.assetId)) {
+      pricesByAsset.set(price.assetId, []);
+    }
+    pricesByAsset.get(price.assetId)!.push(price);
+  }
+
+  // Group transactions by asset
+  const txByAsset = new Map<number, PortfolioTransaction[]>();
+  for (const tx of sortedTx) {
+    const assetId = tx.assetId!;
+    if (!txByAsset.has(assetId)) {
+      txByAsset.set(assetId, []);
+    }
+    txByAsset.get(assetId)!.push(tx);
+  }
+
+  const positions: Position[] = [];
+
+  for (const asset of assets) {
+    const txs = txByAsset.get(asset.id) || [];
+    if (txs.length === 0) continue;
+
+    let currentQty = 0;
+    let totalCostNative = 0; // cumulative cost in native asset currency (cents)
+    let totalCostTarget = 0; // cumulative cost in target currency (cents)
+    let totalDividendsNative = 0;
+    let totalDividendsTarget = 0;
+
+    for (const tx of txs) {
+      const qty = tx.quantity || 0;
+      const unitPrice = tx.unitPriceCents || 0;
+      const fees = tx.feesCents || 0;
+
+      const rate = getFxRate(fxRates, asset.currency, targetCurrency, tx.bookedAt);
+
+      if (tx.transactionType === "ACHAT") {
+        const costNative = qty * unitPrice + fees;
+        const costTarget = costNative * rate;
+
+        currentQty += qty;
+        totalCostNative += costNative;
+        totalCostTarget += costTarget;
+      } else if (tx.transactionType === "VENTE") {
+        if (currentQty > 0) {
+          const pruNative = totalCostNative / currentQty;
+          const pruTarget = totalCostTarget / currentQty;
+
+          currentQty = Math.max(0, currentQty - qty);
+
+          if (currentQty === 0) {
+            totalCostNative = 0;
+            totalCostTarget = 0;
+          } else {
+            totalCostNative = currentQty * pruNative;
+            totalCostTarget = currentQty * pruTarget;
+          }
+        }
+      } else if (tx.transactionType === "DIVIDENDE") {
+        // Dividend cashflow is in the transaction's amountCents (account currency, usually target currency)
+        // If amountCents is not present, we fallback to 0.
+        const divTarget = tx.amountCents;
+        const divNative = divTarget / rate;
+
+        totalDividendsNative += divNative;
+        totalDividendsTarget += divTarget;
+      }
+    }
+
+    if (currentQty <= 0 && totalDividendsTarget <= 0) {
+      continue; // No active holding and no historical dividends, skip
+    }
+
+    // Get latest price
+    const assetPrices = pricesByAsset.get(asset.id) || [];
+    let latestPriceCents = 0;
+    let latestPriceDate: string | null = null;
+
+    if (assetPrices.length > 0) {
+      // Sort by date descending
+      const sortedPrices = [...assetPrices].sort((a, b) => b.date.localeCompare(a.date));
+      latestPriceCents = sortedPrices[0].priceCents;
+      latestPriceDate = sortedPrices[0].date;
+    } else {
+      // Fallback to last ACHAT price if any
+      const achats = txs.filter((t) => t.transactionType === "ACHAT");
+      if (achats.length > 0) {
+        latestPriceCents = achats[achats.length - 1].unitPriceCents || 0;
+      }
+    }
+
+    // Valuation calculations
+    const today = new Date().toISOString().split("T")[0];
+    const latestFxRate = getFxRate(
+      fxRates,
+      asset.currency,
+      targetCurrency,
+      latestPriceDate || today
+    );
+
+    const pruNative = currentQty > 0 ? Math.round(totalCostNative / currentQty) : 0;
+    const pruTarget = currentQty > 0 ? Math.round(totalCostTarget / currentQty) : 0;
+
+    const totalValuationNative = Math.round(currentQty * latestPriceCents);
+    const totalValuationTarget = Math.round(totalValuationNative * latestFxRate);
+
+    const totalGainNative = totalValuationNative - Math.round(totalCostNative);
+    const totalGainTarget = totalValuationTarget - Math.round(totalCostTarget);
+    const totalGainPercent = totalCostTarget > 0 ? totalGainTarget / totalCostTarget : 0;
+
+    // Decompositions
+    // Market Gain: price performance of the asset in native currency, converted to EUR at the LATEST exchange rate.
+    const marketGainTarget = Math.round(totalGainNative * latestFxRate);
+    // FX Gain: total performance minus market performance
+    const fxGainTarget = totalGainTarget - marketGainTarget;
+
+    positions.push({
+      assetId: asset.id,
+      symbol: asset.symbol,
+      name: asset.name,
+      assetType: asset.assetType,
+      currency: asset.currency,
+      quantity: currentQty,
+      pruNativeCents: pruNative,
+      pruTargetCents: pruTarget,
+      latestPriceCents,
+      latestPriceDate,
+      totalCostNativeCents: Math.round(totalCostNative),
+      totalValuationNativeCents: totalValuationNative,
+      totalGainNativeCents: totalGainNative,
+      totalCostTargetCents: Math.round(totalCostTarget),
+      totalValuationTargetCents: totalValuationTarget,
+      totalGainTargetCents: totalGainTarget,
+      totalGainPercent,
+      marketGainTargetCents: marketGainTarget,
+      fxGainTargetCents: fxGainTarget,
+      totalDividendsNativeCents: Math.round(totalDividendsNative),
+      totalDividendsTargetCents: Math.round(totalDividendsTarget),
+    });
+  }
+
+  // Filter positions to active ones for summary calculations (or include all)
+  const activePositions = positions.filter((p) => p.quantity > 0);
+
+  // Aggregates
+  const totalValuationCents = activePositions.reduce((sum, p) => sum + p.totalValuationTargetCents, 0);
+  const totalCostCents = activePositions.reduce((sum, p) => sum + p.totalCostTargetCents, 0);
+  const totalGainCents = totalValuationCents - totalCostCents;
+  const totalGainPercent = totalCostCents > 0 ? totalGainCents / totalCostCents : 0;
+
+  const marketGainCents = activePositions.reduce((sum, p) => sum + p.marketGainTargetCents, 0);
+  const fxGainCents = activePositions.reduce((sum, p) => sum + p.fxGainTargetCents, 0);
+
+  const totalDividendsCents = positions.reduce((sum, p) => sum + p.totalDividendsTargetCents, 0);
+
+  // Chart series
+  const typeMap = new Map<string, number>();
+  const assetValMap = new Map<string, number>();
+
+  for (const pos of activePositions) {
+    typeMap.set(pos.assetType, (typeMap.get(pos.assetType) || 0) + pos.totalValuationTargetCents);
+    assetValMap.set(pos.symbol, (assetValMap.get(pos.symbol) || 0) + pos.totalValuationTargetCents);
+  }
+
+  const allocationByType = [...typeMap.entries()].map(([type, valueCents]) => ({
+    type,
+    valueCents,
+    percentage: totalValuationCents > 0 ? valueCents / totalValuationCents : 0,
+  })).sort((a, b) => b.valueCents - a.valueCents);
+
+  const allocationByAsset = [...assetValMap.entries()].map(([symbol, valueCents]) => ({
+    symbol,
+    valueCents,
+    percentage: totalValuationCents > 0 ? valueCents / totalValuationCents : 0,
+  })).sort((a, b) => b.valueCents - a.valueCents);
+
+  return {
+    positions,
+    totalValuationCents,
+    totalCostCents,
+    totalGainCents,
+    totalGainPercent,
+    marketGainCents,
+    fxGainCents,
+    totalDividendsCents,
+    allocationByType,
+    allocationByAsset,
+  };
+}
