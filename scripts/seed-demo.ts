@@ -1,5 +1,6 @@
 import { getDatabasePath, getDb } from "@/lib/db/client";
 import { migrateDatabase } from "@/lib/db/migrations";
+import { PRESET_DEFAULTS } from "@/lib/domain/projections";
 
 migrateDatabase();
 
@@ -11,6 +12,8 @@ const seed = db.transaction(() => {
     DELETE FROM transactions;
     DELETE FROM import_batches;
     DELETE FROM accounts;
+    DELETE FROM credits;
+    DELETE FROM simulation_preset_settings;
     DELETE FROM persons;
   `);
 
@@ -19,6 +22,38 @@ const seed = db.transaction(() => {
     .run("Famille Demo");
 
   const personId = Number(person.lastInsertRowid);
+
+  const insertPreset = db.prepare(`
+    INSERT INTO simulation_preset_settings (
+      scope_type, scope_id, preset,
+      return_liquidites_pct, return_bourse_pct, return_immobilier_pct, return_pe_pct, return_entreprises_pct,
+      vol_liquidites_pct, vol_bourse_pct, vol_immobilier_pct, vol_pe_pct, vol_entreprises_pct, vol_crypto_pct,
+      inflation_pct, income_growth_pct, expense_growth_pct, fire_multiple, savings_factor
+    ) VALUES ('person', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  for (const [preset, defaults] of Object.entries(PRESET_DEFAULTS)) {
+    insertPreset.run(
+      personId,
+      preset,
+      defaults.returnLiquiditesPct,
+      defaults.returnBoursePct,
+      defaults.returnImmobilierPct,
+      defaults.returnPePct,
+      defaults.returnEntreprisesPct,
+      defaults.volLiquiditesPct,
+      defaults.volBoursePct,
+      defaults.volImmobilierPct,
+      defaults.volPePct,
+      defaults.volEntreprisesPct,
+      defaults.volCryptoPct,
+      defaults.inflationPct,
+      defaults.incomeGrowthPct,
+      defaults.expenseGrowthPct,
+      defaults.fireMultiple,
+      defaults.savingsFactor
+    );
+  }
 
   const insertAccount = db.prepare(`
     INSERT INTO accounts(person_id, name, account_type, currency, institution, opening_balance_cents)
