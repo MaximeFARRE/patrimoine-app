@@ -310,7 +310,7 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                           <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                         ))}
                       </Pie>
-                      <Tooltip formatter={(value: number) => formatEuros(value * 100)} />
+                      <Tooltip formatter={(value) => typeof value === "number" ? formatEuros(value * 100) : String(value)} />
                       <Legend />
                     </PieChart>
                   </ResponsiveContainer>
@@ -335,7 +335,7 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                       <XAxis type="number" tickFormatter={(v) => `${v} €`} />
                       <YAxis dataKey="name" type="category" width={60} />
-                      <Tooltip formatter={(value: number) => formatEuros(value * 100)} />
+                      <Tooltip formatter={(value) => typeof value === "number" ? formatEuros(value * 100) : String(value)} />
                       <Bar dataKey="value" fill="#6366f1" radius={[0, 4, 4, 0]}>
                         {chartDataByAsset.map((entry, index) => (
                           <Cell key={`cell-${index}`} fill={COLORS[(index + 1) % COLORS.length]} />
