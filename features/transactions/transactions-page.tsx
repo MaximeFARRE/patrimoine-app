@@ -2,6 +2,8 @@ import { ArrowDownRight, ArrowUpRight, Search } from "lucide-react";
 
 import { getTransactionsPageData, type TransactionPageItem } from "@/features/transactions/queries";
 import { formatEuros, formatSignedEuros } from "@/lib/domain/format";
+import { AddTransactionButton } from "./add-transaction-button";
+import { DeleteTransactionButton } from "./delete-transaction-button";
 
 const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
   day: "2-digit",
@@ -27,9 +29,12 @@ export function TransactionsPage({ searchParams }: PageProps) {
           <p className="text-sm font-medium text-slate-500">Controle des donnees</p>
           <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">Transactions</h2>
         </div>
-        <div className="flex items-center gap-2 text-sm text-slate-500">
-          <Search aria-hidden="true" className="size-4" />
-          <span>{data.totals.count} operations affichees</span>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <Search aria-hidden="true" className="size-4" />
+            <span>{data.totals.count} operations affichees</span>
+          </div>
+          <AddTransactionButton accounts={data.accounts} />
         </div>
       </header>
 
@@ -74,11 +79,12 @@ export function TransactionsPage({ searchParams }: PageProps) {
       </form>
 
       <section className="mt-6 rounded-lg border border-slate-200 bg-white">
-        <div className="grid grid-cols-[120px_1fr_180px_130px] gap-4 border-b border-slate-100 px-5 py-3 text-xs font-semibold uppercase text-slate-500">
+        <div className="grid grid-cols-[120px_1fr_180px_130px_auto] gap-4 border-b border-slate-100 px-5 py-3 text-xs font-semibold uppercase text-slate-500">
           <span>Date</span>
           <span>Operation</span>
           <span>Compte</span>
           <span className="text-right">Montant</span>
+          <span></span>
         </div>
         <div className="divide-y divide-slate-100">
           {data.transactions.map((transaction) => (
@@ -104,7 +110,7 @@ function TransactionRow({ transaction }: { transaction: TransactionPageItem }) {
   const signedAmount = transaction.direction === "inflow" ? transaction.amountCents : -transaction.amountCents;
 
   return (
-    <div className="grid gap-3 px-5 py-4 text-sm md:grid-cols-[120px_1fr_180px_130px] md:items-center">
+    <div className="grid gap-3 px-5 py-4 text-sm md:grid-cols-[120px_1fr_180px_130px_auto] md:items-center">
       <span className="text-slate-500">{dateFormatter.format(new Date(transaction.bookedAt))}</span>
       <div className="min-w-0">
         <div className="flex items-center gap-2">
@@ -122,6 +128,7 @@ function TransactionRow({ transaction }: { transaction: TransactionPageItem }) {
       <span className={`text-right font-semibold ${transaction.direction === "inflow" ? "text-emerald-700" : "text-slate-700"}`}>
         {formatSignedEuros(signedAmount)}
       </span>
+      <DeleteTransactionButton transactionId={transaction.id} label={transaction.label} />
     </div>
   );
 }

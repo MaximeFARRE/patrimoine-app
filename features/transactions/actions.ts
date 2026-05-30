@@ -1,0 +1,55 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getDb } from "@/lib/db/client";
+
+export async function createTransactionAction(formData: FormData) {
+  const accountId = Number(formData.get("accountId"));
+  const bookedAt = (formData.get("bookedAt") as string)?.trim();
+  const label = (formData.get("label") as string)?.trim();
+  const category = (formData.get("category") as string)?.trim() || null;
+  const direction = formData.get("direction") as "inflow" | "outflow";
+  const amount = Number(formData.get("amount") || 0);
+
+  if (!accountId || !bookedAt || !label || !direction || amount <= 0) {
+    throw new Error("Les champs date, compte, libellé, sens et montant (supérieur à 0) sont obligatoires.");
+  }
+
+  const db = getDb();
+
+  // Get person_id from account
+  const account = db.prepare("SELECT person_id FROM accounts WHERE id = ?").get(accountId) as { person_id: number } | undefined;
+  if (!account) {
+    throw new Error("Compte introuvable.");
+  }
+
+  const amountCents = Math.round(amount * 100);
+
+  db.prepare(
+    `
+    INSERT INTO transactions (account_id, person_id, booked_at, label, category, direction, amount_cents, source)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'manual')
+    `
+  ).run(
+    accountId,
+    account.person_id,
+    bookedAt,
+    label,
+    category,
+    direction,
+    amountCents
+  );
+
+  revalidatePath("/transactions");
+  revalidatePath("/comptes");
+  revalidatePath("/");
+}
+
+export async function deleteTransactionAction(transactionId: number) {
+  const db = getDb();
+  db.prepare("DELETE FROM transactions WHERE id = ?").run(transactionId);
+
+  revalidatePath("/transactions");
+  revalidatePath("/comptes");
+  revalidatePath("/");
+}
