@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getDb } from "@/lib/db/client";
+import { getDb } from "../../lib/db/client";
 
 export async function createTransactionAction(formData: FormData) {
   const accountId = Number(formData.get("accountId"));

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getDb } from "@/lib/db/client";
+import { getDb } from "../../lib/db/client";
 
 export async function createAccountAction(formData: FormData) {
   const name = (formData.get("name") as string)?.trim();
