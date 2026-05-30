@@ -28,6 +28,11 @@ CREATE TABLE IF NOT EXISTS transactions (
   amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
   source TEXT NOT NULL DEFAULT 'manual',
   import_batch_id INTEGER REFERENCES import_batches(id) ON DELETE SET NULL,
+  transaction_type TEXT CHECK (transaction_type IN ('ACHAT', 'VENTE', 'DIVIDENDE')),
+  asset_id INTEGER REFERENCES assets(id) ON DELETE SET NULL,
+  quantity REAL,
+  unit_price_cents INTEGER CHECK (unit_price_cents >= 0),
+  fees_cents INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -94,3 +99,36 @@ CREATE TABLE IF NOT EXISTS simulation_preset_settings (
 
 CREATE INDEX IF NOT EXISTS idx_sim_presets_scope ON simulation_preset_settings(scope_type, scope_id);
 CREATE INDEX IF NOT EXISTS idx_credits_account ON credits(account_id);
+
+CREATE TABLE IF NOT EXISTS assets (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  symbol      TEXT NOT NULL UNIQUE,
+  name        TEXT NOT NULL,
+  asset_type  TEXT NOT NULL, -- action, etf, crypto, private_equity, cash_equivalent, autre
+  currency    TEXT NOT NULL DEFAULT 'EUR',
+  created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS prices (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  asset_id    INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  date        TEXT NOT NULL, -- YYYY-MM-DD
+  price_cents INTEGER NOT NULL CHECK (price_cents >= 0),
+  currency    TEXT NOT NULL DEFAULT 'EUR',
+  source      TEXT NOT NULL DEFAULT 'manual',
+  created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(asset_id, date)
+);
+
+CREATE TABLE IF NOT EXISTS fx_rates (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  base_ccy    TEXT NOT NULL,
+  quote_ccy   TEXT NOT NULL,
+  asof        TEXT NOT NULL, -- YYYY-MM-DD
+  rate        REAL NOT NULL,
+  UNIQUE(base_ccy, quote_ccy, asof)
+);
+
+CREATE INDEX IF NOT EXISTS idx_prices_asset_date ON prices(asset_id, date);
+CREATE INDEX IF NOT EXISTS idx_fx_pair_date ON fx_rates(base_ccy, quote_ccy, asof);
+CREATE INDEX IF NOT EXISTS idx_transactions_asset ON transactions(asset_id);
