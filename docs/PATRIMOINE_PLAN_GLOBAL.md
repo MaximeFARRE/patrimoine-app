@@ -10,11 +10,11 @@ Principes:
 
 - Une seule app principale: Next.js.
 - Une seule base locale: SQLite.
-- Une seule commande de lancement en dev.
-- Python reste une référence ou un moteur legacy ciblé, pas un deuxième produit.
-- Toute nouvelle logique simple est écrite en TypeScript.
-- Les calculs complexes déjà fiables peuvent rester temporairement en Python.
-- On garde les fonctionnalités existantes, mais on réduit la surface visible et on réorganise l'expérience.
+- Une seule source de vérité pour les flux: la table `transactions`. Aucune table d'agrégation de budget (`depenses`, `revenus`).
+- Un suivi mensuel (fin de mois) plutôt qu'hebdomadaire pour éliminer le bruit visuel et simplifier les calculs historiques.
+- Calcul dynamique à la volée des tableaux d'amortissement de crédit en TypeScript (pas de table d'amortissement volumineuse en DB).
+- Un moteur de projection unifié 100% TypeScript (finis les deux moteurs Python).
+- Python restreint uniquement à un script de synchronisation automatique (cours de bourse `yfinance` et import Trade Republic `pytr`) écrivant directement dans la DB SQLite commune.
 
 ## Vision produit
 
@@ -47,10 +47,9 @@ patrimoine-app/
     data-quality/
   lib/
     db/                     SQLite, migrations, repositories
-    domain/                 Logique métier TypeScript
-    legacy-python/          Adaptateurs temporaires vers l'ancien moteur
+    domain/                 Logique métier TypeScript (ex: projections)
     utils/
-  scripts/                  Outils locaux
+  scripts/                  Outils locaux (script Python de synchronisation yfinance/pytr)
   data/                     DB locale ignorée par Git
   docs/                     Décisions, specs, mapping legacy
 ```
@@ -59,29 +58,17 @@ La structure doit rester volontairement plate. Si un dossier ne sert pas tout de
 
 ## Stratégie Python
 
-Python n'est pas supprimé brutalement.
+Python est conservé de manière très ciblée pour ce qu'il fait le mieux et ce qui est difficile à réécrire en TypeScript : la récupération automatique de données externes (web-scraping Yahoo Finance, WebSocket privé Trade Republic).
 
-On migre progressivement:
+Rôle exclusif de Python :
+- Un script de synchronisation local (`scripts/sync_market_data.py`) qui utilise `yfinance` pour les cours de marché/FX et `pytr` pour l'authentification/import Trade Republic.
+- Ce script écrit directement les prix, taux et transactions TR dans la base SQLite commune `patrimoine.db`.
+- Next.js lance ce script en arrière-plan à la demande (via un processus enfant) sans avoir besoin d'API web intermédiaire ou de serveur FastAPI.
 
-À porter rapidement vers TypeScript:
-
-- personnes, comptes, catégories
-- transactions simples
-- imports Bankin
-- cashflow standard
-- dashboard de synthèse
-- qualité des données
-
-À conserver temporairement en Python:
-
-- projections avancées
-- Monte Carlo
-- stress tests
-- efficient frontier
-- analytics bourse complexes
-- export PDF si utile
-
-Règle: quand une logique Python est appelée depuis la nouvelle app, elle passe par un adaptateur explicite et documenté. Pas d'appels dispersés.
+Porté à 100% en TypeScript :
+- Le moteur de projection (déterministe et Monte Carlo).
+- Tous les calculs d'indicateurs de performance et de risque de portefeuille.
+- La génération des tableaux d'amortissement de crédit.
 
 ## Domaines produit à reconstruire
 
@@ -125,14 +112,14 @@ Chaque compte doit avoir:
 
 ### 3. Flux
 
-Regroupe revenus, dépenses, épargne, Sankey et tendances.
+Regroupe revenus, dépenses, épargne, Sankey et tendances, calculés 100% dynamiquement à la volée à partir de la table `transactions`. Aucune table d'agrégation `depenses` ou `revenus`.
 
 Priorité:
-
 - évolution mensuelle
-- taux d'épargne
-- revenus passifs
-- catégories principales
+- taux d'épargne historique
+- revenus passifs (dividendes/intérêts)
+- répartition catégorielle et diagramme Sankey
+- anomalies (transactions non catégorisées)
 - anomalies ou mois incomplets
 
 ### 4. Portefeuille
@@ -150,14 +137,9 @@ Contenu:
 
 ### 5. Projections
 
-On garde les deux moteurs, mais on les renomme côté produit.
-
-Noms proposés:
-
-- Trajectoire: projection simple, lisible, scénario principal.
-- Simulation: Monte Carlo, stress tests, hypothèses avancées.
-
-But: masquer la complexité V1/V2 sans supprimer la puissance.
+Moteur de calcul unifié écrit en TypeScript (`lib/domain/projections.ts`), offrant deux modes de simulation exécutés instantanément dans le serveur/navigateur Next.js :
+- **Trajectoire** : Projection déterministe linéaire (scénario principal).
+- **Simulation** : Simulation stochastique Monte Carlo et stress-tests paramétrables.
 
 ### 6. Données
 
@@ -273,14 +255,12 @@ Résultat attendu: l'app devient utilisable au quotidien.
 ### Phase 5 - Projections
 
 Livrables:
+- Implémentation du moteur de projection unifié en TypeScript (`lib/domain/projections.ts`) gérant le déterministe et le Monte Carlo.
+- Écran Trajectoire (scénario principal).
+- Écran Simulation (Monte Carlo & scénarios).
+- Formulaires de sauvegarde des hypothèses de rendement et d'inflation en base.
 
-- écran Trajectoire
-- écran Simulation
-- adaptateur vers anciens moteurs Python si nécessaire
-- sauvegarde des hypothèses
-- comparaison de scénarios
-
-Résultat attendu: les fonctionnalités puissantes reviennent dans une UX plus lisible.
+Résultat attendu: Des simulations interactives instantanées s'exécutant entièrement en TypeScript sans dépendance runtime Python.
 
 ### Phase 6 - Portefeuille et analytics
 
