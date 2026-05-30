@@ -1,0 +1,117 @@
+import { getDb } from "../../lib/db/client";
+import { migrateDatabase } from "../../lib/db/migrations";
+import {
+  computePortfolioPositions,
+  type Asset,
+  type Price,
+  type FxRate,
+  type PortfolioTransaction,
+  type PortfolioSummary,
+} from "../../lib/domain/portfolio";
+
+export type PortfolioPageData = {
+  summary: PortfolioSummary;
+  assets: Asset[];
+  accounts: { id: number; name: string; currency: string }[];
+  transactions: (PortfolioTransaction & { assetSymbol: string; accountName: string })[];
+  prices: (Price & { assetSymbol: string })[];
+  fxRates: FxRate[];
+};
+
+export function getPortfolioPageData(): PortfolioPageData {
+  migrateDatabase();
+  const db = getDb();
+
+  // 1. Fetch assets
+  const assetRows = db.prepare(`
+    SELECT id, symbol, name, asset_type AS assetType, currency
+    FROM assets
+    ORDER BY symbol
+  `).all() as Asset[];
+
+  // 2. Fetch prices
+  const priceRows = db.prepare(`
+    SELECT p.id, p.asset_id AS assetId, p.date, p.price_cents AS priceCents, p.currency, a.symbol AS assetSymbol
+    FROM prices p
+    JOIN assets a ON p.asset_id = a.id
+    ORDER BY p.date DESC, a.symbol
+  `).all() as (Price & { assetSymbol: string })[];
+
+  // 3. Fetch FX rates
+  const fxRows = db.prepare(`
+    SELECT id, base_ccy AS baseCcy, quote_ccy AS quoteCcy, asof, rate
+    FROM fx_rates
+    ORDER BY asof DESC, base_ccy, quote_ccy
+  `).all() as FxRate[];
+
+  // 4. Fetch accounts
+  const accountRows = db.prepare(`
+    SELECT id, name, currency
+    FROM accounts
+    ORDER BY name
+  `).all() as { id: number; name: string; currency: string }[];
+
+  // 5. Fetch portfolio transactions
+  const txRows = db.prepare(`
+    SELECT
+      t.id,
+      t.account_id AS accountId,
+      t.person_id AS personId,
+      t.booked_at AS bookedAt,
+      t.label,
+      t.category,
+      t.direction,
+      t.amount_cents AS amountCents,
+      t.transaction_type AS transactionType,
+      t.asset_id AS assetId,
+      t.quantity,
+      t.unit_price_cents AS unitPriceCents,
+      t.fees_cents AS feesCents,
+      a.symbol AS assetSymbol,
+      ac.name AS accountName
+    FROM transactions t
+    JOIN assets a ON t.asset_id = a.id
+    JOIN accounts ac ON t.account_id = ac.id
+    WHERE t.asset_id IS NOT NULL AND t.transaction_type IS NOT NULL
+    ORDER BY t.booked_at DESC, t.id DESC
+  `).all() as (PortfolioTransaction & { assetSymbol: string; accountName: string })[];
+
+  // 6. Map to domain transactions
+  const domainTransactions: PortfolioTransaction[] = txRows.map((t) => ({
+    id: t.id,
+    accountId: t.accountId,
+    personId: t.personId,
+    bookedAt: t.bookedAt,
+    label: t.label,
+    category: t.category,
+    direction: t.direction,
+    amountCents: t.amountCents,
+    transactionType: t.transactionType,
+    assetId: t.assetId,
+    quantity: t.quantity,
+    unitPriceCents: t.unitPriceCents,
+    feesCents: t.feesCents,
+  }));
+
+  const summary = computePortfolioPositions(
+    domainTransactions,
+    assetRows,
+    priceRows.map((p) => ({
+      assetId: p.assetId,
+      date: p.date,
+      priceCents: p.priceCents,
+      currency: p.currency,
+    })),
+    fxRows,
+    "EUR"
+  );
+
+  return {
+    summary,
+    assets: assetRows,
+    accounts: accountRows,
+    transactions: txRows,
+    prices: priceRows,
+    fxRates: fxRows,
+  };
+}
