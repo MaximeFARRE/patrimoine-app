@@ -2,6 +2,8 @@ import { ArrowDownRight, ArrowUpRight, Landmark, WalletCards } from "lucide-reac
 
 import { getAccountsPageData, type AccountListItem, type TransactionListItem } from "@/features/accounts/queries";
 import { formatEuros, formatSignedEuros } from "@/lib/domain/format";
+import { AddAccountButton } from "./add-account-button";
+import { DeleteAccountButton } from "./delete-account-button";
 
 const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
   day: "2-digit",
@@ -29,9 +31,12 @@ export function AccountsPage() {
           <p className="text-sm font-medium text-slate-500">Comptes et operations</p>
           <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">Comptes</h2>
         </div>
-        <div className="flex items-center gap-2 text-sm text-slate-500">
-          <WalletCards aria-hidden="true" className="size-4" />
-          <span>{data.accounts.length} comptes suivis</span>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <WalletCards aria-hidden="true" className="size-4" />
+            <span>{data.accounts.length} comptes suivis</span>
+          </div>
+          <AddAccountButton />
         </div>
       </header>
 
@@ -85,7 +90,7 @@ function AccountRow({ account }: { account: AccountListItem }) {
   const latestDate = account.latestTransactionDate ? dateFormatter.format(new Date(account.latestTransactionDate)) : "Aucune operation";
 
   return (
-    <div className="grid gap-3 px-5 py-4 md:grid-cols-[1fr_auto] md:items-center">
+    <div className="grid gap-3 px-5 py-4 md:grid-cols-[1fr_auto_auto] md:items-center">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <Landmark aria-hidden="true" className="size-4 text-slate-400" />
@@ -98,9 +103,10 @@ function AccountRow({ account }: { account: AccountListItem }) {
           {account.institution} · {account.transactionCount} operations · Derniere: {latestDate}
         </p>
       </div>
-      <p className={`text-lg font-semibold ${account.balanceCents < 0 ? "text-amber-700" : "text-slate-950"}`}>
+      <p className={`text-lg font-semibold text-right ${account.balanceCents < 0 ? "text-amber-700" : "text-slate-950"}`}>
         {formatEuros(account.balanceCents)}
       </p>
+      <DeleteAccountButton accountId={account.id} accountName={account.name} />
     </div>
   );
 }
