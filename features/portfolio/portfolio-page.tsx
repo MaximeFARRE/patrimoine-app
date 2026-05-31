@@ -435,11 +435,19 @@ export function PortfolioPage({
                   {summary.positions
                     .filter((p) => p.quantity > 0)
                     .map((pos) => {
-                      const isProfit = pos.totalGainTargetCents >= 0;
+                      const isProfit =
+                        pos.totalGainTargetCents !== null && pos.totalGainTargetCents >= 0;
                       return (
                         <tr key={pos.assetId} className="hover:bg-slate-50 transition">
                           <td className="px-5 py-3.5">
-                            <div className="font-semibold text-slate-900">{pos.symbol}</div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-slate-900">{pos.symbol}</span>
+                              {!pos.isValuationCalculable && (
+                                <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 whitespace-nowrap">
+                                  Non calculable
+                                </span>
+                              )}
+                            </div>
                             <div className="text-xs text-slate-500">{pos.name}</div>
                           </td>
                           <td className="px-5 py-3.5 text-xs font-medium text-slate-600 capitalize">
@@ -455,30 +463,61 @@ export function PortfolioPage({
                             </div>
                           </td>
                           <td className="px-5 py-3.5 text-right text-slate-700 font-medium">
-                            {formatCurrency(pos.latestPriceCents, pos.currency)}
+                            {pos.isPriceMissing ? (
+                              <span className="text-rose-600 text-xs font-semibold whitespace-nowrap">
+                                Prix manquant
+                              </span>
+                            ) : (
+                              <div className="inline-flex flex-col items-end">
+                                <span>{formatCurrency(pos.latestPriceCents, pos.currency)}</span>
+                                {pos.isPriceStale && (
+                                  <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-100 rounded px-1 mt-0.5 whitespace-nowrap">
+                                    ⚠️ Ancien
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </td>
                           <td className="px-5 py-3.5 text-right font-semibold text-slate-900">
-                            {formatEuros(pos.totalValuationTargetCents)}
+                            {pos.totalValuationTargetCents !== null
+                              ? formatEuros(pos.totalValuationTargetCents)
+                              : '--'}
                           </td>
                           <td className="px-5 py-3.5 text-right">
-                            <span
-                              className={`font-semibold ${isProfit ? 'text-emerald-600' : 'text-rose-600'}`}
-                            >
-                              {formatSignedEuros(pos.totalGainTargetCents)}
-                            </span>
-                            <div
-                              className={`text-xs ${isProfit ? 'text-emerald-600' : 'text-rose-600'}`}
-                            >
-                              ({isProfit ? '+' : ''}
-                              {formatPercent(pos.totalGainPercent)})
-                            </div>
+                            {pos.totalGainTargetCents !== null && pos.totalGainPercent !== null ? (
+                              <>
+                                <span
+                                  className={`font-semibold ${
+                                    isProfit ? 'text-emerald-600' : 'text-rose-600'
+                                  }`}
+                                >
+                                  {formatSignedEuros(pos.totalGainTargetCents)}
+                                </span>
+                                <div
+                                  className={`text-xs ${
+                                    isProfit ? 'text-emerald-600' : 'text-rose-600'
+                                  }`}
+                                >
+                                  ({isProfit ? '+' : ''}
+                                  {formatPercent(pos.totalGainPercent)})
+                                </div>
+                              </>
+                            ) : (
+                              <span className="text-slate-400">--</span>
+                            )}
                           </td>
                           <td
                             className={`px-5 py-3.5 text-right text-xs font-medium ${
-                              pos.fxGainTargetCents >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                              pos.fxGainTargetCents !== null
+                                ? pos.fxGainTargetCents >= 0
+                                  ? 'text-emerald-600'
+                                  : 'text-rose-600'
+                                : 'text-slate-400'
                             }`}
                           >
-                            {formatSignedEuros(pos.fxGainTargetCents)}
+                            {pos.fxGainTargetCents !== null
+                              ? formatSignedEuros(pos.fxGainTargetCents)
+                              : '--'}
                           </td>
                           <td className="px-5 py-3.5 text-right text-slate-700">
                             {pos.totalDividendsTargetCents > 0 ? (
