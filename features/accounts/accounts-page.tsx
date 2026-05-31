@@ -18,9 +18,9 @@ const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
 
 const accountTypeLabels: Record<string, string> = {
   checking: 'Compte courant',
-  savings: 'Epargne',
+  savings: 'Épargne',
   brokerage: 'Bourse',
-  loan: 'Credit',
+  loan: 'Crédit',
   real_estate: 'Immobilier',
   private_equity: 'Private equity',
   business: 'Entreprise',
@@ -33,7 +33,7 @@ export function AccountsPage() {
     <div className="px-5 py-5 lg:px-8 lg:py-7">
       <header className="mb-7 flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-sm font-medium text-slate-500">Comptes et operations</p>
+          <p className="text-sm font-medium text-slate-500">Comptes et opérations</p>
           <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">Comptes</h2>
         </div>
         <div className="flex flex-col sm:flex-row sm:items-center gap-4">
@@ -51,7 +51,7 @@ export function AccountsPage() {
           value={formatEuros(data.totals.totalBalanceCents)}
           tone="strong"
         />
-        <Metric label="Liquidites" value={formatEuros(data.totals.liquidBalanceCents)} />
+        <Metric label="Liquidités" value={formatEuros(data.totals.liquidBalanceCents)} />
         <Metric label="Investi" value={formatEuros(data.totals.investedBalanceCents)} />
         <Metric label="Dette" value={formatEuros(data.totals.debtCents)} tone="warning" />
       </section>
@@ -70,7 +70,7 @@ export function AccountsPage() {
 
         <div className="rounded-lg border border-slate-200 bg-white">
           <div className="border-b border-slate-100 px-5 py-4">
-            <h3 className="text-lg font-semibold">Transactions recentes</h3>
+            <h3 className="text-lg font-semibold">Transactions récentes</h3>
           </div>
           <div className="divide-y divide-slate-100 px-5">
             {data.recentTransactions.map((transaction) => (
@@ -110,7 +110,7 @@ function Metric({
 function AccountRow({ account }: { account: AccountListItem }) {
   const latestDate = account.latestTransactionDate
     ? dateFormatter.format(new Date(account.latestTransactionDate))
-    : 'Aucune operation';
+    : 'Aucune opération';
 
   return (
     <div className="grid gap-3 px-5 py-4 md:grid-cols-[1fr_auto_auto] md:items-center">
@@ -128,7 +128,7 @@ function AccountRow({ account }: { account: AccountListItem }) {
           </span>
         </div>
         <p className="mt-2 text-sm text-slate-500">
-          {account.institution} · {account.transactionCount} operations · Derniere: {latestDate}
+          {account.institution} · {account.transactionCount} opérations · Dernière : {latestDate}
         </p>
       </div>
       <p

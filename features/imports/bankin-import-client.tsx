@@ -99,7 +99,7 @@ export function BankinImportClient() {
           onClick={previewFile}
           type="button"
         >
-          Apercu
+          Aperçu
         </button>
         <button
           className="rounded-md bg-slate-950 px-4 py-2 text-sm font-medium text-white"
@@ -114,7 +114,7 @@ export function BankinImportClient() {
       {error ? <p className="mt-3 text-sm font-medium text-red-700">{error}</p> : null}
       {result ? (
         <p className="mt-3 text-sm font-medium text-emerald-700">
-          {result.inserted} transactions importees, {result.duplicates} doublons ignores.
+          {result.inserted} transactions importées, {result.duplicates} doublons ignorés.
         </p>
       ) : null}
       {preview ? <PreviewPanel preview={preview} /> : null}
@@ -127,9 +127,9 @@ function PreviewPanel({ preview }: { preview: PreviewResponse }) {
     <div className="mt-5 border-t border-slate-100 pt-5">
       <div className="grid gap-3 md:grid-cols-4">
         <PreviewMetric label="Lignes valides" value={String(preview.parsed)} />
-        <PreviewMetric label="Ignorees" value={String(preview.skipped)} />
+        <PreviewMetric label="Ignorées" value={String(preview.skipped)} />
         <PreviewMetric label="Comptes" value={String(preview.accounts.length)} />
-        <PreviewMetric label="Categories" value={String(preview.categories.length)} />
+        <PreviewMetric label="Catégories" value={String(preview.categories.length)} />
       </div>
       <div className="mt-5 divide-y divide-slate-100">
         {preview.sample.map((row) => (

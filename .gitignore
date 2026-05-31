@@ -47,3 +47,9 @@ data/imports/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# python venv
+.venv/
+venv/
+venv-env/
+

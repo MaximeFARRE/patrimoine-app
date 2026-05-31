@@ -25,7 +25,7 @@ export function DashboardPage() {
   const qualitySummary = dataQuality.summary;
   const latestTransactionLabel = summary.latestTransactionDate
     ? formatter.format(new Date(summary.latestTransactionDate))
-    : 'Aucune operation';
+    : 'Aucune opération';
 
   return (
     <div className="px-5 py-5 lg:px-8 lg:py-7">
@@ -38,7 +38,7 @@ export function DashboardPage() {
         </div>
         <div className="flex items-center gap-2 text-sm text-slate-500">
           <BadgeEuro aria-hidden="true" className="size-4" />
-          <span>Periode active: {data.month}</span>
+          <span>Période active : {data.month}</span>
         </div>
       </header>
 
@@ -47,7 +47,7 @@ export function DashboardPage() {
         aria-label="Indicateurs principaux"
       >
         <Metric label="Patrimoine net" value={formatEuros(summary.netWorthCents)} tone="strong" />
-        <Metric label="Liquidites" value={formatEuros(summary.liquidAssetsCents)} />
+        <Metric label="Liquidités" value={formatEuros(summary.liquidAssetsCents)} />
         <Metric label="Actifs investis" value={formatEuros(summary.investedAssetsCents)} />
         <Metric label="Dette restante" value={formatEuros(summary.debtCents)} tone="warning" />
       </section>
@@ -58,29 +58,29 @@ export function DashboardPage() {
             <div>
               <h3 className="text-lg font-semibold">Flux du mois</h3>
               <p className="mt-1 text-sm text-slate-500">
-                Synthese basee sur les transactions locales.
+                Synthèse basée sur les transactions locales.
               </p>
             </div>
             <CircleDollarSign aria-hidden="true" className="size-5 text-slate-400" />
           </div>
 
           <div className="grid gap-3 md:grid-cols-3">
-            <FlowMetric icon="in" label="Entrees" value={formatEuros(summary.monthInflowCents)} />
+            <FlowMetric icon="in" label="Entrées" value={formatEuros(summary.monthInflowCents)} />
             <FlowMetric icon="out" label="Sorties" value={formatEuros(summary.monthOutflowCents)} />
             <FlowMetric
               icon="net"
-              label="Epargne"
+              label="Épargne"
               value={formatSignedEuros(summary.monthSavingsCents)}
             />
           </div>
 
           <div className="mt-5 grid gap-3 border-t border-slate-100 pt-5 md:grid-cols-3">
             <CompactMetric
-              label="Epargne 12 mois"
+              label="Épargne 12 mois"
               value={formatSignedEuros(summary.trailingTwelveMonthSavingsCents)}
             />
             <CompactMetric
-              label="Taux epargne 12 mois"
+              label="Taux d'épargne 12 mois"
               value={
                 summary.trailingTwelveMonthSavingsRate === null
                   ? 'n/a'
@@ -92,7 +92,7 @@ export function DashboardPage() {
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white p-5">
-          <h3 className="text-lg font-semibold">Dernieres operations</h3>
+          <h3 className="text-lg font-semibold">Dernières opérations</h3>
           <div className="mt-4 divide-y divide-slate-100">
             {data.recentTransactions.map((transaction) => (
               <div
@@ -138,7 +138,7 @@ export function DashboardPage() {
         <div className="rounded-lg border border-slate-200 bg-white p-5">
           <div className="mb-4 flex items-center gap-2">
             <ShieldCheck aria-hidden="true" className="size-5 text-emerald-700" />
-            <h3 className="text-lg font-semibold">Qualite des donnees</h3>
+            <h3 className="text-lg font-semibold">Qualité des données</h3>
           </div>
           <div className="space-y-3 text-sm">
             <StatusLine label="Score qualite" value={`${qualitySummary.score}/100`} />
@@ -153,7 +153,7 @@ export function DashboardPage() {
             />
             <StatusLine
               icon={<Clock3 aria-hidden="true" className="size-4" />}
-              label="Derniere operation"
+              label="Dernière opération"
               value={latestTransactionLabel}
             />
             <StatusLine
