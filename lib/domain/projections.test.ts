@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AmortizationRow } from './credits';
 import {
   choleskyDecomposition,
   calculatePercentile,
@@ -130,5 +131,101 @@ describe('Deterministic & Stochastic Projection Engines', () => {
     expect(res.deltaFinalNetWorth).toBeLessThan(0);
     expect(res.deltaFinalPct).toBeLessThan(0);
     expect(res.maxDrawdownPct).toBeGreaterThan(0);
+  });
+
+  describe('Projections with dynamic debt schedule', () => {
+    const base: ProjectionBase = {
+      currentNetWorth: 100000,
+      currentCash: 100000,
+      currentEquity: 0,
+      currentRealEstate: 0,
+      currentPE: 0,
+      currentBusiness: 0,
+      currentCrypto: 0,
+      currentCredits: 12000, // 12000 initial debt
+      currentSavingsPerYear: 0, // no savings
+      fireAnnualExpenses: 12000,
+    };
+
+    const config: ProjectionConfig = {
+      horizonYears: 1, // 1 year (12 months)
+      monthlyContribution: 0, // no contribution
+      expectedReturns: {
+        Liquidités: 0.0, // 0 return
+        Bourse: 0.0,
+        Immobilier: 0.0,
+        PE: 0.0,
+        Entreprises: 0.0,
+        Crypto: 0.0,
+      },
+      expectedVolatilities: {
+        Liquidités: 0.0,
+        Bourse: 0.0,
+        Immobilier: 0.0,
+        PE: 0.0,
+        Entreprises: 0.0,
+        Crypto: 0.0,
+      },
+      numSimulations: 10,
+      inflationRate: 0.0, // no inflation
+      fireMultiple: 25,
+    };
+
+    // Amortization schedule: 12000 capital, 1000/month CRD decrease
+    const schedule: AmortizationRow[] = [];
+    for (let i = 0; i < 12; i++) {
+      const monthOffset = i;
+      const year = 2026 + Math.floor((5 + monthOffset) / 12);
+      const month = ((5 + monthOffset) % 12) + 1;
+      const dateStr = `${year}-${String(month).padStart(2, '0')}-01`;
+
+      schedule.push({
+        dateEcheance: dateStr,
+        mensualiteCents: 1000,
+        capitalAmortiCents: 1000,
+        interetsCents: 0,
+        assuranceCents: 0,
+        crdCents: Math.max(0, 12000 - (i + 1) * 1000), // in Euros
+        annee: year,
+        mois: month,
+      });
+    }
+
+    it('should correctly decrease remaining debt month-over-month in deterministic projection', () => {
+      const res = runDeterministicProjection(base, config, '2026-05', schedule);
+      expect(res.series.length).toBe(13);
+      // Month 0
+      expect(res.series[0].debt).toBe(12000);
+      expect(res.series[0].netWorth).toBe(88000); // 100000 assets - 12000 debt
+
+      // Month 1
+      expect(res.series[1].debt).toBe(11000);
+      expect(res.series[1].netWorth).toBe(89000); // 100000 assets - 11000 debt
+
+      // Month 6
+      expect(res.series[6].debt).toBe(6000);
+
+      // Month 12
+      expect(res.series[12].debt).toBe(0);
+      expect(res.series[12].netWorth).toBe(100000); // 100000 assets - 0 debt
+    });
+
+    it('should correctly decrease remaining debt in Monte Carlo simulation', () => {
+      const res = runMonteCarloSimulation(base, config, '2026-05', schedule);
+      expect(res.series.length).toBe(13);
+      // Since expected returns, volatilities, and contributions are all 0,
+      // P10, median, and P90 should exactly reflect 100000 - remainingDebt.
+      expect(res.series[0].median).toBe(88000);
+      expect(res.series[1].median).toBe(89000);
+      expect(res.series[12].median).toBe(100000);
+    });
+
+    it('should correctly decrease remaining debt in stress testing projection', () => {
+      const scenario = STRESS_SCENARIOS[0]; // Krach Actions -20%
+      const res = runStressProjection(base, config, scenario, '2026-05', schedule);
+      expect(res.series.length).toBe(13);
+      expect(res.series[0].stressedNetWorth).toBe(88000);
+      expect(res.series[12].stressedNetWorth).toBe(100000);
+    });
   });
 });
