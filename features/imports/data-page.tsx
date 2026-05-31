@@ -1,5 +1,9 @@
+import { AlertTriangle, CheckCircle2, CircleAlert, ShieldCheck } from 'lucide-react';
+
+import { getDataQualityData } from '@/features/data-quality/queries';
 import { BankinImportClient } from '@/features/imports/bankin-import-client';
 import { getRecentImportBatches } from '@/features/imports/queries';
+import type { DataQualityIssue, DataQualitySeverity } from '@/lib/domain/data-quality';
 
 const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
   day: '2-digit',
@@ -9,8 +13,16 @@ const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
   minute: '2-digit',
 });
 
+const dateOnlyFormatter = new Intl.DateTimeFormat('fr-FR', {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+});
+
 export function DataPage() {
   const batches = getRecentImportBatches();
+  const dataQuality = getDataQualityData();
+  const { summary } = dataQuality;
 
   return (
     <div className="px-5 py-5 lg:px-8 lg:py-7">
@@ -19,7 +31,48 @@ export function DataPage() {
         <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">Donnees</h2>
       </header>
 
-      <BankinImportClient />
+      <section
+        className="grid gap-3 md:grid-cols-2 xl:grid-cols-4"
+        aria-label="Qualite des donnees"
+      >
+        <QualityMetric label="Score qualite" value={`${summary.score}/100`} tone="strong" />
+        <QualityMetric label="Alertes fortes" value={String(summary.highCount)} tone="high" />
+        <QualityMetric
+          label="Points a verifier"
+          value={String(summary.mediumCount)}
+          tone="medium"
+        />
+        <QualityMetric label="Details mineurs" value={String(summary.lowCount)} tone="low" />
+      </section>
+
+      <section className="mt-6 rounded-lg border border-slate-200 bg-white">
+        <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-4 md:flex-row md:items-center md:justify-between">
+          <div>
+            <h3 className="text-lg font-semibold">Diagnostics</h3>
+            <p className="mt-1 text-sm text-slate-500">
+              Controle local au {dateOnlyFormatter.format(new Date(dataQuality.referenceDate))}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 text-sm font-medium text-slate-600">
+            <ShieldCheck aria-hidden="true" className="size-4" />
+            <span>{summary.issues.length} signalement(s)</span>
+          </div>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {summary.issues.length === 0 ? (
+            <div className="flex items-center gap-3 px-5 py-5 text-sm text-emerald-700">
+              <CheckCircle2 aria-hidden="true" className="size-5" />
+              <span>Aucun probleme de qualite detecte sur les donnees locales.</span>
+            </div>
+          ) : (
+            summary.issues.map((issue) => <QualityIssueRow issue={issue} key={issue.id} />)
+          )}
+        </div>
+      </section>
+
+      <div className="mt-6">
+        <BankinImportClient />
+      </div>
 
       <section className="mt-6 rounded-lg border border-slate-200 bg-white">
         <div className="border-b border-slate-100 px-5 py-4">
@@ -45,6 +98,71 @@ export function DataPage() {
           )}
         </div>
       </section>
+    </div>
+  );
+}
+
+function QualityMetric({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: string;
+  tone: 'strong' | 'high' | 'medium' | 'low';
+}) {
+  const toneClass = {
+    strong: 'border-slate-950',
+    high: 'border-red-200',
+    medium: 'border-amber-200',
+    low: 'border-slate-200',
+  }[tone];
+
+  return (
+    <div className={`rounded-lg border bg-white p-4 ${toneClass}`}>
+      <p className="text-sm font-medium text-slate-500">{label}</p>
+      <p className="mt-3 text-2xl font-semibold text-slate-950">{value}</p>
+    </div>
+  );
+}
+
+function QualityIssueRow({ issue }: { issue: DataQualityIssue }) {
+  const Icon = issue.severity === 'high' ? CircleAlert : AlertTriangle;
+  const severityLabel: Record<DataQualitySeverity, string> = {
+    high: 'Priorite haute',
+    medium: 'A verifier',
+    low: 'Information',
+  };
+  const severityClass: Record<DataQualitySeverity, string> = {
+    high: 'bg-red-50 text-red-700 border-red-100',
+    medium: 'bg-amber-50 text-amber-700 border-amber-100',
+    low: 'bg-slate-50 text-slate-600 border-slate-100',
+  };
+
+  return (
+    <div className="grid gap-3 px-5 py-4 md:grid-cols-[1fr_auto] md:items-center">
+      <div className="flex min-w-0 gap-3">
+        <Icon
+          aria-hidden="true"
+          className={`mt-0.5 size-5 shrink-0 ${
+            issue.severity === 'high' ? 'text-red-600' : 'text-amber-600'
+          }`}
+        />
+        <div className="min-w-0">
+          <p className="font-semibold text-slate-950">{issue.title}</p>
+          <p className="mt-1 text-sm text-slate-500">{issue.description}</p>
+        </div>
+      </div>
+      <div className="flex items-center gap-2 md:justify-end">
+        <span
+          className={`rounded-md border px-2 py-1 text-xs font-semibold ${severityClass[issue.severity]}`}
+        >
+          {severityLabel[issue.severity]}
+        </span>
+        <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">
+          {issue.count}
+        </span>
+      </div>
     </div>
   );
 }
