@@ -95,7 +95,7 @@ export function CreditForm({
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-medium text-slate-500 block mb-1">
-                  Capital Emprunté (€)
+                  Capital emprunté (€)
                 </label>
                 <input
                   type="number"
@@ -107,7 +107,7 @@ export function CreditForm({
               </div>
               <div>
                 <label className="text-xs font-medium text-slate-500 block mb-1">
-                  Taux Nominal Annuel (%)
+                  Taux nominal annuel (%)
                 </label>
                 <input
                   type="number"
@@ -134,7 +134,9 @@ export function CreditForm({
                 />
               </div>
               <div>
-                <label className="text-xs font-medium text-slate-500 block mb-1">Date début</label>
+                <label className="text-xs font-medium text-slate-500 block mb-1">
+                  Date de début
+                </label>
                 <input
                   type="date"
                   value={creditDateStart}
@@ -144,7 +146,7 @@ export function CreditForm({
               </div>
               <div>
                 <label className="text-xs font-medium text-slate-500 block mb-1">
-                  Assurance/m (€)
+                  Assurance/mois (€)
                 </label>
                 <input
                   type="number"
@@ -170,7 +172,7 @@ export function CreditForm({
       <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex items-center gap-2 border-b border-slate-100 pb-3 mb-4">
           <Landmark className="size-5 text-slate-500" />
-          <h3 className="text-lg font-semibold">Crédits Enregistrés</h3>
+          <h3 className="text-lg font-semibold">Crédits enregistrés</h3>
         </div>
 
         <div className="divide-y divide-slate-100">
@@ -184,8 +186,8 @@ export function CreditForm({
                 <div>
                   <div className="font-semibold text-slate-900 text-sm">{cr.account_name}</div>
                   <div className="text-xs text-slate-500 mt-1">
-                    Capital: {formatEuros(cr.capital_cents)} · Taux: {cr.rate_annual}% ·{' '}
-                    {cr.duration_months} mois (début: {cr.date_start})
+                    Capital : {formatEuros(cr.capital_cents)} · Taux : {cr.rate_annual}% ·{' '}
+                    {cr.duration_months} mois (début : {cr.date_start})
                   </div>
                 </div>
                 <button

@@ -328,10 +328,10 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
       <header className="mb-7 flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-sm font-medium text-slate-500">
-            {initialData.personName} · Cockpit Prévisionnel
+            {initialData.personName} · Cockpit prévisionnel
           </p>
           <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">
-            Projections de Patrimoine
+            Projections de patrimoine
           </h2>
         </div>
 
@@ -417,7 +417,7 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
                 : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
-            Paramètres & Crédits
+            Paramètres & crédits
           </button>
         </nav>
       </div>

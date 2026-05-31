@@ -32,13 +32,13 @@ export function SimulationTab({
       {/* Monte Carlo Stats */}
       <section className="grid gap-4 md:grid-cols-4">
         <KpiCard
-          label="Patrimoine Médian Final"
+          label="Patrimoine médian final"
           value={formatEuros(monteCarlo.finalNetWorthMedian * 100)}
           sub="Scénario réaliste médian (P50)"
           icon={<Sparkles className="size-5 text-indigo-600" />}
         />
         <KpiCard
-          label="Probabilité d'Objectif"
+          label="Probabilité d'objectif"
           value={
             overrideGoal !== ''
               ? formatPercent(monteCarlo.successProbability)
@@ -58,7 +58,7 @@ export function SimulationTab({
           icon={<ShieldAlert className="size-5 text-rose-600" />}
         />
         <KpiCard
-          label="Baisse Max Attendue"
+          label="Baisse maximale attendue"
           value={formatPercent(-monteCarlo.maxDrawdown)}
           sub="Drawdown max sur le percentile P10"
           icon={<ShieldAlert className="size-5 text-amber-600" />}
@@ -69,7 +69,7 @@ export function SimulationTab({
       <div className="rounded-lg border border-slate-200 bg-white p-5 lg:p-6 shadow-sm">
         <div className="mb-4">
           <h3 className="text-base font-semibold text-slate-950">
-            Simulation Stochastique Monte Carlo (500 Chemins)
+            Simulation stochastique Monte Carlo (500 chemins)
           </h3>
           <p className="text-sm text-slate-500">
             Visualisation des risques de volatilité. P90 (Optimiste 90%), Médiane (Réaliste 50%),
@@ -109,7 +109,7 @@ export function SimulationTab({
                 <Legend className="text-xs" />
                 <Line
                   type="monotone"
-                  name="Percentile Supérieur (P90)"
+                  name="Percentile supérieur (P90)"
                   dataKey="p90"
                   stroke="#8b5cf6"
                   strokeWidth={1}
@@ -118,7 +118,7 @@ export function SimulationTab({
                 />
                 <Line
                   type="monotone"
-                  name="Patrimoine Médian (P50)"
+                  name="Patrimoine médian (P50)"
                   dataKey="median"
                   stroke="#4f46e5"
                   strokeWidth={3}
@@ -126,7 +126,7 @@ export function SimulationTab({
                 />
                 <Line
                   type="monotone"
-                  name="Percentile Inférieur (P10)"
+                  name="Percentile inférieur (P10)"
                   dataKey="p10"
                   stroke="#f43f5e"
                   strokeWidth={1.5}
@@ -145,7 +145,7 @@ export function SimulationTab({
 
       {/* Diagnostics alerts */}
       <div className="rounded-lg border border-slate-200 bg-white p-5">
-        <h3 className="font-semibold text-slate-900 mb-3">Diagnostics & Insights Moteur</h3>
+        <h3 className="font-semibold text-slate-900 mb-3">Diagnostics & analyses du moteur</h3>
         <div className="space-y-2">
           {monteCarlo.diagnostics.map((diag, idx) => (
             <div

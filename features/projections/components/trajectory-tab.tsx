@@ -34,15 +34,15 @@ export function TrajectoryTab({
       {/* KPI Cards */}
       <section className="grid gap-4 md:grid-cols-3">
         <KpiCard
-          label="Patrimoine Initial"
+          label="Patrimoine initial"
           value={formatEuros(base.currentNetWorth * 100)}
-          sub={`Actifs brut: ${formatEuros((base.currentNetWorth + base.currentCredits) * 100)}`}
+          sub={`Actifs bruts : ${formatEuros((base.currentNetWorth + base.currentCredits) * 100)}`}
           icon={<TrendingUp className="size-5 text-slate-500" />}
         />
         <KpiCard
-          label="Patrimoine Final Estimé"
+          label="Patrimoine final estimé"
           value={formatEuros(deterministic.finalNetWorth * 100)}
-          sub={`Épargne mensuelle effective: ${formatEuros(monthlyContribution * 100)}`}
+          sub={`Épargne mensuelle effective : ${formatEuros(monthlyContribution * 100)}`}
           icon={<Sparkles className="size-5 text-violet-500" />}
         />
         <KpiCard
@@ -52,7 +52,7 @@ export function TrajectoryTab({
               ? `Atteint dans ${deterministic.fireDate.fireYears} ans (${deterministic.fireDate.fireYearCalendar})`
               : 'Non atteinte sur 20 ans'
           }
-          sub={`Cible de capital requise: ${formatEuros(base.fireAnnualExpenses * fireMultiple * 100)}`}
+          sub={`Cible de capital requise : ${formatEuros(base.fireAnnualExpenses * fireMultiple * 100)}`}
           icon={
             <Flame
               className={`size-5 ${
@@ -69,7 +69,7 @@ export function TrajectoryTab({
       <div className="rounded-lg border border-slate-200 bg-white p-5 lg:p-6 shadow-sm">
         <div className="mb-4">
           <h3 className="text-base font-semibold text-slate-950">
-            Trajectoire Patrimoniale Déterministe
+            Trajectoire patrimoniale déterministe
           </h3>
           <p className="text-sm text-slate-500">
             Calcul basé sur l’évolution géométrique des classes d’actifs hors aléas de marché.
@@ -108,7 +108,7 @@ export function TrajectoryTab({
                 <Legend className="text-xs" />
                 <Line
                   type="monotone"
-                  name="Patrimoine Net (Actifs - Dettes)"
+                  name="Patrimoine net (actifs - dettes)"
                   dataKey="netWorth"
                   stroke="#0f172a"
                   strokeWidth={3}
@@ -116,7 +116,7 @@ export function TrajectoryTab({
                 />
                 <Line
                   type="monotone"
-                  name="Actifs brut"
+                  name="Actifs bruts"
                   dataKey="assets"
                   stroke="#10b981"
                   strokeWidth={1.5}

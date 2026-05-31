@@ -27,7 +27,7 @@ export function TransactionsPage({ searchParams }: PageProps) {
     <div className="px-5 py-5 lg:px-8 lg:py-7">
       <header className="mb-7 flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-sm font-medium text-slate-500">Controle des donnees</p>
+          <p className="text-sm font-medium text-slate-500">Contrôle des données</p>
           <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">
             Transactions
           </h2>
@@ -35,7 +35,7 @@ export function TransactionsPage({ searchParams }: PageProps) {
         <div className="flex flex-col sm:flex-row sm:items-center gap-4">
           <div className="flex items-center gap-2 text-sm text-slate-500">
             <Search aria-hidden="true" className="size-4" />
-            <span>{data.totals.count} operations affichees</span>
+            <span>{data.totals.count} opérations affichées</span>
           </div>
           <AddTransactionButton accounts={data.accounts} />
         </div>
@@ -43,12 +43,12 @@ export function TransactionsPage({ searchParams }: PageProps) {
 
       <section
         className="grid gap-3 md:grid-cols-2 xl:grid-cols-4"
-        aria-label="Synthese transactions"
+        aria-label="Synthèse transactions"
       >
-        <Metric label="Entrees" value={formatEuros(data.totals.inflowCents)} />
+        <Metric label="Entrées" value={formatEuros(data.totals.inflowCents)} />
         <Metric label="Sorties" value={formatEuros(data.totals.outflowCents)} />
         <Metric label="Net" value={formatSignedEuros(data.totals.netCents)} tone="strong" />
-        <Metric label="Operations" value={String(data.totals.count)} />
+        <Metric label="Opérations" value={String(data.totals.count)} />
       </section>
 
       <form className="mt-6 grid gap-3 rounded-lg border border-slate-200 bg-white p-4 md:grid-cols-[1fr_180px_180px_auto]">
@@ -56,7 +56,7 @@ export function TransactionsPage({ searchParams }: PageProps) {
           className="h-10 rounded-md border border-slate-200 px-3 text-sm outline-none transition focus:border-slate-950"
           defaultValue={data.filters.q}
           name="q"
-          placeholder="Rechercher libelle, categorie, compte"
+          placeholder="Rechercher libellé, catégorie, compte"
         />
         <select
           className="h-10 rounded-md border border-slate-200 px-3 text-sm outline-none transition focus:border-slate-950"
@@ -76,7 +76,7 @@ export function TransactionsPage({ searchParams }: PageProps) {
           name="direction"
         >
           <option value="all">Tous les flux</option>
-          <option value="inflow">Entrees</option>
+          <option value="inflow">Entrées</option>
           <option value="outflow">Sorties</option>
         </select>
         <button
@@ -90,7 +90,7 @@ export function TransactionsPage({ searchParams }: PageProps) {
       <section className="mt-6 rounded-lg border border-slate-200 bg-white">
         <div className="grid grid-cols-[120px_1fr_180px_130px_auto] gap-4 border-b border-slate-100 px-5 py-3 text-xs font-semibold uppercase text-slate-500">
           <span>Date</span>
-          <span>Operation</span>
+          <span>Opération</span>
           <span>Compte</span>
           <span className="text-right">Montant</span>
           <span></span>

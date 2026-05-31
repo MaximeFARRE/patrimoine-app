@@ -34,7 +34,7 @@ export function StressTab({
         <div className="w-full md:w-80 rounded-lg border border-slate-200 bg-white divide-y divide-slate-100 shadow-sm shrink-0">
           <div className="px-4 py-3 bg-slate-50 rounded-t-lg">
             <h4 className="text-xs font-semibold uppercase text-slate-500 tracking-wider">
-              Scénarios de Stress
+              Scénarios de stress
             </h4>
           </div>
           {stressResults.map((scRes, idx) => (
@@ -71,19 +71,19 @@ export function StressTab({
 
             <div className="rounded-lg border border-slate-200 bg-white p-4">
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Point Bas en Crise
+                Point bas en crise
               </p>
               <p className="mt-2 text-2xl font-bold text-slate-900">
                 {formatEuros(activeStressResult.lowestNetWorth * 100)}
               </p>
               <p className="text-xs text-rose-600 mt-1">
-                Baisse max : -{formatPercent(activeStressResult.maxDrawdownPct / 100.0)}
+                Baisse maximale : -{formatPercent(activeStressResult.maxDrawdownPct / 100.0)}
               </p>
             </div>
 
             <div className="rounded-lg border border-slate-200 bg-white p-4">
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Temps de Récupération
+                Temps de récupération
               </p>
               <p className="mt-2 text-2xl font-bold text-indigo-700">
                 {activeStressResult.monthsToRecoverPreShock
@@ -135,7 +135,7 @@ export function StressTab({
                     <Legend className="text-xs" />
                     <Line
                       type="monotone"
-                      name="Trajectoire Normale"
+                      name="Trajectoire normale"
                       dataKey="baselineNetWorth"
                       stroke="#475569"
                       strokeWidth={2}
@@ -143,7 +143,7 @@ export function StressTab({
                     />
                     <Line
                       type="monotone"
-                      name="Trajectoire avec Crise"
+                      name="Trajectoire avec crise"
                       dataKey="stressedNetWorth"
                       stroke="#dc2626"
                       strokeWidth={2.5}

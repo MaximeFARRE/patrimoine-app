@@ -130,7 +130,7 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
         <div className="rounded-lg border border-slate-200 bg-white p-5 flex justify-between items-start">
           <div className="space-y-1">
             <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-              Solde Actuel
+              Solde actuel
             </p>
             <p
               className={`text-2xl font-bold tracking-tight ${
@@ -329,7 +329,7 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
             <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
               <h3 className="text-base font-semibold text-slate-950 flex items-center gap-2">
                 <AlertTriangle className="size-4.5 text-amber-500" />
-                <span>Diagnostics Qualité</span>
+                <span>Diagnostics qualité</span>
               </h3>
               <span
                 className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
@@ -419,7 +419,7 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
                 </dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-slate-400 font-medium">Identifiant compte</dt>
+                <dt className="text-slate-400 font-medium">Identifiant du compte</dt>
                 <dd className="font-mono text-xs font-semibold text-slate-500">ID #{account.id}</dd>
               </div>
             </dl>

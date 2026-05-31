@@ -27,7 +27,7 @@ export function ParametersTab({
     <div className="rounded-lg border border-slate-200 bg-white p-5 lg:p-6 h-fit shadow-sm">
       <div className="flex items-center gap-2 border-b border-slate-100 pb-3 mb-4">
         <Settings2 className="size-5 text-slate-500" />
-        <h3 className="text-lg font-semibold">Paramètres du Scénario : {selectedPresetKey}</h3>
+        <h3 className="text-lg font-semibold">Paramètres du scénario : {selectedPresetKey}</h3>
       </div>
 
       {saveSuccess && (
@@ -154,7 +154,7 @@ export function ParametersTab({
         </div>
 
         <h4 className="text-xs font-bold uppercase text-slate-400 tracking-wider pt-2">
-          Macro-économie
+          Macroéconomie
         </h4>
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
@@ -190,7 +190,9 @@ export function ParametersTab({
             />
           </div>
           <div>
-            <label className="text-xs font-medium text-slate-500 block mb-1">Facteur Épargne</label>
+            <label className="text-xs font-medium text-slate-500 block mb-1">
+              Facteur d&apos;épargne
+            </label>
             <input
               type="number"
               step="0.05"

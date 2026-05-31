@@ -235,7 +235,7 @@ export function PortfolioPage({
           <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
               <div className="flex items-center justify-between text-slate-500">
-                <span className="text-sm font-medium">Valeur Actuelle</span>
+                <span className="text-sm font-medium">Valeur actuelle</span>
                 <Landmark className="size-4" />
               </div>
               <div className="mt-2 text-2xl font-bold text-slate-950">
@@ -424,10 +424,10 @@ export function PortfolioPage({
                     <th className="px-5 py-3">Type</th>
                     <th className="px-5 py-3 text-right">Quantité</th>
                     <th className="px-5 py-3 text-right">PRU (Devise / EUR)</th>
-                    <th className="px-5 py-3 text-right">Dernier Cours</th>
-                    <th className="px-5 py-3 text-right">Valeur Actuelle (EUR)</th>
-                    <th className="px-5 py-3 text-right">Plus-value Latente (EUR)</th>
-                    <th className="px-5 py-3 text-right">Effet Change</th>
+                    <th className="px-5 py-3 text-right">Dernier cours</th>
+                    <th className="px-5 py-3 text-right">Valeur actuelle (EUR)</th>
+                    <th className="px-5 py-3 text-right">Plus-value latente (EUR)</th>
+                    <th className="px-5 py-3 text-right">Effet change</th>
                     <th className="px-5 py-3 text-right">Dividendes</th>
                   </tr>
                 </thead>

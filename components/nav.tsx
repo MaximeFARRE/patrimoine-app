@@ -8,7 +8,7 @@ const items = [
   { label: 'Flux', icon: PieChart, href: '/flux' },
   { label: 'Portefeuille', icon: Landmark, href: '/portefeuille' },
   { label: 'Projections', icon: LineChart, href: '/projections' },
-  { label: 'Donnees', icon: Database, href: '/donnees' },
+  { label: 'Données', icon: Database, href: '/donnees' },
 ];
 
 export function Nav({ activeHref }: { activeHref: string }) {
