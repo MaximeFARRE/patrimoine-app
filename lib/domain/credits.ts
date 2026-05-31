@@ -40,7 +40,9 @@ export function buildAmortizationSchedule(params: CreditParams): AmortizationRow
 
   for (let i = 1; i <= n; i++) {
     // Generate date offset by i - 1 months
-    const dateEch = new Date(Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth() + i - 1, 1));
+    const dateEch = new Date(
+      Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth() + i - 1, 1)
+    );
     const dateStr = dateEch.toISOString().slice(0, 10);
     const annee = dateEch.getUTCFullYear();
     const mois = dateEch.getUTCMonth() + 1;
@@ -48,11 +50,11 @@ export function buildAmortizationSchedule(params: CreditParams): AmortizationRow
     const interets = Math.round(crd * r_m);
     // Principal part is regular payment minus interest
     const principalPart = mensualiteCalc - interets;
-    
+
     // Make sure we don't amortize more than remaining capital
     const capitalAmorti = Math.max(0, Math.min(Math.round(principalPart), crd));
     crd = Math.max(0, crd - capitalAmorti);
-    
+
     // Total monthly payment is principal + interest + insurance
     const mensualite = capitalAmorti + interets + assurance;
 
@@ -76,14 +78,14 @@ export function buildAmortizationSchedule(params: CreditParams): AmortizationRow
  */
 export function getRemainingDebtAtDate(schedule: AmortizationRow[], dateRef: string): number {
   if (schedule.length === 0) return 0;
-  
+
   const ref = dateRef.slice(0, 7); // YYYY-MM
   // Find the last installment date that is <= reference month
-  const pastInstallments = schedule.filter(row => row.dateEcheance.slice(0, 7) <= ref);
+  const pastInstallments = schedule.filter((row) => row.dateEcheance.slice(0, 7) <= ref);
   if (pastInstallments.length > 0) {
     return pastInstallments[pastInstallments.length - 1].crdCents;
   }
-  
+
   // If the reference date is before the start of the loan, the debt is the initial capital
   return schedule[0].crdCents + schedule[0].capitalAmortiCents;
 }

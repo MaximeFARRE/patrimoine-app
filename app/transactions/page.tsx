@@ -1,7 +1,7 @@
-import { AppShell } from "@/components/app-shell";
-import { TransactionsPage } from "@/features/transactions/transactions-page";
+import { AppShell } from '@/components/app-shell';
+import { TransactionsPage } from '@/features/transactions/transactions-page';
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
 type PageProps = {
   searchParams: Promise<{

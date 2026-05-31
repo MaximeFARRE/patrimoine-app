@@ -1,11 +1,18 @@
-import { parse } from "csv-parse/sync";
+import { parse } from 'csv-parse/sync';
 
-const requiredColumns = ["Date", "Amount", "Description", "Account Name", "Category Name", "Parent Category Name"];
+const requiredColumns = [
+  'Date',
+  'Amount',
+  'Description',
+  'Account Name',
+  'Category Name',
+  'Parent Category Name',
+];
 
 export type BankinTransaction = {
   date: string;
   amountCents: number;
-  direction: "inflow" | "outflow";
+  direction: 'inflow' | 'outflow';
   description: string;
   accountName: string;
   categoryName: string;
@@ -16,6 +23,12 @@ export type BankinTransaction = {
   raw: Record<string, string>;
 };
 
+export type BankinCategoryMapping = {
+  sourceCategory: string;
+  sourceParentCategory: string;
+  targetCategory: string;
+};
+
 export type BankinParseResult = {
   rows: BankinTransaction[];
   skippedRows: number;
@@ -23,7 +36,10 @@ export type BankinParseResult = {
   categories: string[];
 };
 
-export function parseBankinCsv(csv: string): BankinParseResult {
+export function parseBankinCsv(
+  csv: string,
+  categoryMappings: ReadonlyArray<BankinCategoryMapping> = []
+): BankinParseResult {
   const delimiter = detectDelimiter(csv);
   const records = parse(csv, {
     bom: true,
@@ -44,7 +60,7 @@ export function parseBankinCsv(csv: string): BankinParseResult {
   let skippedRows = 0;
 
   for (const record of records) {
-    const normalized = normalizeBankinRecord(record);
+    const normalized = normalizeBankinRecord(record, categoryMappings);
 
     if (!normalized) {
       skippedRows += 1;
@@ -62,13 +78,15 @@ export function parseBankinCsv(csv: string): BankinParseResult {
   };
 }
 
-function detectDelimiter(csv: string): "," | ";" | "\t" {
-  const header = csv.split(/\r?\n/, 1)[0] ?? "";
-  const candidates = [",", ";", "\t"] as const;
+function detectDelimiter(csv: string): ',' | ';' | '\t' {
+  const header = csv.split(/\r?\n/, 1)[0] ?? '';
+  const candidates = [',', ';', '\t'] as const;
 
-  return candidates.reduce((best, delimiter) =>
-    header.split(delimiter).length > header.split(best).length ? delimiter : best,
-  ",");
+  return candidates.reduce(
+    (best, delimiter) =>
+      header.split(delimiter).length > header.split(best).length ? delimiter : best,
+    ','
+  );
 }
 
 function assertRequiredColumns(record: Record<string, string>): void {
@@ -76,11 +94,14 @@ function assertRequiredColumns(record: Record<string, string>): void {
   const missingColumns = requiredColumns.filter((column) => !columns.includes(column));
 
   if (missingColumns.length > 0) {
-    throw new Error(`Colonnes Bankin manquantes: ${missingColumns.join(", ")}`);
+    throw new Error(`Colonnes Bankin manquantes: ${missingColumns.join(', ')}`);
   }
 }
 
-function normalizeBankinRecord(record: Record<string, string>): BankinTransaction | null {
+function normalizeBankinRecord(
+  record: Record<string, string>,
+  categoryMappings: ReadonlyArray<BankinCategoryMapping>
+): BankinTransaction | null {
   const date = parseDate(record.Date);
   const amountCents = parseAmountCents(record.Amount);
 
@@ -89,13 +110,17 @@ function normalizeBankinRecord(record: Record<string, string>): BankinTransactio
   }
 
   const description = cleanText(record.Description);
-  const accountName = cleanText(record["Account Name"]) || "Compte Bankin";
-  const categoryName = cleanText(record["Category Name"]);
-  const parentCategoryName = cleanText(record["Parent Category Name"]);
-  const direction = amountCents > 0 ? "inflow" : "outflow";
+  const accountName = cleanText(record['Account Name']) || 'Compte Bankin';
+  const categoryName = cleanText(record['Category Name']);
+  const parentCategoryName = cleanText(record['Parent Category Name']);
+  const direction = amountCents > 0 ? 'inflow' : 'outflow';
   const absoluteAmountCents = Math.abs(amountCents);
-  const finalCategory = mapBankinCategory(parentCategoryName, categoryName);
-  const isInternalTransfer = isProbableInternalTransfer(parentCategoryName, categoryName, description);
+  const finalCategory = resolveBankinCategory(parentCategoryName, categoryName, categoryMappings);
+  const isInternalTransfer = isProbableInternalTransfer(
+    parentCategoryName,
+    categoryName,
+    description
+  );
 
   return {
     date,
@@ -107,7 +132,7 @@ function normalizeBankinRecord(record: Record<string, string>): BankinTransactio
     parentCategoryName,
     finalCategory,
     isInternalTransfer,
-    fingerprint: [date, direction, absoluteAmountCents, accountName, description].join("|"),
+    fingerprint: [date, direction, absoluteAmountCents, accountName, description].join('|'),
     raw: record,
   };
 }
@@ -129,7 +154,7 @@ function parseDate(value: string | undefined): string | null {
 }
 
 function parseAmountCents(value: string | undefined): number | null {
-  const normalized = cleanText(value).replace(/\s/g, "").replace(",", ".");
+  const normalized = cleanText(value).replace(/\s/g, '').replace(',', '.');
   const amount = Number(normalized);
 
   if (!Number.isFinite(amount)) {
@@ -140,50 +165,71 @@ function parseAmountCents(value: string | undefined): number | null {
 }
 
 function cleanText(value: string | undefined): string {
-  return String(value ?? "").trim();
+  return String(value ?? '').trim();
 }
 
-function mapBankinCategory(parentCategory: string, category: string): string {
-  if (["Économies", "Emprunt", "Virements internes"].includes(category)) {
-    return "Flux financiers";
+export function resolveBankinCategory(
+  parentCategory: string,
+  category: string,
+  categoryMappings: ReadonlyArray<BankinCategoryMapping>
+): string {
+  const explicitMapping = categoryMappings.find(
+    (mapping) =>
+      mapping.sourceCategory === category && mapping.sourceParentCategory === parentCategory
+  );
+
+  if (explicitMapping) {
+    return explicitMapping.targetCategory;
+  }
+
+  if (['Économies', 'Emprunt', 'Virements internes'].includes(category)) {
+    return 'Flux financiers';
   }
 
   if (parentCategory === "Entrées d'argent") {
-    if (category === "Salaires") {
-      return "Salaire";
+    if (category === 'Salaires') {
+      return 'Salaire';
     }
 
-    if (["Intérêts", "Loyers reçus"].includes(category)) {
-      return "Revenus passifs";
+    if (['Intérêts', 'Loyers reçus'].includes(category)) {
+      return 'Revenus passifs';
     }
 
-    return "Autres revenus";
+    return 'Autres revenus';
   }
 
-  if (parentCategory === "Logement") {
-    return category === "Loyer" ? "Loyer" : "Charges logement";
+  if (parentCategory === 'Logement') {
+    return category === 'Loyer' ? 'Loyer' : 'Charges logement';
   }
 
-  if (parentCategory === "Alimentation et restau.") {
-    return category.includes("Restaurant") || category.includes("Café") ? "Restaurants" : "Courses";
+  if (parentCategory === 'Alimentation et restau.') {
+    return category.includes('Restaurant') || category.includes('Café') ? 'Restaurants' : 'Courses';
   }
 
-  if (parentCategory === "Retraits, chèques et virements") {
-    return "Flux financiers";
+  if (parentCategory === 'Retraits, chèques et virements') {
+    return 'Flux financiers';
   }
 
-  if (parentCategory === "Auto et transports") {
-    return "Transport";
+  if (parentCategory === 'Auto et transports') {
+    return 'Transport';
   }
 
-  if (parentCategory === "Impôts et taxes") {
-    return "Impôts & charges";
+  if (parentCategory === 'Impôts et taxes') {
+    return 'Impôts & charges';
   }
 
-  return parentCategory || category || "Non classe";
+  return parentCategory || category || 'Non classe';
 }
 
-function isProbableInternalTransfer(parentCategory: string, category: string, description: string): boolean {
+function isProbableInternalTransfer(
+  parentCategory: string,
+  category: string,
+  description: string
+): boolean {
   const text = `${parentCategory} ${category} ${description}`.toLowerCase();
-  return text.includes("virement interne") || text.includes("virements internes") || text.includes("transfert");
+  return (
+    text.includes('virement interne') ||
+    text.includes('virements internes') ||
+    text.includes('transfert')
+  );
 }

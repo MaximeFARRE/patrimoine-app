@@ -1,7 +1,7 @@
-import { getDb } from "@/lib/db/client";
-import { migrateDatabase } from "@/lib/db/migrations";
-import { getCashflowData } from "@/features/cashflow/queries";
-import { buildAmortizationSchedule, type AmortizationRow } from "@/lib/domain/credits";
+import { getDb } from '@/lib/db/client';
+import { migrateDatabase } from '@/lib/db/migrations';
+import { getCashflowData } from '@/features/cashflow/queries';
+import { buildAmortizationSchedule, type AmortizationRow } from '@/lib/domain/credits';
 import {
   PRESET_DEFAULTS,
   type ProjectionPreset,
@@ -13,10 +13,10 @@ import {
   runStressProjection,
   STRESS_SCENARIOS,
   generateMonthlyDates,
-} from "@/lib/domain/projections";
+} from '@/lib/domain/projections';
 
 export interface PresetRow {
-  preset: "pessimiste" | "realiste" | "optimiste";
+  preset: 'pessimiste' | 'realiste' | 'optimiste';
   return_liquidites_pct: number;
   return_bourse_pct: number;
   return_immobilier_pct: number;
@@ -59,15 +59,19 @@ export function getProjectionsPageData(): ProjectionsPageData {
   const db = getDb();
 
   // 1. Get first person
-  const person = db.prepare("SELECT id, display_name FROM persons ORDER BY id LIMIT 1").get() as { id: number; display_name: string } | undefined;
+  const person = db.prepare('SELECT id, display_name FROM persons ORDER BY id LIMIT 1').get() as
+    | { id: number; display_name: string }
+    | undefined;
   if (!person) {
-    throw new Error("No person exists in the database. Please run the seed command.");
+    throw new Error('No person exists in the database. Please run the seed command.');
   }
 
   const personId = person.id;
 
   // 2. Fetch accounts with balances
-  const accountBalances = db.prepare(`
+  const accountBalances = db
+    .prepare(
+      `
     SELECT
       accounts.id,
       accounts.name,
@@ -83,7 +87,9 @@ export function getProjectionsPageData(): ProjectionsPageData {
     LEFT JOIN transactions ON transactions.account_id = accounts.id
     WHERE accounts.person_id = ?
     GROUP BY accounts.id
-  `).all(personId) as { id: number; name: string; account_type: string; balance_cents: number }[];
+  `
+    )
+    .all(personId) as { id: number; name: string; account_type: string; balance_cents: number }[];
 
   // 3. Map account balances to asset classes
   let currentCash = 0;
@@ -97,23 +103,23 @@ export function getProjectionsPageData(): ProjectionsPageData {
   for (const acct of accountBalances) {
     const val = acct.balance_cents / 100.0; // convert to Euros
     switch (acct.account_type) {
-      case "checking":
-      case "savings":
+      case 'checking':
+      case 'savings':
         currentCash += val;
         break;
-      case "brokerage":
+      case 'brokerage':
         currentEquity += val;
         break;
-      case "real_estate":
+      case 'real_estate':
         currentRealEstate += val;
         break;
-      case "private_equity":
+      case 'private_equity':
         currentPE += val;
         break;
-      case "business":
+      case 'business':
         currentBusiness += val;
         break;
-      case "loan":
+      case 'loan':
         // Loan balances are typically stored as negative numbers
         if (acct.balance_cents < 0) {
           currentCredits += Math.abs(val);
@@ -122,7 +128,14 @@ export function getProjectionsPageData(): ProjectionsPageData {
     }
   }
 
-  const currentNetWorth = currentCash + currentEquity + currentRealEstate + currentPE + currentBusiness + currentCrypto - currentCredits;
+  const currentNetWorth =
+    currentCash +
+    currentEquity +
+    currentRealEstate +
+    currentPE +
+    currentBusiness +
+    currentCrypto -
+    currentCredits;
 
   // 4. Fetch Cashflow averages
   const cashflow = getCashflowData(12);
@@ -143,10 +156,14 @@ export function getProjectionsPageData(): ProjectionsPageData {
   };
 
   // 5. Fetch simulation presets
-  let presetRows = db.prepare(`
+  let presetRows = db
+    .prepare(
+      `
     SELECT * FROM simulation_preset_settings
     WHERE scope_type = 'person' AND scope_id = ?
-  `).all(personId) as PresetRow[];
+  `
+    )
+    .all(personId) as PresetRow[];
 
   // If database settings are empty, initialize them with defaults
   if (presetRows.length === 0) {
@@ -184,10 +201,14 @@ export function getProjectionsPageData(): ProjectionsPageData {
       }
     })();
 
-    presetRows = db.prepare(`
+    presetRows = db
+      .prepare(
+        `
       SELECT * FROM simulation_preset_settings
       WHERE scope_type = 'person' AND scope_id = ?
-    `).all(personId) as PresetRow[];
+    `
+      )
+      .all(personId) as PresetRow[];
   }
 
   const presets: Record<string, ProjectionPreset> = {};
@@ -214,12 +235,16 @@ export function getProjectionsPageData(): ProjectionsPageData {
   }
 
   // 6. Fetch credits contracts
-  const credits = db.prepare(`
+  const credits = db
+    .prepare(
+      `
     SELECT credits.*, accounts.name as account_name
     FROM credits
     JOIN accounts ON accounts.id = credits.account_id
     WHERE credits.person_id = ?
-  `).all(personId) as CreditRow[];
+  `
+    )
+    .all(personId) as CreditRow[];
 
   return {
     personId,
@@ -234,7 +259,10 @@ export function getProjectionsPageData(): ProjectionsPageData {
 /**
  * Builds the aggregate monthly remaining debt schedule from all credits.
  */
-export function getAggregateDebtsSchedule(credits: CreditRow[], horizonYears: number): AmortizationRow[] | null {
+export function getAggregateDebtsSchedule(
+  credits: CreditRow[],
+  horizonYears: number
+): AmortizationRow[] | null {
   if (credits.length === 0) return null;
 
   // Let's generate a list of monthly steps for the next horizonYears * 12 months
@@ -244,9 +272,9 @@ export function getAggregateDebtsSchedule(credits: CreditRow[], horizonYears: nu
 
   // Initialize aggregated schedule
   const aggregated: AmortizationRow[] = dates.map((dateStr) => {
-    const d = new Date(dateStr + "-01");
+    const d = new Date(dateStr + '-01');
     return {
-      dateEcheance: dateStr + "-01",
+      dateEcheance: dateStr + '-01',
       mensualiteCents: 0,
       capitalAmortiCents: 0,
       interetsCents: 0,
@@ -267,7 +295,7 @@ export function getAggregateDebtsSchedule(credits: CreditRow[], horizonYears: nu
     });
 
     for (let t = 0; t <= monthsCount; t++) {
-      const crdRef = schedule.filter(row => row.dateEcheance.slice(0, 7) <= dates[t]);
+      const crdRef = schedule.filter((row) => row.dateEcheance.slice(0, 7) <= dates[t]);
       let crd = 0;
       if (crdRef.length > 0) {
         crd = crdRef[crdRef.length - 1].crdCents;
@@ -281,7 +309,7 @@ export function getAggregateDebtsSchedule(credits: CreditRow[], horizonYears: nu
   }
 
   // Convert all cents back to float Euros
-  return aggregated.map(row => ({
+  return aggregated.map((row) => ({
     ...row,
     crdCents: row.crdCents / 100.0, // using cents field for Euros in domain engine
   }));
@@ -291,7 +319,7 @@ export function getAggregateDebtsSchedule(credits: CreditRow[], horizonYears: nu
  * Runs the deterministic, Monte Carlo, and stress projections at runtime.
  */
 export function calculateProjections(
-  presetKey: "pessimiste" | "realiste" | "optimiste",
+  presetKey: 'pessimiste' | 'realiste' | 'optimiste',
   overrideSavings: number | null = null,
   overrideGoal: number | null = null
 ) {

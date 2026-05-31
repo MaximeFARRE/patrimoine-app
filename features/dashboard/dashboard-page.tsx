@@ -1,27 +1,40 @@
-import { ArrowDownRight, ArrowUpRight, BadgeEuro, CircleDollarSign, Clock3, ShieldCheck } from "lucide-react";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  AlertTriangle,
+  BadgeEuro,
+  CircleDollarSign,
+  Clock3,
+  ShieldCheck,
+} from 'lucide-react';
 
-import { getDashboardData } from "@/features/dashboard/queries";
-import { formatEuros, formatPercent, formatSignedEuros } from "@/lib/domain/format";
+import { getDataQualityData } from '@/features/data-quality/queries';
+import { getDashboardData } from '@/features/dashboard/queries';
+import { formatEuros, formatPercent, formatSignedEuros } from '@/lib/domain/format';
 
-const formatter = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
+const formatter = new Intl.DateTimeFormat('fr-FR', {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
 });
 
 export function DashboardPage() {
   const data = getDashboardData();
+  const dataQuality = getDataQualityData();
   const { summary } = data;
+  const qualitySummary = dataQuality.summary;
   const latestTransactionLabel = summary.latestTransactionDate
     ? formatter.format(new Date(summary.latestTransactionDate))
-    : "Aucune operation";
+    : 'Aucune operation';
 
   return (
     <div className="px-5 py-5 lg:px-8 lg:py-7">
       <header className="mb-7 flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-sm font-medium text-slate-500">{data.personName}</p>
-          <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">{"Vue d'ensemble"}</h2>
+          <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">
+            {"Vue d'ensemble"}
+          </h2>
         </div>
         <div className="flex items-center gap-2 text-sm text-slate-500">
           <BadgeEuro aria-hidden="true" className="size-4" />
@@ -29,7 +42,10 @@ export function DashboardPage() {
         </div>
       </header>
 
-      <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4" aria-label="Indicateurs principaux">
+      <section
+        className="grid gap-3 md:grid-cols-2 xl:grid-cols-4"
+        aria-label="Indicateurs principaux"
+      >
         <Metric label="Patrimoine net" value={formatEuros(summary.netWorthCents)} tone="strong" />
         <Metric label="Liquidites" value={formatEuros(summary.liquidAssetsCents)} />
         <Metric label="Actifs investis" value={formatEuros(summary.investedAssetsCents)} />
@@ -41,7 +57,9 @@ export function DashboardPage() {
           <div className="mb-5 flex items-center justify-between gap-4">
             <div>
               <h3 className="text-lg font-semibold">Flux du mois</h3>
-              <p className="mt-1 text-sm text-slate-500">Synthese basee sur les transactions locales.</p>
+              <p className="mt-1 text-sm text-slate-500">
+                Synthese basee sur les transactions locales.
+              </p>
             </div>
             <CircleDollarSign aria-hidden="true" className="size-5 text-slate-400" />
           </div>
@@ -49,14 +67,25 @@ export function DashboardPage() {
           <div className="grid gap-3 md:grid-cols-3">
             <FlowMetric icon="in" label="Entrees" value={formatEuros(summary.monthInflowCents)} />
             <FlowMetric icon="out" label="Sorties" value={formatEuros(summary.monthOutflowCents)} />
-            <FlowMetric icon="net" label="Epargne" value={formatSignedEuros(summary.monthSavingsCents)} />
+            <FlowMetric
+              icon="net"
+              label="Epargne"
+              value={formatSignedEuros(summary.monthSavingsCents)}
+            />
           </div>
 
           <div className="mt-5 grid gap-3 border-t border-slate-100 pt-5 md:grid-cols-3">
-            <CompactMetric label="Epargne 12 mois" value={formatSignedEuros(summary.trailingTwelveMonthSavingsCents)} />
+            <CompactMetric
+              label="Epargne 12 mois"
+              value={formatSignedEuros(summary.trailingTwelveMonthSavingsCents)}
+            />
             <CompactMetric
               label="Taux epargne 12 mois"
-              value={summary.trailingTwelveMonthSavingsRate === null ? "n/a" : formatPercent(summary.trailingTwelveMonthSavingsRate)}
+              value={
+                summary.trailingTwelveMonthSavingsRate === null
+                  ? 'n/a'
+                  : formatPercent(summary.trailingTwelveMonthSavingsRate)
+              }
             />
             <CompactMetric label="Mois couverts" value={`${summary.cashflowCoverageMonths}/12`} />
           </div>
@@ -66,7 +95,10 @@ export function DashboardPage() {
           <h3 className="text-lg font-semibold">Dernieres operations</h3>
           <div className="mt-4 divide-y divide-slate-100">
             {data.recentTransactions.map((transaction) => (
-              <div className="flex items-center justify-between gap-4 py-3" key={`${transaction.bookedAt}-${transaction.label}`}>
+              <div
+                className="flex items-center justify-between gap-4 py-3"
+                key={`${transaction.bookedAt}-${transaction.label}`}
+              >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-slate-950">{transaction.label}</p>
                   <p className="mt-1 text-xs text-slate-500">
@@ -75,10 +107,10 @@ export function DashboardPage() {
                 </div>
                 <p
                   className={`shrink-0 text-sm font-semibold ${
-                    transaction.direction === "inflow" ? "text-emerald-700" : "text-slate-700"
+                    transaction.direction === 'inflow' ? 'text-emerald-700' : 'text-slate-700'
                   }`}
                 >
-                  {transaction.direction === "inflow"
+                  {transaction.direction === 'inflow'
                     ? formatSignedEuros(transaction.amountCents)
                     : formatSignedEuros(-transaction.amountCents)}
                 </p>
@@ -93,7 +125,12 @@ export function DashboardPage() {
           <h3 className="text-lg font-semibold">Allocation simple</h3>
           <div className="mt-5 space-y-4">
             {summary.allocation.map((slice) => (
-              <AllocationRow key={slice.label} label={slice.label} value={formatEuros(slice.valueCents)} share={slice.share} />
+              <AllocationRow
+                key={slice.label}
+                label={slice.label}
+                value={formatEuros(slice.valueCents)}
+                share={slice.share}
+              />
             ))}
           </div>
         </div>
@@ -104,8 +141,25 @@ export function DashboardPage() {
             <h3 className="text-lg font-semibold">Qualite des donnees</h3>
           </div>
           <div className="space-y-3 text-sm">
-            <StatusLine icon={<Clock3 aria-hidden="true" className="size-4" />} label="Derniere operation" value={latestTransactionLabel} />
-            <StatusLine label="Couverture cashflow" value={`${summary.cashflowCoverageMonths} mois sur 12`} />
+            <StatusLine label="Score qualite" value={`${qualitySummary.score}/100`} />
+            <StatusLine
+              icon={
+                qualitySummary.highCount > 0 ? (
+                  <AlertTriangle aria-hidden="true" className="size-4 text-red-600" />
+                ) : undefined
+              }
+              label="Alertes fortes"
+              value={String(qualitySummary.highCount)}
+            />
+            <StatusLine
+              icon={<Clock3 aria-hidden="true" className="size-4" />}
+              label="Derniere operation"
+              value={latestTransactionLabel}
+            />
+            <StatusLine
+              label="Couverture cashflow"
+              value={`${summary.cashflowCoverageMonths} mois sur 12`}
+            />
             <StatusLine label="Source actuelle" value="SQLite local demo" />
           </div>
         </div>
@@ -114,9 +168,21 @@ export function DashboardPage() {
   );
 }
 
-function Metric({ label, value, tone = "default" }: { label: string; value: string; tone?: "default" | "strong" | "warning" }) {
+function Metric({
+  label,
+  value,
+  tone = 'default',
+}: {
+  label: string;
+  value: string;
+  tone?: 'default' | 'strong' | 'warning';
+}) {
   const toneClass =
-    tone === "strong" ? "border-slate-950" : tone === "warning" ? "border-amber-300" : "border-slate-200";
+    tone === 'strong'
+      ? 'border-slate-950'
+      : tone === 'warning'
+        ? 'border-amber-300'
+        : 'border-slate-200';
 
   return (
     <div className={`rounded-lg border bg-white p-4 ${toneClass}`}>
@@ -126,8 +192,16 @@ function Metric({ label, value, tone = "default" }: { label: string; value: stri
   );
 }
 
-function FlowMetric({ icon, label, value }: { icon: "in" | "out" | "net"; label: string; value: string }) {
-  const Icon = icon === "in" ? ArrowUpRight : icon === "out" ? ArrowDownRight : BadgeEuro;
+function FlowMetric({
+  icon,
+  label,
+  value,
+}: {
+  icon: 'in' | 'out' | 'net';
+  label: string;
+  value: string;
+}) {
+  const Icon = icon === 'in' ? ArrowUpRight : icon === 'out' ? ArrowDownRight : BadgeEuro;
 
   return (
     <div className="rounded-md border border-slate-100 bg-slate-50 p-4">
@@ -159,13 +233,24 @@ function AllocationRow({ label, value, share }: { label: string; value: string; 
         </span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-        <div className="h-full rounded-full bg-slate-950" style={{ width: `${Math.round(share * 100)}%` }} />
+        <div
+          className="h-full rounded-full bg-slate-950"
+          style={{ width: `${Math.round(share * 100)}%` }}
+        />
       </div>
     </div>
   );
 }
 
-function StatusLine({ icon, label, value }: { icon?: React.ReactNode; label: string; value: string }) {
+function StatusLine({
+  icon,
+  label,
+  value,
+}: {
+  icon?: React.ReactNode;
+  label: string;
+  value: string;
+}) {
   return (
     <div className="flex items-center justify-between gap-4 rounded-md bg-slate-50 px-3 py-2">
       <span className="flex items-center gap-2 text-slate-500">

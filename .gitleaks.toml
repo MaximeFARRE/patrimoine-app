@@ -1,0 +1,17 @@
+# Gitleaks configuration file
+# For more info: https://github.com/gitleaks/gitleaks
+
+[allowlist]
+description = "Global allowlist for files to ignore"
+files = [
+  "package-lock.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "next-env.d.ts"
+]
+paths = [
+  "\\.next/",
+  "node_modules/",
+  "out/",
+  "build/"
+]

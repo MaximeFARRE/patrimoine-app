@@ -2,7 +2,7 @@ export type CashflowTransaction = {
   bookedAt: string; // YYYY-MM-DD
   label: string;
   category: string | null;
-  direction: "inflow" | "outflow";
+  direction: 'inflow' | 'outflow';
   amountCents: number;
 };
 
@@ -34,7 +34,7 @@ export type CashflowSummary = {
   uncategorizedCount: number;
 };
 
-const IGNORED_CATEGORIES = new Set(["Epargne", "Flux financiers"]);
+const IGNORED_CATEGORIES = new Set(['Epargne', 'Flux financiers']);
 
 export function computeCashflowSummary(
   transactions: CashflowTransaction[],
@@ -65,19 +65,19 @@ export function computeCashflowSummary(
 
   for (const tx of transactions) {
     const month = tx.bookedAt.slice(0, 7);
-    const category = tx.category || "Non classe";
+    const category = tx.category || 'Non classe';
     const isIgnored = IGNORED_CATEGORIES.has(category);
 
-    if (category === "Non classe") {
+    if (category === 'Non classe') {
       uncategorizedCount += 1;
     }
 
     if (monthlyDataMap.has(month)) {
       const current = monthlyDataMap.get(month)!;
       if (!isIgnored) {
-        if (tx.direction === "inflow") {
+        if (tx.direction === 'inflow') {
           current.income += tx.amountCents;
-          if (category === "Revenus passifs") {
+          if (category === 'Revenus passifs') {
             current.passive += tx.amountCents;
           }
         } else {
@@ -88,7 +88,7 @@ export function computeCashflowSummary(
 
     // Category breakdown for the entire selected period
     if (month >= months[0] && month <= months[months.length - 1] && !isIgnored) {
-      if (tx.direction === "outflow") {
+      if (tx.direction === 'outflow') {
         const val = expenseCategories.get(category) ?? 0;
         expenseCategories.set(category, val + tx.amountCents);
       } else {
@@ -114,7 +114,7 @@ export function computeCashflowSummary(
   });
 
   // Calculate 12-month averages (excluding months with zero activity if relevant, or simple averages)
-  const activeMonths = monthlySeries.filter(m => m.incomeCents > 0 || m.expensesCents > 0);
+  const activeMonths = monthlySeries.filter((m) => m.incomeCents > 0 || m.expensesCents > 0);
   const averageSource = activeMonths.length > 0 ? activeMonths : monthlySeries;
 
   const totalIncome = averageSource.reduce((sum, m) => sum + m.incomeCents, 0);

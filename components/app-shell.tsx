@@ -1,6 +1,12 @@
-import { Nav } from "./nav";
+import { Nav } from './nav';
 
-export function AppShell({ activeHref, children }: { activeHref: string; children: React.ReactNode }) {
+export function AppShell({
+  activeHref,
+  children,
+}: {
+  activeHref: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-950">
       <div className="grid min-h-screen grid-cols-1 lg:grid-cols-[260px_1fr]">

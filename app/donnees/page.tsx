@@ -1,7 +1,7 @@
-import { AppShell } from "@/components/app-shell";
-import { DataPage } from "@/features/imports/data-page";
+import { AppShell } from '@/components/app-shell';
+import { DataPage } from '@/features/imports/data-page';
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
 export default function Page() {
   return (

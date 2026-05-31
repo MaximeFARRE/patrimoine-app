@@ -1,16 +1,22 @@
-import { getDb } from "../../lib/db/client";
-import { migrateDatabase } from "../../lib/db/migrations";
-import { computeCashflowSummary, type CashflowSummary, type CashflowTransaction } from "../../lib/domain/cashflow";
+import { getDb } from '../../lib/db/client';
+import { migrateDatabase } from '../../lib/db/migrations';
+import {
+  computeCashflowSummary,
+  type CashflowSummary,
+  type CashflowTransaction,
+} from '../../lib/domain/cashflow';
 
 type DBTransactionRow = {
   booked_at: string;
   label: string;
   category: string | null;
-  direction: "inflow" | "outflow";
+  direction: 'inflow' | 'outflow';
   amount_cents: number;
 };
 
-export function getCashflowData(monthsCount: number = 12): CashflowSummary & { activeMonth: string } {
+export function getCashflowData(
+  monthsCount: number = 12
+): CashflowSummary & { activeMonth: string } {
   migrateDatabase();
   const db = getDb();
 

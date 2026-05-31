@@ -1,25 +1,27 @@
-"use server";
+'use server';
 
-import { revalidatePath } from "next/cache";
-import { getDb } from "../../lib/db/client";
+import { revalidatePath } from 'next/cache';
+import { getDb } from '../../lib/db/client';
 
 export async function createAccountAction(formData: FormData) {
-  const name = (formData.get("name") as string)?.trim();
-  const accountType = formData.get("accountType") as string;
-  const institution = (formData.get("institution") as string)?.trim();
-  const openingBalance = Number(formData.get("openingBalance") || 0);
-  const currency = (formData.get("currency") as string || "EUR").trim().toUpperCase();
+  const name = (formData.get('name') as string)?.trim();
+  const accountType = formData.get('accountType') as string;
+  const institution = (formData.get('institution') as string)?.trim();
+  const openingBalance = Number(formData.get('openingBalance') || 0);
+  const currency = ((formData.get('currency') as string) || 'EUR').trim().toUpperCase();
 
   if (!name || !accountType) {
-    throw new Error("Le nom et le type de compte sont obligatoires.");
+    throw new Error('Le nom et le type de compte sont obligatoires.');
   }
 
   const db = getDb();
 
   // Find or create default person
-  let person = db.prepare("SELECT id FROM persons ORDER BY id LIMIT 1").get() as { id: number } | undefined;
+  let person = db.prepare('SELECT id FROM persons ORDER BY id LIMIT 1').get() as
+    | { id: number }
+    | undefined;
   if (!person) {
-    const result = db.prepare("INSERT INTO persons (display_name) VALUES (?)").run("Famille");
+    const result = db.prepare('INSERT INTO persons (display_name) VALUES (?)').run('Famille');
     person = { id: Number(result.lastInsertRowid) };
   }
 
@@ -30,24 +32,47 @@ export async function createAccountAction(formData: FormData) {
     INSERT INTO accounts (person_id, name, account_type, currency, institution, opening_balance_cents)
     VALUES (?, ?, ?, ?, ?, ?)
     `
-  ).run(
-    person.id,
-    name,
-    accountType,
-    currency,
-    institution || null,
-    openingBalanceCents
-  );
+  ).run(person.id, name, accountType, currency, institution || null, openingBalanceCents);
 
-  revalidatePath("/comptes");
-  revalidatePath("/");
+  revalidatePath('/comptes');
+  revalidatePath('/');
 }
 
 export async function deleteAccountAction(accountId: number) {
   const db = getDb();
-  db.prepare("DELETE FROM accounts WHERE id = ?").run(accountId);
+  db.prepare('DELETE FROM accounts WHERE id = ?').run(accountId);
 
-  revalidatePath("/comptes");
-  revalidatePath("/transactions");
-  revalidatePath("/");
+  revalidatePath('/comptes');
+  revalidatePath('/transactions');
+  revalidatePath('/');
+}
+
+export async function updateAccountAction(accountId: number, formData: FormData) {
+  const name = (formData.get('name') as string)?.trim();
+  const accountType = formData.get('accountType') as string;
+  const institution = (formData.get('institution') as string)?.trim();
+  const openingBalance = Number(formData.get('openingBalance') || 0);
+  const currency = ((formData.get('currency') as string) || 'EUR').trim().toUpperCase();
+
+  if (!name || !accountType) {
+    throw new Error('Le nom et le type de compte sont obligatoires.');
+  }
+
+  const db = getDb();
+  const openingBalanceCents = Math.round(openingBalance * 100);
+
+  db.prepare(
+    `
+    UPDATE accounts
+    SET name = ?, account_type = ?, institution = ?, currency = ?, opening_balance_cents = ?
+    WHERE id = ?
+    `
+  ).run(name, accountType, institution || null, currency, openingBalanceCents, accountId);
+
+  revalidatePath('/comptes');
+  revalidatePath(`/comptes/${accountId}`);
+  revalidatePath('/transactions');
+  revalidatePath('/flux');
+  revalidatePath('/');
+  revalidatePath('/projections');
 }

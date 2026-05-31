@@ -1,9 +1,9 @@
-"use client";
+'use client';
 
-import { useState } from "react";
-import { Plus } from "lucide-react";
-import { Dialog } from "@/components/dialog";
-import { createAccountAction } from "./actions";
+import { useState } from 'react';
+import { Plus } from 'lucide-react';
+import { Dialog } from '@/components/dialog';
+import { createAccountAction } from './actions';
 
 export function AddAccountButton() {
   const [isOpen, setIsOpen] = useState(false);
@@ -20,7 +20,7 @@ export function AddAccountButton() {
       await createAccountAction(formData);
       setIsOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erreur de création");
+      setError(err instanceof Error ? err.message : 'Erreur de création');
     } finally {
       setIsPending(false);
     }
@@ -40,9 +40,7 @@ export function AddAccountButton() {
       <Dialog isOpen={isOpen} onClose={() => setIsOpen(false)} title="Créer un nouveau compte">
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
-            <div className="rounded-md bg-red-50 p-3 text-sm font-medium text-red-800">
-              {error}
-            </div>
+            <div className="rounded-md bg-red-50 p-3 text-sm font-medium text-red-800">{error}</div>
           )}
 
           <div>
@@ -134,7 +132,7 @@ export function AddAccountButton() {
               className="h-10 rounded-md bg-slate-950 px-4 text-sm font-medium text-white hover:bg-slate-800 transition cursor-pointer"
               disabled={isPending}
             >
-              {isPending ? "Création..." : "Créer le compte"}
+              {isPending ? 'Création...' : 'Créer le compte'}
             </button>
           </div>
         </form>

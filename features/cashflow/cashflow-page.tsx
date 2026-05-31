@@ -1,28 +1,44 @@
-"use client";
+'use client';
 
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Landmark, Percent } from "lucide-react";
-import React, { useState } from "react";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Landmark, Percent } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 
-import { formatEuros, formatPercent, formatSignedEuros } from "../../lib/domain/format";
-import type { CategoryBreakdown } from "../../lib/domain/cashflow";
-import { getCashflowData } from "./queries";
+import { formatEuros, formatPercent, formatSignedEuros } from '../../lib/domain/format';
+import type { CategoryBreakdown } from '../../lib/domain/cashflow';
+import type { DataQualitySummary } from '../../lib/domain/data-quality';
+import { getCashflowData } from './queries';
 
 type PageProps = {
   initialData: ReturnType<typeof getCashflowData>;
+  dataQuality: DataQualitySummary;
 };
 
-export function CashflowPage({ initialData }: PageProps) {
+export function CashflowPage({ dataQuality, initialData }: PageProps) {
   const [monthsCount, setMonthsCount] = useState<12 | 24>(12);
   const data = initialData;
-  
+
   const { averages12m, expensesBreakdown, incomesBreakdown, uncategorizedCount } = data;
+  const cashflowIssues = dataQuality.issues.filter(
+    (issue) => issue.scope === 'cashflow' || issue.scope === 'transactions'
+  );
 
   const chartData = data.monthlySeries.map((m) => ({
     month: m.month,
-    "Revenus": m.incomeCents / 100,
-    "Dépenses": m.expensesCents / 100,
-    "Épargne": m.savingsCents / 100,
+    Revenus: m.incomeCents / 100,
+    Dépenses: m.expensesCents / 100,
+    Épargne: m.savingsCents / 100,
     "Taux d'épargne": Math.round(m.savingsRate * 100),
   }));
 
@@ -31,7 +47,9 @@ export function CashflowPage({ initialData }: PageProps) {
       <header className="mb-7 flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-sm font-medium text-slate-500">Suivi budgétaire</p>
-          <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">Flux de trésorerie</h2>
+          <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">
+            Flux de trésorerie
+          </h2>
         </div>
         <div className="flex items-center gap-3">
           <label className="text-sm text-slate-500 font-medium">Historique :</label>
@@ -40,8 +58,8 @@ export function CashflowPage({ initialData }: PageProps) {
               onClick={() => setMonthsCount(12)}
               className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border ${
                 monthsCount === 12
-                  ? "bg-slate-950 text-white border-slate-950"
-                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                  ? 'bg-slate-950 text-white border-slate-950'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
               }`}
             >
               12 mois
@@ -50,8 +68,8 @@ export function CashflowPage({ initialData }: PageProps) {
               onClick={() => setMonthsCount(24)}
               className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border-y border-r ${
                 monthsCount === 24
-                  ? "bg-slate-950 text-white border-slate-950"
-                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                  ? 'bg-slate-950 text-white border-slate-950'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
               }`}
             >
               24 mois
@@ -61,7 +79,10 @@ export function CashflowPage({ initialData }: PageProps) {
       </header>
 
       {/* KPI Cards */}
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4" aria-label="Indicateurs de cashflow">
+      <section
+        className="grid gap-4 md:grid-cols-2 xl:grid-cols-4"
+        aria-label="Indicateurs de cashflow"
+      >
         <KpiCard
           label="Revenu mensuel moyen"
           value={formatEuros(averages12m.incomeCents)}
@@ -92,8 +113,12 @@ export function CashflowPage({ initialData }: PageProps) {
       <section className="mt-8">
         <div className="rounded-lg border border-slate-200 bg-white p-5 lg:p-6">
           <div className="mb-4">
-            <h3 className="text-lg font-semibold text-slate-950">Visualisation des flux (Sankey)</h3>
-            <p className="text-sm text-slate-500">Circuit des flux financiers de la famille (Moyenne mensuelle active).</p>
+            <h3 className="text-lg font-semibold text-slate-950">
+              Visualisation des flux (Sankey)
+            </h3>
+            <p className="text-sm text-slate-500">
+              Circuit des flux financiers de la famille (Moyenne mensuelle active).
+            </p>
           </div>
           <div className="overflow-x-auto">
             <div className="min-w-[760px] p-2">
@@ -111,16 +136,28 @@ export function CashflowPage({ initialData }: PageProps) {
       {/* Charts Section */}
       <section className="mt-8 grid gap-6 xl:grid-cols-2">
         <div className="rounded-lg border border-slate-200 bg-white p-5">
-          <h3 className="text-base font-semibold text-slate-950 mb-4">Évolution Entrées / Sorties / Épargne</h3>
+          <h3 className="text-base font-semibold text-slate-950 mb-4">
+            Évolution Entrées / Sorties / Épargne
+          </h3>
           <div className="h-80 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="month" tickLine={false} axisLine={false} stroke="#64748b" className="text-xs" />
+                <XAxis
+                  dataKey="month"
+                  tickLine={false}
+                  axisLine={false}
+                  stroke="#64748b"
+                  className="text-xs"
+                />
                 <YAxis tickLine={false} axisLine={false} stroke="#64748b" className="text-xs" />
                 <Tooltip
                   formatter={(value) => [`${value} €`]}
-                  contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "8px" }}
+                  contentStyle={{
+                    backgroundColor: '#fff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '8px',
+                  }}
                 />
                 <Legend className="text-xs" />
                 <Bar dataKey="Revenus" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={30} />
@@ -132,7 +169,9 @@ export function CashflowPage({ initialData }: PageProps) {
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white p-5">
-          <h3 className="text-base font-semibold text-slate-950 mb-4">{"Tendance du Taux d'Épargne (%)"}</h3>
+          <h3 className="text-base font-semibold text-slate-950 mb-4">
+            {"Tendance du Taux d'Épargne (%)"}
+          </h3>
           <div className="h-80 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
@@ -143,13 +182,36 @@ export function CashflowPage({ initialData }: PageProps) {
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="month" tickLine={false} axisLine={false} stroke="#64748b" className="text-xs" />
-                <YAxis tickLine={false} axisLine={false} stroke="#64748b" className="text-xs" unit="%" />
+                <XAxis
+                  dataKey="month"
+                  tickLine={false}
+                  axisLine={false}
+                  stroke="#64748b"
+                  className="text-xs"
+                />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  stroke="#64748b"
+                  className="text-xs"
+                  unit="%"
+                />
                 <Tooltip
                   formatter={(value) => [`${value} %`]}
-                  contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "8px" }}
+                  contentStyle={{
+                    backgroundColor: '#fff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '8px',
+                  }}
                 />
-                <Area type="monotone" dataKey="Taux d'épargne" stroke="#8b5cf6" strokeWidth={2} fillOpacity={1} fill="url(#colorRate)" />
+                <Area
+                  type="monotone"
+                  dataKey="Taux d'épargne"
+                  stroke="#8b5cf6"
+                  strokeWidth={2}
+                  fillOpacity={1}
+                  fill="url(#colorRate)"
+                />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -163,7 +225,9 @@ export function CashflowPage({ initialData }: PageProps) {
           <h3 className="text-lg font-semibold text-slate-950 mb-4">Ventilation des dépenses</h3>
           <div className="space-y-4">
             {expensesBreakdown.length === 0 ? (
-              <p className="text-sm text-slate-500 py-4 text-center">Aucune dépense enregistrée sur cette période.</p>
+              <p className="text-sm text-slate-500 py-4 text-center">
+                Aucune dépense enregistrée sur cette période.
+              </p>
             ) : (
               expensesBreakdown.map((item) => (
                 <div key={item.name} className="flex flex-col gap-1">
@@ -174,7 +238,10 @@ export function CashflowPage({ initialData }: PageProps) {
                     </span>
                   </div>
                   <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-slate-700 rounded-full" style={{ width: `${item.percentage * 100}%` }} />
+                    <div
+                      className="h-full bg-slate-700 rounded-full"
+                      style={{ width: `${item.percentage * 100}%` }}
+                    />
                   </div>
                 </div>
               ))
@@ -197,12 +264,32 @@ export function CashflowPage({ initialData }: PageProps) {
               </div>
               {uncategorizedCount > 0 && (
                 <p className="mt-3 text-xs text-amber-700">
-                  {"⚠️ Pensez à éditer la catégorie de vos opérations dans l'onglet Transactions pour affiner vos graphiques."}
+                  {
+                    "⚠️ Pensez à éditer la catégorie de vos opérations dans l'onglet Transactions pour affiner vos graphiques."
+                  }
                 </p>
               )}
             </div>
+            <div className="rounded-md bg-slate-50 border border-slate-100 p-4">
+              <p className="text-sm font-medium text-slate-700">Diagnostics flux</p>
+              <div className="mt-2 flex items-baseline justify-between">
+                <span className="text-2xl font-bold text-slate-900">{cashflowIssues.length}</span>
+                <span className="text-xs text-slate-500">Signalement(s) actifs</span>
+              </div>
+              {cashflowIssues.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  {cashflowIssues.map((issue) => (
+                    <p className="text-xs text-amber-700" key={issue.id}>
+                      {issue.title}: {issue.count}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </div>
             <div className="text-xs text-slate-400 leading-relaxed">
-              * Les virements internes (catégories <strong>Epargne</strong> et <strong>Flux financiers</strong>) sont automatiquement exclus des moyennes de revenus et de dépenses pour éviter tout doublon.
+              * Les virements internes (catégories <strong>Epargne</strong> et{' '}
+              <strong>Flux financiers</strong>) sont automatiquement exclus des moyennes de revenus
+              et de dépenses pour éviter tout doublon.
             </div>
           </div>
         </div>
@@ -211,7 +298,17 @@ export function CashflowPage({ initialData }: PageProps) {
   );
 }
 
-function KpiCard({ label, value, sub, icon }: { label: string; value: string; sub: string; icon: React.ReactNode }) {
+function KpiCard({
+  label,
+  value,
+  sub,
+  icon,
+}: {
+  label: string;
+  value: string;
+  sub: string;
+  icon: React.ReactNode;
+}) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-5 flex justify-between items-start">
       <div className="space-y-1">
@@ -219,9 +316,7 @@ function KpiCard({ label, value, sub, icon }: { label: string; value: string; su
         <p className="text-2xl font-bold text-slate-900 tracking-tight">{value}</p>
         <p className="text-xs text-slate-500 font-medium">{sub}</p>
       </div>
-      <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
-        {icon}
-      </div>
+      <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">{icon}</div>
     </div>
   );
 }
@@ -235,31 +330,31 @@ type SankeyProps = {
 
 function SankeyDiagram({ incomes, expenses, savingsCents, totalIncomeCents }: SankeyProps) {
   const totalInflow = totalIncomeCents || 1;
-  
+
   const leftNodes = incomes.map((inc) => ({
     name: inc.name,
     amount: inc.amountCents,
     share: inc.amountCents / totalInflow,
   }));
-  
+
   const rightNodes: Array<{
     name: string;
     amount: number;
     share: number;
-    type: "expense" | "savings";
+    type: 'expense' | 'savings';
   }> = expenses.map((exp) => ({
     name: exp.name,
     amount: exp.amountCents,
     share: exp.amountCents / totalInflow,
-    type: "expense" as const,
+    type: 'expense' as const,
   }));
 
   if (savingsCents > 0) {
     rightNodes.unshift({
-      name: "Épargne",
+      name: 'Épargne',
       amount: savingsCents,
       share: savingsCents / totalInflow,
-      type: "savings" as const,
+      type: 'savings' as const,
     });
   }
 
@@ -275,7 +370,13 @@ function SankeyDiagram({ incomes, expenses, savingsCents, totalIncomeCents }: Sa
   const leftAvailableHeight = containerHeight - totalLeftSpacing;
   const rightAvailableHeight = containerHeight - totalRightSpacing;
 
-  const leftRenderNodes: Array<{ name: string; amount: number; share: number; y: number; h: number }> = [];
+  const leftRenderNodes: Array<{
+    name: string;
+    amount: number;
+    share: number;
+    y: number;
+    h: number;
+  }> = [];
   let currentLeftY = 0;
   for (const n of leftNodes) {
     const height = Math.max(n.share * leftAvailableHeight, 14);
@@ -283,7 +384,14 @@ function SankeyDiagram({ incomes, expenses, savingsCents, totalIncomeCents }: Sa
     currentLeftY += height + spacing;
   }
 
-  const rightRenderNodes: Array<{ name: string; amount: number; share: number; type: "expense" | "savings"; y: number; h: number }> = [];
+  const rightRenderNodes: Array<{
+    name: string;
+    amount: number;
+    share: number;
+    type: 'expense' | 'savings';
+    y: number;
+    h: number;
+  }> = [];
   let currentRightY = 0;
   for (const n of rightNodes) {
     const height = Math.max(n.share * rightAvailableHeight, 14);
@@ -292,7 +400,7 @@ function SankeyDiagram({ incomes, expenses, savingsCents, totalIncomeCents }: Sa
   }
 
   const middleNode = {
-    name: "Total Entrées",
+    name: 'Total Entrées',
     amount: totalIncomeCents,
     y: (containerHeight - 50) / 2,
     h: 50,
@@ -300,7 +408,10 @@ function SankeyDiagram({ incomes, expenses, savingsCents, totalIncomeCents }: Sa
 
   return (
     <div className="relative w-full h-[240px] flex justify-between items-center text-xs">
-      <svg className="absolute inset-0 w-full h-full pointer-events-none" style={{ minWidth: "760px" }}>
+      <svg
+        className="absolute inset-0 w-full h-full pointer-events-none"
+        style={{ minWidth: '760px' }}
+      >
         <defs>
           <linearGradient id="income-grad" x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor="#34d399" stopOpacity="0.25" />
@@ -320,7 +431,7 @@ function SankeyDiagram({ incomes, expenses, savingsCents, totalIncomeCents }: Sa
         {leftRenderNodes.map((node, i) => {
           const startX = 135;
           const endX = 330;
-          
+
           const d = `M ${startX} ${node.y} 
                      C ${(startX + endX) / 2} ${node.y}, ${(startX + endX) / 2} ${middleNode.y}, ${endX} ${middleNode.y}
                      L ${endX} ${middleNode.y + middleNode.h}
@@ -334,14 +445,14 @@ function SankeyDiagram({ incomes, expenses, savingsCents, totalIncomeCents }: Sa
         {rightRenderNodes.map((node, i) => {
           const startX = 470;
           const endX = 635;
-          
+
           const d = `M ${startX} ${middleNode.y} 
                      C ${(startX + endX) / 2} ${middleNode.y}, ${(startX + endX) / 2} ${node.y}, ${endX} ${node.y}
                      L ${endX} ${node.y + node.h}
                      C ${(startX + endX) / 2} ${node.y + node.h}, ${(startX + endX) / 2} ${middleNode.y + middleNode.h}, ${startX} ${middleNode.y + middleNode.h} 
                      Z`;
 
-          const grad = node.type === "savings" ? "url(#savings-grad)" : "url(#expense-grad)";
+          const grad = node.type === 'savings' ? 'url(#savings-grad)' : 'url(#expense-grad)';
           return <path key={`right-link-${i}`} d={d} fill={grad} />;
         })}
       </svg>
@@ -375,10 +486,11 @@ function SankeyDiagram({ incomes, expenses, savingsCents, totalIncomeCents }: Sa
       <div className="flex flex-col justify-between h-[220px] w-[140px] z-10">
         {rightRenderNodes.map((node) => {
           const bgClass =
-            node.type === "savings"
-              ? "bg-indigo-50 border-indigo-200 text-indigo-950 font-semibold"
-              : "bg-slate-50 border-slate-200 text-slate-900";
-          const textClass = node.type === "savings" ? "text-indigo-700 font-semibold" : "text-slate-500";
+            node.type === 'savings'
+              ? 'bg-indigo-50 border-indigo-200 text-indigo-950 font-semibold'
+              : 'bg-slate-50 border-slate-200 text-slate-900';
+          const textClass =
+            node.type === 'savings' ? 'text-indigo-700 font-semibold' : 'text-slate-500';
 
           return (
             <div

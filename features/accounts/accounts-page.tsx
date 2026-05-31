@@ -1,24 +1,29 @@
-import { ArrowDownRight, ArrowUpRight, Landmark, WalletCards } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Landmark, WalletCards } from 'lucide-react';
+import Link from 'next/link';
 
-import { getAccountsPageData, type AccountListItem, type TransactionListItem } from "@/features/accounts/queries";
-import { formatEuros, formatSignedEuros } from "@/lib/domain/format";
-import { AddAccountButton } from "./add-account-button";
-import { DeleteAccountButton } from "./delete-account-button";
+import {
+  getAccountsPageData,
+  type AccountListItem,
+  type TransactionListItem,
+} from '@/features/accounts/queries';
+import { formatEuros, formatSignedEuros } from '@/lib/domain/format';
+import { AddAccountButton } from './add-account-button';
+import { DeleteAccountButton } from './delete-account-button';
 
-const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
+const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
 });
 
 const accountTypeLabels: Record<string, string> = {
-  checking: "Compte courant",
-  savings: "Epargne",
-  brokerage: "Bourse",
-  loan: "Credit",
-  real_estate: "Immobilier",
-  private_equity: "Private equity",
-  business: "Entreprise",
+  checking: 'Compte courant',
+  savings: 'Epargne',
+  brokerage: 'Bourse',
+  loan: 'Credit',
+  real_estate: 'Immobilier',
+  private_equity: 'Private equity',
+  business: 'Entreprise',
 };
 
 export function AccountsPage() {
@@ -41,7 +46,11 @@ export function AccountsPage() {
       </header>
 
       <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4" aria-label="Synthese comptes">
-        <Metric label="Solde net" value={formatEuros(data.totals.totalBalanceCents)} tone="strong" />
+        <Metric
+          label="Solde net"
+          value={formatEuros(data.totals.totalBalanceCents)}
+          tone="strong"
+        />
         <Metric label="Liquidites" value={formatEuros(data.totals.liquidBalanceCents)} />
         <Metric label="Investi" value={formatEuros(data.totals.investedBalanceCents)} />
         <Metric label="Dette" value={formatEuros(data.totals.debtCents)} tone="warning" />
@@ -74,9 +83,21 @@ export function AccountsPage() {
   );
 }
 
-function Metric({ label, value, tone = "default" }: { label: string; value: string; tone?: "default" | "strong" | "warning" }) {
+function Metric({
+  label,
+  value,
+  tone = 'default',
+}: {
+  label: string;
+  value: string;
+  tone?: 'default' | 'strong' | 'warning';
+}) {
   const toneClass =
-    tone === "strong" ? "border-slate-950" : tone === "warning" ? "border-amber-300" : "border-slate-200";
+    tone === 'strong'
+      ? 'border-slate-950'
+      : tone === 'warning'
+        ? 'border-amber-300'
+        : 'border-slate-200';
 
   return (
     <div className={`rounded-lg border bg-white p-4 ${toneClass}`}>
@@ -87,14 +108,21 @@ function Metric({ label, value, tone = "default" }: { label: string; value: stri
 }
 
 function AccountRow({ account }: { account: AccountListItem }) {
-  const latestDate = account.latestTransactionDate ? dateFormatter.format(new Date(account.latestTransactionDate)) : "Aucune operation";
+  const latestDate = account.latestTransactionDate
+    ? dateFormatter.format(new Date(account.latestTransactionDate))
+    : 'Aucune operation';
 
   return (
     <div className="grid gap-3 px-5 py-4 md:grid-cols-[1fr_auto_auto] md:items-center">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <Landmark aria-hidden="true" className="size-4 text-slate-400" />
-          <p className="font-semibold text-slate-950">{account.name}</p>
+          <Link
+            href={`/comptes/${account.id}`}
+            className="font-semibold text-slate-950 hover:underline transition"
+          >
+            {account.name}
+          </Link>
           <span className="rounded bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600">
             {accountTypeLabels[account.type] ?? account.type}
           </span>
@@ -103,7 +131,9 @@ function AccountRow({ account }: { account: AccountListItem }) {
           {account.institution} · {account.transactionCount} operations · Derniere: {latestDate}
         </p>
       </div>
-      <p className={`text-lg font-semibold text-right ${account.balanceCents < 0 ? "text-amber-700" : "text-slate-950"}`}>
+      <p
+        className={`text-lg font-semibold text-right ${account.balanceCents < 0 ? 'text-amber-700' : 'text-slate-950'}`}
+      >
         {formatEuros(account.balanceCents)}
       </p>
       <DeleteAccountButton accountId={account.id} accountName={account.name} />
@@ -112,8 +142,9 @@ function AccountRow({ account }: { account: AccountListItem }) {
 }
 
 function TransactionRow({ transaction }: { transaction: TransactionListItem }) {
-  const Icon = transaction.direction === "inflow" ? ArrowUpRight : ArrowDownRight;
-  const signedAmount = transaction.direction === "inflow" ? transaction.amountCents : -transaction.amountCents;
+  const Icon = transaction.direction === 'inflow' ? ArrowUpRight : ArrowDownRight;
+  const signedAmount =
+    transaction.direction === 'inflow' ? transaction.amountCents : -transaction.amountCents;
 
   return (
     <div className="flex items-center justify-between gap-4 py-3">
@@ -121,15 +152,18 @@ function TransactionRow({ transaction }: { transaction: TransactionListItem }) {
         <div className="flex items-center gap-2">
           <Icon
             aria-hidden="true"
-            className={`size-4 ${transaction.direction === "inflow" ? "text-emerald-700" : "text-slate-400"}`}
+            className={`size-4 ${transaction.direction === 'inflow' ? 'text-emerald-700' : 'text-slate-400'}`}
           />
           <p className="truncate text-sm font-medium text-slate-950">{transaction.label}</p>
         </div>
         <p className="mt-1 text-xs text-slate-500">
-          {dateFormatter.format(new Date(transaction.bookedAt))} · {transaction.accountName} · {transaction.category}
+          {dateFormatter.format(new Date(transaction.bookedAt))} · {transaction.accountName} ·{' '}
+          {transaction.category}
         </p>
       </div>
-      <p className={`shrink-0 text-sm font-semibold ${transaction.direction === "inflow" ? "text-emerald-700" : "text-slate-700"}`}>
+      <p
+        className={`shrink-0 text-sm font-semibold ${transaction.direction === 'inflow' ? 'text-emerald-700' : 'text-slate-700'}`}
+      >
         {formatSignedEuros(signedAmount)}
       </p>
     </div>

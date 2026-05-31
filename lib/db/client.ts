@@ -1,8 +1,8 @@
-import Database from "better-sqlite3";
-import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import Database from 'better-sqlite3';
+import { mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
-const DB_PATH = join(process.cwd(), "data", "patrimoine.db");
+const DB_PATH = join(process.cwd(), 'data', 'patrimoine.db');
 
 type DatabaseInstance = Database.Database;
 
@@ -21,7 +21,7 @@ export function getDb(): DatabaseInstance {
 
   mkdirSync(dirname(DB_PATH), { recursive: true });
   const db = new Database(DB_PATH);
-  db.pragma("foreign_keys = ON");
+  db.pragma('foreign_keys = ON');
   globalThis.patrimoineDb = db;
   return db;
 }

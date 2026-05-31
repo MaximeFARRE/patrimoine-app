@@ -1,6 +1,6 @@
-import { getDatabasePath, getDb } from "@/lib/db/client";
-import { migrateDatabase } from "@/lib/db/migrations";
-import { PRESET_DEFAULTS } from "@/lib/domain/projections";
+import { getDatabasePath, getDb } from '@/lib/db/client';
+import { migrateDatabase } from '@/lib/db/migrations';
+import { PRESET_DEFAULTS } from '@/lib/domain/projections';
 
 migrateDatabase();
 
@@ -22,9 +22,7 @@ const seed = db.transaction(() => {
   `);
 
   // Create demo person
-  const person = db
-    .prepare("INSERT INTO persons(display_name) VALUES (?)")
-    .run("Famille Demo");
+  const person = db.prepare('INSERT INTO persons(display_name) VALUES (?)').run('Famille Demo');
 
   const personId = Number(person.lastInsertRowid);
 
@@ -67,10 +65,31 @@ const seed = db.transaction(() => {
     VALUES (?, ?, ?, ?, ?, ?)
   `);
 
-  const checking = insertAccount.run(personId, "Compte courant", "checking", "EUR", "Banque Demo", 420_000);
-  const savings = insertAccount.run(personId, "Livret A", "savings", "EUR", "Banque Demo", 8_500_000);
-  const broker = insertAccount.run(personId, "PEA & CTO", "brokerage", "EUR", "Courtier Demo", 24_000_000);
-  insertAccount.run(personId, "Crédit Immobilier", "loan", "EUR", "Banque Demo", -18_000_000);
+  const checking = insertAccount.run(
+    personId,
+    'Compte courant',
+    'checking',
+    'EUR',
+    'Banque Demo',
+    420_000
+  );
+  const savings = insertAccount.run(
+    personId,
+    'Livret A',
+    'savings',
+    'EUR',
+    'Banque Demo',
+    8_500_000
+  );
+  const broker = insertAccount.run(
+    personId,
+    'PEA & CTO',
+    'brokerage',
+    'EUR',
+    'Courtier Demo',
+    24_000_000
+  );
+  insertAccount.run(personId, 'Crédit Immobilier', 'loan', 'EUR', 'Banque Demo', -18_000_000);
 
   const checkingId = Number(checking.lastInsertRowid);
   const savingsId = Number(savings.lastInsertRowid);
@@ -82,9 +101,9 @@ const seed = db.transaction(() => {
     VALUES (?, ?, ?, ?)
   `);
 
-  const aaplRes = insertAsset.run("AAPL", "Apple Inc.", "action", "USD");
-  const cw8Res = insertAsset.run("CW8", "Amundi MSCI World UCITS ETF", "etf", "EUR");
-  const btcRes = insertAsset.run("BTC", "Bitcoin", "crypto", "USD");
+  const aaplRes = insertAsset.run('AAPL', 'Apple Inc.', 'action', 'USD');
+  const cw8Res = insertAsset.run('CW8', 'Amundi MSCI World UCITS ETF', 'etf', 'EUR');
+  const btcRes = insertAsset.run('BTC', 'Bitcoin', 'crypto', 'USD');
 
   const aaplId = Number(aaplRes.lastInsertRowid);
   const cw8Id = Number(cw8Res.lastInsertRowid);
@@ -97,19 +116,19 @@ const seed = db.transaction(() => {
   `);
 
   // AAPL (USD)
-  insertPrice.run(aaplId, "2026-01-02", 175_50, "USD");
-  insertPrice.run(aaplId, "2026-02-15", 182_20, "USD");
-  insertPrice.run(aaplId, "2026-05-29", 190_60, "USD");
+  insertPrice.run(aaplId, '2026-01-02', 175_50, 'USD');
+  insertPrice.run(aaplId, '2026-02-15', 182_20, 'USD');
+  insertPrice.run(aaplId, '2026-05-29', 190_60, 'USD');
 
   // CW8 (EUR)
-  insertPrice.run(cw8Id, "2026-01-02", 430_00, "EUR");
-  insertPrice.run(cw8Id, "2026-02-15", 442_50, "EUR");
-  insertPrice.run(cw8Id, "2026-05-29", 465_10, "EUR");
+  insertPrice.run(cw8Id, '2026-01-02', 430_00, 'EUR');
+  insertPrice.run(cw8Id, '2026-02-15', 442_50, 'EUR');
+  insertPrice.run(cw8Id, '2026-05-29', 465_10, 'EUR');
 
   // BTC (USD)
-  insertPrice.run(btcId, "2026-01-02", 45000_00, "USD");
-  insertPrice.run(btcId, "2026-02-15", 48500_00, "USD");
-  insertPrice.run(btcId, "2026-05-29", 62000_00, "USD");
+  insertPrice.run(btcId, '2026-01-02', 45000_00, 'USD');
+  insertPrice.run(btcId, '2026-02-15', 48500_00, 'USD');
+  insertPrice.run(btcId, '2026-05-29', 62000_00, 'USD');
 
   // Insert FX rates (USD/EUR)
   const insertFxRate = db.prepare(`
@@ -117,9 +136,9 @@ const seed = db.transaction(() => {
     VALUES (?, ?, ?, ?)
   `);
 
-  insertFxRate.run("USD", "EUR", "2026-01-02", 0.91);
-  insertFxRate.run("USD", "EUR", "2026-02-15", 0.92);
-  insertFxRate.run("USD", "EUR", "2026-05-29", 0.935);
+  insertFxRate.run('USD', 'EUR', '2026-01-02', 0.91);
+  insertFxRate.run('USD', 'EUR', '2026-02-15', 0.92);
+  insertFxRate.run('USD', 'EUR', '2026-05-29', 0.935);
 
   // Insert basic cashflow transactions
   const insertTransaction = db.prepare(`
@@ -128,15 +147,15 @@ const seed = db.transaction(() => {
   `);
 
   const basicTxRows = [
-    [checkingId, "2026-01-02", "Salaire", "Revenus", "inflow", 5_200_00],
-    [checkingId, "2026-01-03", "Courses", "Vie courante", "outflow", 680_00],
-    [checkingId, "2026-01-05", "Loyer", "Logement", "outflow", 1_450_00],
-    [checkingId, "2026-01-10", "Restaurant", "Loisirs", "outflow", 120_00],
-    [checkingId, "2026-02-02", "Salaire", "Revenus", "inflow", 5_200_00],
-    [checkingId, "2026-02-04", "Courses", "Vie courante", "outflow", 710_00],
-    [checkingId, "2026-02-15", "Virement épargne", "Epargne", "outflow", 1_200_00],
-    [savingsId, "2026-02-15", "Virement entrant Livret", "Epargne", "inflow", 1_200_00],
-    [checkingId, "2026-02-28", "Mensualité crédit", "Credit", "outflow", 1_050_00],
+    [checkingId, '2026-01-02', 'Salaire', 'Revenus', 'inflow', 5_200_00],
+    [checkingId, '2026-01-03', 'Courses', 'Vie courante', 'outflow', 680_00],
+    [checkingId, '2026-01-05', 'Loyer', 'Logement', 'outflow', 1_450_00],
+    [checkingId, '2026-01-10', 'Restaurant', 'Loisirs', 'outflow', 120_00],
+    [checkingId, '2026-02-02', 'Salaire', 'Revenus', 'inflow', 5_200_00],
+    [checkingId, '2026-02-04', 'Courses', 'Vie courante', 'outflow', 710_00],
+    [checkingId, '2026-02-15', 'Virement épargne', 'Epargne', 'outflow', 1_200_00],
+    [savingsId, '2026-02-15', 'Virement entrant Livret', 'Epargne', 'inflow', 1_200_00],
+    [checkingId, '2026-02-28', 'Mensualité crédit', 'Credit', 'outflow', 1_050_00],
   ] as const;
 
   for (const row of basicTxRows) {
@@ -156,80 +175,80 @@ const seed = db.transaction(() => {
   insertPortfolioTransaction.run(
     brokerId,
     personId,
-    "2026-01-02",
-    "Achat 15 AAPL @ 175.50 USD",
-    "Epargne",
-    "outflow",
+    '2026-01-02',
+    'Achat 15 AAPL @ 175.50 USD',
+    'Epargne',
+    'outflow',
     2409_00,
-    "ACHAT",
+    'ACHAT',
     aaplId,
     15,
     175_50,
-    15_00,
+    15_00
   );
 
   // AAPL DIVIDENDE on 2026-02-15: Cash inflow in EUR = 25.00 EUR
   insertPortfolioTransaction.run(
     brokerId,
     personId,
-    "2026-02-15",
-    "Dividendes Apple Inc.",
-    "Revenus passifs",
-    "inflow",
+    '2026-02-15',
+    'Dividendes Apple Inc.',
+    'Revenus passifs',
+    'inflow',
     25_00,
-    "DIVIDENDE",
+    'DIVIDENDE',
     aaplId,
     null,
     null,
-    0,
+    0
   );
 
   // CW8 ACHAT on 2026-01-02: 30 units @ 430.00 EUR. Cash outflow in EUR = 30 * 430.00 + 10.00 (12910.00 EUR)
   insertPortfolioTransaction.run(
     brokerId,
     personId,
-    "2026-01-02",
-    "Achat 30 CW8 @ 430.00 EUR",
-    "Epargne",
-    "outflow",
+    '2026-01-02',
+    'Achat 30 CW8 @ 430.00 EUR',
+    'Epargne',
+    'outflow',
     12910_00,
-    "ACHAT",
+    'ACHAT',
     cw8Id,
     30,
     430_00,
-    10_00,
+    10_00
   );
 
   // CW8 VENTE on 2026-02-15: 5 units @ 442.50 EUR. Cash inflow in EUR = 5 * 442.50 - 5.00 (2207.50 EUR)
   insertPortfolioTransaction.run(
     brokerId,
     personId,
-    "2026-02-15",
-    "Vente 5 CW8 @ 442.50 EUR",
-    "Flux financiers",
-    "inflow",
+    '2026-02-15',
+    'Vente 5 CW8 @ 442.50 EUR',
+    'Flux financiers',
+    'inflow',
     2207_50,
-    "VENTE",
+    'VENTE',
     cw8Id,
     5,
     442_50,
-    5_00,
+    5_00
   );
 
   // BTC ACHAT on 2026-01-02: 0.1 BTC @ 45000 USD. Cash outflow in EUR = 0.1 * 45000 * 0.91 + 50 * 0.91 (approx 4140.00 EUR)
   insertPortfolioTransaction.run(
     brokerId,
     personId,
-    "2026-01-02",
-    "Achat 0.1 BTC @ 45000 USD",
-    "Epargne",
-    "outflow",
+    '2026-01-02',
+    'Achat 0.1 BTC @ 45000 USD',
+    'Epargne',
+    'outflow',
     4140_00,
-    "ACHAT",
+    'ACHAT',
     btcId,
     0.1,
     45000_00,
-    50_00,
+    50_00
   );
 });
 

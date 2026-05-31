@@ -1,9 +1,9 @@
-"use client";
+'use client';
 
-import { useState } from "react";
-import { Plus } from "lucide-react";
-import { Dialog } from "@/components/dialog";
-import { createTransactionAction } from "./actions";
+import { useState } from 'react';
+import { Plus } from 'lucide-react';
+import { Dialog } from '@/components/dialog';
+import { createTransactionAction } from './actions';
 
 type AccountOption = {
   id: number;
@@ -25,7 +25,7 @@ export function AddTransactionButton({ accounts }: { accounts: AccountOption[] }
       await createTransactionAction(formData);
       setIsOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erreur de création");
+      setError(err instanceof Error ? err.message : 'Erreur de création');
     } finally {
       setIsPending(false);
     }
@@ -47,9 +47,7 @@ export function AddTransactionButton({ accounts }: { accounts: AccountOption[] }
       <Dialog isOpen={isOpen} onClose={() => setIsOpen(false)} title="Saisir une transaction">
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
-            <div className="rounded-md bg-red-50 p-3 text-sm font-medium text-red-800">
-              {error}
-            </div>
+            <div className="rounded-md bg-red-50 p-3 text-sm font-medium text-red-800">{error}</div>
           )}
 
           <div>
@@ -113,9 +111,7 @@ export function AddTransactionButton({ accounts }: { accounts: AccountOption[] }
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">
-              Sens *
-            </label>
+            <label className="block text-sm font-medium text-slate-700">Sens *</label>
             <div className="mt-1 flex gap-4">
               <label className="inline-flex items-center gap-2 text-sm text-slate-700">
                 <input
@@ -128,12 +124,7 @@ export function AddTransactionButton({ accounts }: { accounts: AccountOption[] }
                 Dépense / Sortie
               </label>
               <label className="inline-flex items-center gap-2 text-sm text-slate-700">
-                <input
-                  type="radio"
-                  name="direction"
-                  value="inflow"
-                  className="accent-slate-950"
-                />
+                <input type="radio" name="direction" value="inflow" className="accent-slate-950" />
                 Revenu / Entrée
               </label>
             </div>
@@ -169,7 +160,7 @@ export function AddTransactionButton({ accounts }: { accounts: AccountOption[] }
               className="h-10 rounded-md bg-slate-950 px-4 text-sm font-medium text-white hover:bg-slate-800 transition cursor-pointer"
               disabled={isPending}
             >
-              {isPending ? "Saisie..." : "Enregistrer"}
+              {isPending ? 'Saisie...' : 'Enregistrer'}
             </button>
           </div>
         </form>

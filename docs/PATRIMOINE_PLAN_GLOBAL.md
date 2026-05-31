@@ -61,11 +61,13 @@ La structure doit rester volontairement plate. Si un dossier ne sert pas tout de
 Python est conservé de manière très ciblée pour ce qu'il fait le mieux et ce qui est difficile à réécrire en TypeScript : la récupération automatique de données externes (web-scraping Yahoo Finance, WebSocket privé Trade Republic).
 
 Rôle exclusif de Python :
+
 - Un script de synchronisation local (`scripts/sync_market_data.py`) qui utilise `yfinance` pour les cours de marché/FX et `pytr` pour l'authentification/import Trade Republic.
 - Ce script écrit directement les prix, taux et transactions TR dans la base SQLite commune `patrimoine.db`.
 - Next.js lance ce script en arrière-plan à la demande (via un processus enfant) sans avoir besoin d'API web intermédiaire ou de serveur FastAPI.
 
 Porté à 100% en TypeScript :
+
 - Le moteur de projection (déterministe et Monte Carlo).
 - Tous les calculs d'indicateurs de performance et de risque de portefeuille.
 - La génération des tableaux d'amortissement de crédit.
@@ -115,6 +117,7 @@ Chaque compte doit avoir:
 Regroupe revenus, dépenses, épargne, Sankey et tendances, calculés 100% dynamiquement à la volée à partir de la table `transactions`. Aucune table d'agrégation `depenses` ou `revenus`.
 
 Priorité:
+
 - évolution mensuelle
 - taux d'épargne historique
 - revenus passifs (dividendes/intérêts)
@@ -138,6 +141,7 @@ Contenu:
 ### 5. Projections
 
 Moteur de calcul unifié écrit en TypeScript (`lib/domain/projections.ts`), offrant deux modes de simulation exécutés instantanément dans le serveur/navigateur Next.js :
+
 - **Trajectoire** : Projection déterministe linéaire (scénario principal).
 - **Simulation** : Simulation stochastique Monte Carlo et stress-tests paramétrables.
 
@@ -255,6 +259,7 @@ Résultat attendu: l'app devient utilisable au quotidien.
 ### Phase 5 - Projections
 
 Livrables:
+
 - Implémentation du moteur de projection unifié en TypeScript (`lib/domain/projections.ts`) gérant le déterministe et le Monte Carlo.
 - Écran Trajectoire (scénario principal).
 - Écran Simulation (Monte Carlo & scénarios).
