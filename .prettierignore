@@ -1,0 +1,9 @@
+.next
+node_modules
+build
+out
+dist
+*.db
+*.csv
+.env*
+tsconfig.tsbuildinfo
