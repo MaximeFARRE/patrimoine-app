@@ -2,6 +2,7 @@ import { ArrowDownRight, ArrowUpRight, Search } from 'lucide-react';
 
 import { getTransactionsPageData, type TransactionPageItem } from '@/features/transactions/queries';
 import { formatEuros, formatSignedEuros } from '@/lib/domain/format';
+import type { DataScope } from '@/lib/domain/scope';
 import { AddTransactionButton } from './add-transaction-button';
 import { DeleteTransactionButton } from './delete-transaction-button';
 import { EditTransactionButton } from './edit-transaction-button';
@@ -13,6 +14,8 @@ const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
 });
 
 type PageProps = {
+  scope: DataScope;
+  scopeValue: string;
   searchParams: {
     accountId?: string;
     direction?: string;
@@ -20,8 +23,8 @@ type PageProps = {
   };
 };
 
-export function TransactionsPage({ searchParams }: PageProps) {
-  const data = getTransactionsPageData(searchParams);
+export function TransactionsPage({ scope, scopeValue, searchParams }: PageProps) {
+  const data = getTransactionsPageData(searchParams, scope);
 
   return (
     <div className="px-5 py-5 lg:px-8 lg:py-7">
@@ -52,6 +55,7 @@ export function TransactionsPage({ searchParams }: PageProps) {
       </section>
 
       <form className="mt-6 grid gap-3 rounded-lg border border-slate-200 bg-white p-4 md:grid-cols-[1fr_180px_180px_auto]">
+        <input name="scope" type="hidden" value={scopeValue} />
         <input
           className="h-10 rounded-md border border-slate-200 px-3 text-sm outline-none transition focus:border-slate-950"
           defaultValue={data.filters.q}

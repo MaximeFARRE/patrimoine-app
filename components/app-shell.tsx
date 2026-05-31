@@ -1,11 +1,15 @@
 import { Nav } from './nav';
+import { ScopeSwitcher } from './scope-switcher';
+import type { ScopeSelectorData } from '@/lib/domain/scope';
 
 export function AppShell({
   activeHref,
   children,
+  scopeData,
 }: {
   activeHref: string;
   children: React.ReactNode;
+  scopeData: ScopeSelectorData;
 }) {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-950">
@@ -15,7 +19,8 @@ export function AppShell({
             <p className="text-xs font-semibold uppercase text-slate-500">Patrimoine</p>
             <h1 className="mt-1 text-xl font-semibold">Pilotage familial</h1>
           </div>
-          <Nav activeHref={activeHref} />
+          <Nav activeHref={activeHref} scopeValue={scopeData.activeValue} />
+          <ScopeSwitcher activeHref={activeHref} scopeData={scopeData} />
         </aside>
         <main className="min-w-0">{children}</main>
       </div>

@@ -14,6 +14,7 @@ import {
   STRESS_SCENARIOS,
   generateMonthlyDates,
 } from '@/lib/domain/projections';
+import { scopePersonWhere, type DataScope } from '@/lib/domain/scope';
 
 export interface PresetRow {
   preset: 'pessimiste' | 'realiste' | 'optimiste';
@@ -48,17 +49,24 @@ export interface CreditRow {
 export interface ProjectionsPageData {
   personId: number;
   personName: string;
+  scopeType: 'family' | 'person';
+  scopeId: number | null;
   base: ProjectionBase;
   presets: Record<string, ProjectionPreset>;
   credits: CreditRow[];
   activeMonth: string;
 }
 
-export function getProjectionsPageData(): ProjectionsPageData {
+export function getProjectionsPageData(
+  scope: DataScope = { type: 'family' },
+  scopeLabel: string = 'Famille complète'
+): ProjectionsPageData {
   migrateDatabase();
   const db = getDb();
+  const accountFilter = scopePersonWhere(scope, 'accounts.person_id');
+  const accountWhere = accountFilter.sql ? `WHERE ${accountFilter.sql}` : '';
 
-  // 1. Get first person
+  // 1. Get fallback person for actions that still need a concrete owner.
   const person = db.prepare('SELECT id, display_name FROM persons ORDER BY id LIMIT 1').get() as
     | { id: number; display_name: string }
     | undefined;
@@ -67,6 +75,8 @@ export function getProjectionsPageData(): ProjectionsPageData {
   }
 
   const personId = person.id;
+  const scopeType = scope.type;
+  const scopeId = scope.type === 'person' ? scope.personId : null;
 
   // 2. Fetch accounts with balances
   const accountBalances = db
@@ -85,11 +95,16 @@ export function getProjectionsPageData(): ProjectionsPageData {
       ), 0)) AS balance_cents
     FROM accounts
     LEFT JOIN transactions ON transactions.account_id = accounts.id
-    WHERE accounts.person_id = ?
+    ${accountWhere}
     GROUP BY accounts.id
   `
     )
-    .all(personId) as { id: number; name: string; account_type: string; balance_cents: number }[];
+    .all(...accountFilter.params) as {
+    id: number;
+    name: string;
+    account_type: string;
+    balance_cents: number;
+  }[];
 
   // 3. Map account balances to asset classes
   let currentCash = 0;
@@ -138,7 +153,7 @@ export function getProjectionsPageData(): ProjectionsPageData {
     currentCredits;
 
   // 4. Fetch Cashflow averages
-  const cashflow = getCashflowData(12);
+  const cashflow = getCashflowData(12, scope);
   const currentSavingsPerYear = (cashflow.averages12m.savingsCents / 100.0) * 12.0;
   const fireAnnualExpenses = (cashflow.averages12m.expensesCents / 100.0) * 12.0;
 
@@ -160,10 +175,10 @@ export function getProjectionsPageData(): ProjectionsPageData {
     .prepare(
       `
     SELECT * FROM simulation_preset_settings
-    WHERE scope_type = 'person' AND scope_id = ?
+    WHERE scope_type = ? AND ${scopeId === null ? 'scope_id IS NULL' : 'scope_id = ?'}
   `
     )
-    .all(personId) as PresetRow[];
+    .all(...(scopeId === null ? [scopeType] : [scopeType, scopeId])) as PresetRow[];
 
   // If database settings are empty, initialize them with defaults
   if (presetRows.length === 0) {
@@ -173,13 +188,14 @@ export function getProjectionsPageData(): ProjectionsPageData {
         return_liquidites_pct, return_bourse_pct, return_immobilier_pct, return_pe_pct, return_entreprises_pct,
         vol_liquidites_pct, vol_bourse_pct, vol_immobilier_pct, vol_pe_pct, vol_entreprises_pct, vol_crypto_pct,
         inflation_pct, income_growth_pct, expense_growth_pct, fire_multiple, savings_factor
-      ) VALUES ('person', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     db.transaction(() => {
       for (const [preset, defaults] of Object.entries(PRESET_DEFAULTS)) {
         insertPreset.run(
-          personId,
+          scopeType,
+          scopeId,
           preset,
           defaults.returnLiquiditesPct,
           defaults.returnBoursePct,
@@ -205,10 +221,10 @@ export function getProjectionsPageData(): ProjectionsPageData {
       .prepare(
         `
       SELECT * FROM simulation_preset_settings
-      WHERE scope_type = 'person' AND scope_id = ?
+      WHERE scope_type = ? AND ${scopeId === null ? 'scope_id IS NULL' : 'scope_id = ?'}
     `
       )
-      .all(personId) as PresetRow[];
+      .all(...(scopeId === null ? [scopeType] : [scopeType, scopeId])) as PresetRow[];
   }
 
   const presets: Record<string, ProjectionPreset> = {};
@@ -241,14 +257,16 @@ export function getProjectionsPageData(): ProjectionsPageData {
     SELECT credits.*, accounts.name as account_name
     FROM credits
     JOIN accounts ON accounts.id = credits.account_id
-    WHERE credits.person_id = ?
+    ${scope.type === 'person' ? 'WHERE credits.person_id = ?' : ''}
   `
     )
-    .all(personId) as CreditRow[];
+    .all(...(scope.type === 'person' ? [scope.personId] : [])) as CreditRow[];
 
   return {
     personId,
-    personName: person.display_name,
+    personName: scopeLabel,
+    scopeType,
+    scopeId,
     base,
     presets,
     credits,

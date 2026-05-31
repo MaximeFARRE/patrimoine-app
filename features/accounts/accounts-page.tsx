@@ -7,6 +7,7 @@ import {
   type TransactionListItem,
 } from '@/features/accounts/queries';
 import { formatEuros, formatSignedEuros } from '@/lib/domain/format';
+import type { DataScope } from '@/lib/domain/scope';
 import { AddAccountButton } from './add-account-button';
 import { DeleteAccountButton } from './delete-account-button';
 
@@ -26,8 +27,8 @@ const accountTypeLabels: Record<string, string> = {
   business: 'Entreprise',
 };
 
-export function AccountsPage() {
-  const data = getAccountsPageData();
+export function AccountsPage({ scope, scopeValue }: { scope: DataScope; scopeValue: string }) {
+  const data = getAccountsPageData(scope);
 
   return (
     <div className="px-5 py-5 lg:px-8 lg:py-7">
@@ -41,7 +42,7 @@ export function AccountsPage() {
             <WalletCards aria-hidden="true" className="size-4" />
             <span>{data.accounts.length} comptes suivis</span>
           </div>
-          <AddAccountButton />
+          <AddAccountButton personId={scope.type === 'person' ? scope.personId : null} />
         </div>
       </header>
 
@@ -63,7 +64,7 @@ export function AccountsPage() {
           </div>
           <div className="divide-y divide-slate-100">
             {data.accounts.map((account) => (
-              <AccountRow account={account} key={account.id} />
+              <AccountRow account={account} key={account.id} scopeValue={scopeValue} />
             ))}
           </div>
         </div>
@@ -107,7 +108,7 @@ function Metric({
   );
 }
 
-function AccountRow({ account }: { account: AccountListItem }) {
+function AccountRow({ account, scopeValue }: { account: AccountListItem; scopeValue: string }) {
   const latestDate = account.latestTransactionDate
     ? dateFormatter.format(new Date(account.latestTransactionDate))
     : 'Aucune opération';
@@ -118,8 +119,8 @@ function AccountRow({ account }: { account: AccountListItem }) {
         <div className="flex flex-wrap items-center gap-2">
           <Landmark aria-hidden="true" className="size-4 text-slate-400" />
           <Link
-            href={`/comptes/${account.id}`}
             className="font-semibold text-slate-950 hover:underline transition"
+            href={{ pathname: `/comptes/${account.id}`, query: { scope: scopeValue } }}
           >
             {account.name}
           </Link>

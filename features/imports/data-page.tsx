@@ -13,6 +13,7 @@ import {
   type BankinCategoryMappingItem,
 } from '@/features/imports/queries';
 import type { DataQualityIssue, DataQualitySeverity } from '@/lib/domain/data-quality';
+import type { DataScope } from '@/lib/domain/scope';
 
 const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
   day: '2-digit',
@@ -28,10 +29,10 @@ const dateOnlyFormatter = new Intl.DateTimeFormat('fr-FR', {
   year: 'numeric',
 });
 
-export function DataPage() {
+export function DataPage({ scope }: { scope: DataScope }) {
   const batches = getRecentImportBatches();
   const categoryMappings = getBankinCategoryMappings();
-  const dataQuality = getDataQualityData();
+  const dataQuality = getDataQualityData(scope);
   const { summary } = dataQuality;
 
   return (

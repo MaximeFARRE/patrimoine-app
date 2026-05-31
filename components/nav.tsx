@@ -11,7 +11,7 @@ const items = [
   { label: 'Données', icon: Database, href: '/donnees' },
 ];
 
-export function Nav({ activeHref }: { activeHref: string }) {
+export function Nav({ activeHref, scopeValue }: { activeHref: string; scopeValue: string }) {
   return (
     <nav className="flex flex-col gap-1" aria-label="Navigation principale">
       {items.map((item) => {
@@ -25,7 +25,7 @@ export function Nav({ activeHref }: { activeHref: string }) {
                 ? 'bg-slate-950 text-white'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
             }`}
-            href={item.href}
+            href={{ pathname: item.href, query: { scope: scopeValue } }}
             key={item.label}
           >
             <Icon aria-hidden="true" className="size-4" />
