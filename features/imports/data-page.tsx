@@ -1,9 +1,16 @@
 import { AlertTriangle, CheckCircle2, CircleAlert, ShieldCheck } from 'lucide-react';
 
 import { getDataQualityData } from '@/features/data-quality/queries';
-import { rollbackImportBatchAction } from '@/features/imports/actions';
+import {
+  rollbackImportBatchAction,
+  saveBankinCategoryMappingAction,
+} from '@/features/imports/actions';
 import { BankinImportClient } from '@/features/imports/bankin-import-client';
-import { getRecentImportBatches } from '@/features/imports/queries';
+import {
+  getBankinCategoryMappings,
+  getRecentImportBatches,
+  type BankinCategoryMappingItem,
+} from '@/features/imports/queries';
 import type { DataQualityIssue, DataQualitySeverity } from '@/lib/domain/data-quality';
 
 const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
@@ -22,6 +29,7 @@ const dateOnlyFormatter = new Intl.DateTimeFormat('fr-FR', {
 
 export function DataPage() {
   const batches = getRecentImportBatches();
+  const categoryMappings = getBankinCategoryMappings();
   const dataQuality = getDataQualityData();
   const { summary } = dataQuality;
 
@@ -76,6 +84,34 @@ export function DataPage() {
       </div>
 
       <section className="mt-6 rounded-lg border border-slate-200 bg-white">
+        <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-4 md:flex-row md:items-center md:justify-between">
+          <div>
+            <h3 className="text-lg font-semibold">Mapping des categories Bankin</h3>
+            <p className="mt-1 text-sm text-slate-500">
+              Categories detectees dans les imports et categorie interne appliquee.
+            </p>
+          </div>
+          <span className="text-sm font-medium text-slate-500">
+            {categoryMappings.length} categorie(s)
+          </span>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {categoryMappings.length === 0 ? (
+            <p className="px-5 py-4 text-sm text-slate-500">
+              Importe un fichier Bankin pour detecter les categories.
+            </p>
+          ) : (
+            categoryMappings.map((mapping) => (
+              <BankinCategoryMappingRow
+                key={`${mapping.sourceParentCategory}-${mapping.sourceCategory}`}
+                mapping={mapping}
+              />
+            ))
+          )}
+        </div>
+      </section>
+
+      <section className="mt-6 rounded-lg border border-slate-200 bg-white">
         <div className="border-b border-slate-100 px-5 py-4">
           <h3 className="text-lg font-semibold">Historique des imports</h3>
         </div>
@@ -113,6 +149,42 @@ export function DataPage() {
           )}
         </div>
       </section>
+    </div>
+  );
+}
+
+function BankinCategoryMappingRow({ mapping }: { mapping: BankinCategoryMappingItem }) {
+  return (
+    <div className="grid gap-3 px-5 py-4 text-sm xl:grid-cols-[1fr_180px_280px] xl:items-center">
+      <div className="min-w-0">
+        <p className="font-semibold text-slate-950">
+          {mapping.sourceCategory || 'Categorie sans libelle'}
+        </p>
+        <p className="mt-1 text-slate-500">
+          {mapping.sourceParentCategory || 'Parent non renseigne'} - {mapping.transactionCount}{' '}
+          operation(s)
+        </p>
+        <p className="mt-1 text-xs text-slate-400">Auto: {mapping.automaticCategory}</p>
+      </div>
+      <span className="rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600 xl:w-fit">
+        {mapping.id ? 'Personnalise' : 'Automatique'}
+      </span>
+      <form action={saveBankinCategoryMappingAction} className="flex min-w-0 gap-2">
+        <input name="sourceCategory" type="hidden" value={mapping.sourceCategory} />
+        <input name="sourceParentCategory" type="hidden" value={mapping.sourceParentCategory} />
+        <input
+          aria-label={`Categorie cible pour ${mapping.sourceCategory}`}
+          className="min-w-0 flex-1 rounded-md border border-slate-200 px-3 py-2 text-sm text-slate-950 outline-none transition focus:border-slate-400"
+          defaultValue={mapping.targetCategory}
+          name="targetCategory"
+        />
+        <button
+          className="rounded-md border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+          type="submit"
+        >
+          Enregistrer
+        </button>
+      </form>
     </div>
   );
 }

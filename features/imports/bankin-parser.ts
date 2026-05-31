@@ -115,7 +115,7 @@ function normalizeBankinRecord(
   const parentCategoryName = cleanText(record['Parent Category Name']);
   const direction = amountCents > 0 ? 'inflow' : 'outflow';
   const absoluteAmountCents = Math.abs(amountCents);
-  const finalCategory = mapBankinCategory(parentCategoryName, categoryName, categoryMappings);
+  const finalCategory = resolveBankinCategory(parentCategoryName, categoryName, categoryMappings);
   const isInternalTransfer = isProbableInternalTransfer(
     parentCategoryName,
     categoryName,
@@ -168,7 +168,7 @@ function cleanText(value: string | undefined): string {
   return String(value ?? '').trim();
 }
 
-function mapBankinCategory(
+export function resolveBankinCategory(
   parentCategory: string,
   category: string,
   categoryMappings: ReadonlyArray<BankinCategoryMapping>
