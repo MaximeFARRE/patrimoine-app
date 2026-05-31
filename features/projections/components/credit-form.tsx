@@ -3,7 +3,6 @@ import { Calculator, Landmark, Trash2 } from 'lucide-react';
 import { formatEuros } from '../../../lib/domain/format';
 
 export interface CreditFormProps {
-  personId: number;
   loanAccounts: Array<{ id: number; name: string }>;
   credits: Array<{
     account_id: number;

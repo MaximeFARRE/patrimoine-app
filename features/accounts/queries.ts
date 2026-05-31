@@ -1,5 +1,6 @@
 import { getDb } from '../../lib/db/client';
 import { migrateDatabase } from '../../lib/db/migrations';
+import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 
 type AccountRow = {
   id: number;
@@ -63,9 +64,13 @@ const LIQUID_TYPES = new Set(['checking', 'savings']);
 const INVESTED_TYPES = new Set(['brokerage', 'real_estate', 'private_equity', 'business']);
 const DEBT_TYPES = new Set(['loan']);
 
-export function getAccountsPageData(): AccountsPageData {
+export function getAccountsPageData(scope: DataScope = { type: 'family' }): AccountsPageData {
   migrateDatabase();
   const db = getDb();
+  const personFilter = scopePersonWhere(scope, 'accounts.person_id');
+  const accountWhere = personFilter.sql ? `WHERE ${personFilter.sql}` : '';
+  const transactionFilter = scopePersonWhere(scope, 'transactions.person_id');
+  const transactionWhere = transactionFilter.sql ? `WHERE ${transactionFilter.sql}` : '';
 
   const accountRows = db
     .prepare(
@@ -88,11 +93,12 @@ export function getAccountsPageData(): AccountsPageData {
         MAX(transactions.booked_at) AS latest_transaction_date
       FROM accounts
       LEFT JOIN transactions ON transactions.account_id = accounts.id
+      ${accountWhere}
       GROUP BY accounts.id
       ORDER BY accounts.account_type, accounts.name
     `
     )
-    .all() as AccountRow[];
+    .all(...personFilter.params) as AccountRow[];
 
   const recentRows = db
     .prepare(
@@ -109,11 +115,12 @@ export function getAccountsPageData(): AccountsPageData {
         accounts.account_type
       FROM transactions
       JOIN accounts ON accounts.id = transactions.account_id
+      ${transactionWhere}
       ORDER BY transactions.booked_at DESC, transactions.id DESC
       LIMIT 12
     `
     )
-    .all() as TransactionRow[];
+    .all(...transactionFilter.params) as TransactionRow[];
 
   const accounts = accountRows.map(toAccountListItem);
 

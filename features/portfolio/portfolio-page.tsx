@@ -12,7 +12,6 @@ import {
   CartesianGrid,
   Tooltip,
   Legend,
-  ResponsiveContainer,
 } from 'recharts';
 import {
   TrendingUp,
@@ -28,6 +27,7 @@ import {
   PieChartIcon,
   Percent,
 } from 'lucide-react';
+import { ChartFrame, StableResponsiveContainer } from '@/components/chart-frame';
 import { formatEuros, formatPercent, formatSignedEuros } from '../../lib/domain/format';
 import type { DataQualitySummary } from '../../lib/domain/data-quality';
 import {
@@ -323,9 +323,9 @@ export function PortfolioPage({
                 <PieChartIcon className="size-4" />
                 Allocation par Classe d&apos;Actifs
               </h3>
-              <div className="h-[250px] w-full">
+              <ChartFrame className="h-[250px] w-full">
                 {isMounted && chartDataByType.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
+                  <StableResponsiveContainer>
                     <PieChart>
                       <Pie
                         data={chartDataByType}
@@ -347,13 +347,13 @@ export function PortfolioPage({
                       />
                       <Legend />
                     </PieChart>
-                  </ResponsiveContainer>
+                  </StableResponsiveContainer>
                 ) : (
                   <div className="flex h-full items-center justify-center text-sm text-slate-400">
                     Aucun actif disponible ou graphique en chargement
                   </div>
                 )}
-              </div>
+              </ChartFrame>
             </div>
 
             {/* Allocation par Position */}
@@ -362,9 +362,9 @@ export function PortfolioPage({
                 <Percent className="size-4" />
                 Allocation par Position (Top Lignes)
               </h3>
-              <div className="h-[250px] w-full">
+              <ChartFrame className="h-[250px] w-full">
                 {isMounted && chartDataByAsset.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
+                  <StableResponsiveContainer>
                     <BarChart data={chartDataByAsset} layout="vertical">
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                       <XAxis type="number" tickFormatter={(v) => `${v} €`} />
@@ -380,13 +380,13 @@ export function PortfolioPage({
                         ))}
                       </Bar>
                     </BarChart>
-                  </ResponsiveContainer>
+                  </StableResponsiveContainer>
                 ) : (
                   <div className="flex h-full items-center justify-center text-sm text-slate-400">
                     Aucune position ouverte
                   </div>
                 )}
-              </div>
+              </ChartFrame>
             </div>
           </div>
         </div>

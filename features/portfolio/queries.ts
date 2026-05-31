@@ -8,6 +8,7 @@ import {
   type PortfolioTransaction,
   type PortfolioSummary,
 } from '../../lib/domain/portfolio';
+import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 
 export type PortfolioPageData = {
   summary: PortfolioSummary;
@@ -18,9 +19,13 @@ export type PortfolioPageData = {
   fxRates: FxRate[];
 };
 
-export function getPortfolioPageData(): PortfolioPageData {
+export function getPortfolioPageData(scope: DataScope = { type: 'family' }): PortfolioPageData {
   migrateDatabase();
   const db = getDb();
+  const accountFilter = scopePersonWhere(scope, 'person_id');
+  const accountWhere = accountFilter.sql ? `WHERE ${accountFilter.sql}` : '';
+  const txFilter = scopePersonWhere(scope, 't.person_id');
+  const txWhere = txFilter.sql ? `AND ${txFilter.sql}` : '';
 
   // 1. Fetch assets
   const assetRows = db
@@ -62,10 +67,11 @@ export function getPortfolioPageData(): PortfolioPageData {
       `
     SELECT id, name, currency
     FROM accounts
+    ${accountWhere}
     ORDER BY name
   `
     )
-    .all() as { id: number; name: string; currency: string }[];
+    .all(...accountFilter.params) as { id: number; name: string; currency: string }[];
 
   // 5. Fetch portfolio transactions
   const txRows = db
@@ -91,10 +97,14 @@ export function getPortfolioPageData(): PortfolioPageData {
     JOIN assets a ON t.asset_id = a.id
     JOIN accounts ac ON t.account_id = ac.id
     WHERE t.asset_id IS NOT NULL AND t.transaction_type IS NOT NULL
+    ${txWhere}
     ORDER BY t.booked_at DESC, t.id DESC
   `
     )
-    .all() as (PortfolioTransaction & { assetSymbol: string; accountName: string })[];
+    .all(...txFilter.params) as (PortfolioTransaction & {
+    assetSymbol: string;
+    accountName: string;
+  })[];
 
   // 6. Map to domain transactions
   const domainTransactions: PortfolioTransaction[] = txRows.map((t) => ({

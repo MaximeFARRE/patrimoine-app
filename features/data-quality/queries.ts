@@ -10,6 +10,7 @@ import {
   type DataQualitySummary,
   type DataQualityTransaction,
 } from '@/lib/domain/data-quality';
+import { scopePersonWhere, type DataScope } from '@/lib/domain/scope';
 
 type TransactionRow = {
   id: number;
@@ -53,23 +54,30 @@ type CreditRow = {
 
 export type DataQualityPageData = {
   referenceDate: string;
+  scopeLabel: string;
   summary: DataQualitySummary;
 };
 
-export function getDataQualityData(): DataQualityPageData {
+export function getDataQualityData(scope: DataScope = { type: 'family' }): DataQualityPageData {
   migrateDatabase();
   const db = getDb();
   const referenceDate = new Date().toISOString().slice(0, 10);
+  const personFilter = scopePersonWhere(scope, 'person_id');
+  const personWhere = personFilter.sql ? `WHERE ${personFilter.sql}` : '';
+  const transactionAssetWhere = personFilter.sql
+    ? `WHERE asset_id IS NOT NULL AND ${personFilter.sql}`
+    : 'WHERE asset_id IS NOT NULL';
 
   const transactionRows = db
     .prepare(
       `
       SELECT id, booked_at, category
       FROM transactions
+      ${personWhere}
       ORDER BY booked_at ASC
     `
     )
-    .all() as TransactionRow[];
+    .all(...personFilter.params) as TransactionRow[];
 
   const accountRows = db
     .prepare(
@@ -83,11 +91,12 @@ export function getDataQualityData(): DataQualityPageData {
         MAX(transactions.booked_at) AS latest_transaction_date
       FROM accounts
       LEFT JOIN transactions ON transactions.account_id = accounts.id
+      ${personWhere ? `WHERE accounts.${personFilter.sql}` : ''}
       GROUP BY accounts.id
       ORDER BY accounts.name
     `
     )
-    .all() as AccountRow[];
+    .all(...personFilter.params) as AccountRow[];
 
   const assetRows = db
     .prepare(
@@ -111,7 +120,7 @@ export function getDataQualityData(): DataQualityPageData {
             END
           ) AS active_quantity
         FROM transactions
-        WHERE asset_id IS NOT NULL
+        ${transactionAssetWhere}
         GROUP BY asset_id
       ) positions ON positions.asset_id = assets.id
       LEFT JOIN (
@@ -122,7 +131,7 @@ export function getDataQualityData(): DataQualityPageData {
       ORDER BY assets.symbol
     `
     )
-    .all() as AssetRow[];
+    .all(...personFilter.params) as AssetRow[];
 
   const fxRows = db
     .prepare(
@@ -149,13 +158,15 @@ export function getDataQualityData(): DataQualityPageData {
       `
       SELECT account_id
       FROM credits
+      ${personWhere}
       ORDER BY account_id
     `
     )
-    .all() as CreditRow[];
+    .all(...personFilter.params) as CreditRow[];
 
   return {
     referenceDate,
+    scopeLabel: getScopeLabel(scope),
     summary: computeDataQualitySummary({
       referenceDate,
       transactions: transactionRows.map(toDataQualityTransaction),
@@ -166,6 +177,18 @@ export function getDataQualityData(): DataQualityPageData {
       credits: creditRows.map(toDataQualityCredit),
     }),
   };
+}
+
+function getScopeLabel(scope: DataScope): string {
+  if (scope.type === 'family') {
+    return 'Famille complète';
+  }
+
+  const person = getDb()
+    .prepare('SELECT display_name FROM persons WHERE id = ?')
+    .get(scope.personId) as { display_name: string } | undefined;
+
+  return person?.display_name ?? 'Personne';
 }
 
 function toDataQualityTransaction(row: TransactionRow): DataQualityTransaction {

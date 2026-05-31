@@ -1,5 +1,6 @@
 import { getDb } from '../../lib/db/client';
 import { migrateDatabase } from '../../lib/db/migrations';
+import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 
 type SearchParams = {
   accountId?: string;
@@ -54,12 +55,21 @@ export type TransactionsPageData = {
   };
 };
 
-export function getTransactionsPageData(searchParams: SearchParams): TransactionsPageData {
+export function getTransactionsPageData(
+  searchParams: SearchParams,
+  scope: DataScope = { type: 'family' }
+): TransactionsPageData {
   migrateDatabase();
   const db = getDb();
   const filters = normalizeFilters(searchParams);
   const where: string[] = [];
   const params: Array<number | string> = [];
+  const personFilter = scopePersonWhere(scope, 'transactions.person_id');
+
+  if (personFilter.sql) {
+    where.push(personFilter.sql);
+    params.push(...personFilter.params);
+  }
 
   if (filters.accountId !== null) {
     where.push('transactions.account_id = ?');
@@ -103,8 +113,15 @@ export function getTransactionsPageData(searchParams: SearchParams): Transaction
     .all(...params) as TransactionRow[];
 
   const accounts = db
-    .prepare('SELECT id, name FROM accounts ORDER BY name')
-    .all() as AccountFilterRow[];
+    .prepare(
+      `
+      SELECT id, name
+      FROM accounts
+      ${scope.type === 'person' ? 'WHERE person_id = ?' : ''}
+      ORDER BY name
+    `
+    )
+    .all(...(scope.type === 'person' ? [scope.personId] : [])) as AccountFilterRow[];
   const transactions = transactionRows.map(toTransactionPageItem);
 
   return {

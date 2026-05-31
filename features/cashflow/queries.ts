@@ -5,6 +5,7 @@ import {
   type CashflowSummary,
   type CashflowTransaction,
 } from '../../lib/domain/cashflow';
+import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 
 type DBTransactionRow = {
   booked_at: string;
@@ -15,20 +16,24 @@ type DBTransactionRow = {
 };
 
 export function getCashflowData(
-  monthsCount: number = 12
+  monthsCount: number = 12,
+  scope: DataScope = { type: 'family' }
 ): CashflowSummary & { activeMonth: string } {
   migrateDatabase();
   const db = getDb();
+  const personFilter = scopePersonWhere(scope, 'person_id');
+  const personWhere = personFilter.sql ? `WHERE ${personFilter.sql}` : '';
 
   const rows = db
     .prepare(
       `
       SELECT booked_at, label, category, direction, amount_cents
       FROM transactions
+      ${personWhere}
       ORDER BY booked_at ASC
     `
     )
-    .all() as DBTransactionRow[];
+    .all(...personFilter.params) as DBTransactionRow[];
 
   const transactions: CashflowTransaction[] = rows.map((row) => ({
     bookedAt: row.booked_at,

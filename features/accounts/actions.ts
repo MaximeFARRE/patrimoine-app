@@ -9,6 +9,7 @@ export async function createAccountAction(formData: FormData) {
   const institution = (formData.get('institution') as string)?.trim();
   const openingBalance = Number(formData.get('openingBalance') || 0);
   const currency = ((formData.get('currency') as string) || 'EUR').trim().toUpperCase();
+  const requestedPersonId = Number(formData.get('personId') || 0);
 
   if (!name || !accountType) {
     throw new Error('Le nom et le type de compte sont obligatoires.');
@@ -16,10 +17,11 @@ export async function createAccountAction(formData: FormData) {
 
   const db = getDb();
 
-  // Find or create default person
-  let person = db.prepare('SELECT id FROM persons ORDER BY id LIMIT 1').get() as
-    | { id: number }
-    | undefined;
+  let person = (
+    requestedPersonId > 0
+      ? db.prepare('SELECT id FROM persons WHERE id = ?').get(requestedPersonId)
+      : db.prepare('SELECT id FROM persons ORDER BY id LIMIT 1').get()
+  ) as { id: number } | undefined;
   if (!person) {
     const result = db.prepare('INSERT INTO persons (display_name) VALUES (?)').run('Famille');
     person = { id: Number(result.lastInsertRowid) };

@@ -296,6 +296,33 @@ Actions:
 
 Livrable: MVP coherent visuellement.
 
+## Phase 12 - Scopes personne et famille
+
+But: permettre de lire le patrimoine soit pour une personne seule, soit pour la famille complete.
+
+Actions:
+
+1. Ajouter un scope partage:
+   - `family`;
+   - `person:<id>`.
+2. Ajouter un selecteur de scope dans le shell de l'application.
+3. Conserver le scope dans la navigation principale.
+4. Filtrer les vues principales par scope:
+   - dashboard;
+   - comptes;
+   - transactions;
+   - flux;
+   - portefeuille;
+   - projections;
+   - donnees.
+5. En mode famille, agreger toutes les personnes.
+6. En mode personne, filtrer par `person_id`.
+7. Rattacher les nouveaux comptes a la personne active lorsque le mode personne est selectionne.
+8. Garder le mode famille comme comportement par defaut pour ne pas casser les URLs existantes.
+9. Ajouter des tests sur l'agregation famille vs personne.
+
+Livrable: bascule claire entre patrimoine personnel et patrimoine familial.
+
 ## Ordre recommande
 
 1. Stabilisation checks/build.
@@ -309,6 +336,7 @@ Livrable: MVP coherent visuellement.
 9. Simplification projections.
 10. Parite legacy.
 11. Polish UX.
+12. Scopes personne/famille.
 
 ## Regle d'execution pour Codex
 

@@ -5,7 +5,8 @@ import { getDb } from '@/lib/db/client';
 import { z } from 'zod';
 
 const presetSchema = z.object({
-  personId: z.number(),
+  scopeType: z.enum(['family', 'person']),
+  scopeId: z.number().nullable(),
   preset: z.enum(['pessimiste', 'realiste', 'optimiste']),
   returnLiquiditesPct: z.number().min(-100).max(100),
   returnBoursePct: z.number().min(-100).max(100),
@@ -35,36 +36,23 @@ export async function savePresetAction(input: SavePresetInput) {
 
   const data = result.data;
   const db = getDb();
-
-  db.prepare(
+  const existingPreset = db
+    .prepare(
+      `
+      SELECT id
+      FROM simulation_preset_settings
+      WHERE scope_type = ?
+        AND preset = ?
+        AND ${data.scopeId === null ? 'scope_id IS NULL' : 'scope_id = ?'}
     `
-    INSERT INTO simulation_preset_settings (
-      scope_type, scope_id, preset,
-      return_liquidites_pct, return_bourse_pct, return_immobilier_pct, return_pe_pct, return_entreprises_pct,
-      vol_liquidites_pct, vol_bourse_pct, vol_immobilier_pct, vol_pe_pct, vol_entreprises_pct, vol_crypto_pct,
-      inflation_pct, income_growth_pct, expense_growth_pct, fire_multiple, savings_factor
-    ) VALUES ('person', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(scope_type, scope_id, preset) DO UPDATE SET
-      return_liquidites_pct = excluded.return_liquidites_pct,
-      return_bourse_pct = excluded.return_bourse_pct,
-      return_immobilier_pct = excluded.return_immobilier_pct,
-      return_pe_pct = excluded.return_pe_pct,
-      return_entreprises_pct = excluded.return_entreprises_pct,
-      vol_liquidites_pct = excluded.vol_liquidites_pct,
-      vol_bourse_pct = excluded.vol_bourse_pct,
-      vol_immobilier_pct = excluded.vol_immobilier_pct,
-      vol_pe_pct = excluded.vol_pe_pct,
-      vol_entreprises_pct = excluded.vol_entreprises_pct,
-      vol_crypto_pct = excluded.vol_crypto_pct,
-      inflation_pct = excluded.inflation_pct,
-      income_growth_pct = excluded.income_growth_pct,
-      expense_growth_pct = excluded.expense_growth_pct,
-      fire_multiple = excluded.fire_multiple,
-      savings_factor = excluded.savings_factor
-  `
-  ).run(
-    data.personId,
-    data.preset,
+    )
+    .get(
+      ...(data.scopeId === null
+        ? [data.scopeType, data.preset]
+        : [data.scopeType, data.preset, data.scopeId])
+    ) as { id: number } | undefined;
+
+  const values = [
     data.returnLiquiditesPct,
     data.returnBoursePct,
     data.returnImmobilierPct,
@@ -80,15 +68,54 @@ export async function savePresetAction(input: SavePresetInput) {
     data.incomeGrowthPct,
     data.expenseGrowthPct,
     data.fireMultiple,
-    data.savingsFactor
-  );
+    data.savingsFactor,
+  ];
+
+  if (existingPreset) {
+    db.prepare(
+      `
+      UPDATE simulation_preset_settings
+      SET
+        return_liquidites_pct = ?,
+        return_bourse_pct = ?,
+        return_immobilier_pct = ?,
+        return_pe_pct = ?,
+        return_entreprises_pct = ?,
+        vol_liquidites_pct = ?,
+        vol_bourse_pct = ?,
+        vol_immobilier_pct = ?,
+        vol_pe_pct = ?,
+        vol_entreprises_pct = ?,
+        vol_crypto_pct = ?,
+        inflation_pct = ?,
+        income_growth_pct = ?,
+        expense_growth_pct = ?,
+        fire_multiple = ?,
+        savings_factor = ?
+      WHERE id = ?
+    `
+    ).run(...values, existingPreset.id);
+
+    revalidatePath('/projections');
+    return { success: true };
+  }
+
+  db.prepare(
+    `
+    INSERT INTO simulation_preset_settings (
+      scope_type, scope_id, preset,
+      return_liquidites_pct, return_bourse_pct, return_immobilier_pct, return_pe_pct, return_entreprises_pct,
+      vol_liquidites_pct, vol_bourse_pct, vol_immobilier_pct, vol_pe_pct, vol_entreprises_pct, vol_crypto_pct,
+      inflation_pct, income_growth_pct, expense_growth_pct, fire_multiple, savings_factor
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `
+  ).run(data.scopeType, data.scopeId, data.preset, ...values);
 
   revalidatePath('/projections');
   return { success: true };
 }
 
 const creditSchema = z.object({
-  personId: z.number(),
   accountId: z.number(),
   capitalCents: z.number().positive(),
   rateAnnual: z.number().min(0).max(50),
@@ -107,6 +134,13 @@ export async function saveCreditAction(input: SaveCreditInput) {
 
   const data = result.data;
   const db = getDb();
+  const account = db.prepare('SELECT person_id FROM accounts WHERE id = ?').get(data.accountId) as
+    | { person_id: number }
+    | undefined;
+
+  if (!account) {
+    throw new Error('Compte de crédit introuvable.');
+  }
 
   db.prepare(
     `
@@ -121,7 +155,7 @@ export async function saveCreditAction(input: SaveCreditInput) {
   `
   ).run(
     data.accountId,
-    data.personId,
+    account.person_id,
     data.capitalCents,
     data.rateAnnual,
     data.durationMonths,

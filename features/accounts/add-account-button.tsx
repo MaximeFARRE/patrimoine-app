@@ -5,7 +5,7 @@ import { Plus } from 'lucide-react';
 import { Dialog } from '@/components/dialog';
 import { createAccountAction } from './actions';
 
-export function AddAccountButton() {
+export function AddAccountButton({ personId }: { personId: number | null }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +39,7 @@ export function AddAccountButton() {
 
       <Dialog isOpen={isOpen} onClose={() => setIsOpen(false)} title="Créer un nouveau compte">
         <form onSubmit={handleSubmit} className="space-y-4">
+          {personId ? <input name="personId" type="hidden" value={personId} /> : null}
           {error && (
             <div className="rounded-md bg-red-50 p-3 text-sm font-medium text-red-800">{error}</div>
           )}

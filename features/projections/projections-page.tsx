@@ -23,6 +23,8 @@ type PageProps = {
   initialData: {
     personId: number;
     personName: string;
+    scopeType: 'family' | 'person';
+    scopeId: number | null;
     base: ProjectionBase;
     presets: Record<string, ProjectionPreset>;
     credits: Array<{
@@ -253,7 +255,8 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
     startTransition(async () => {
       try {
         await savePresetAction({
-          personId: initialData.personId,
+          scopeType: initialData.scopeType,
+          scopeId: initialData.scopeId,
           preset: presetKey,
           returnLiquiditesPct: p.returnLiquiditesPct,
           returnBoursePct: p.returnBoursePct,
@@ -291,7 +294,6 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
     await startTransition(async () => {
       try {
         await saveCreditAction({
-          personId: initialData.personId,
           accountId: params.accountId,
           capitalCents: params.capitalCents,
           rateAnnual: params.rateAnnual,
@@ -462,7 +464,6 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
             saveSuccess={saveSuccess}
           />
           <CreditForm
-            personId={initialData.personId}
             loanAccounts={loanAccounts}
             credits={initialData.credits}
             onSaveCredit={handleSaveCredit}

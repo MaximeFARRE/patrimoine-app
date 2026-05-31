@@ -6,6 +6,7 @@ import {
   type DashboardSummary,
   type DashboardTransaction,
 } from '@/lib/domain/dashboard';
+import { scopePersonWhere, type DataScope } from '@/lib/domain/scope';
 
 type AccountRow = {
   id: number;
@@ -43,15 +44,17 @@ export type DashboardData = {
   }>;
 };
 
-export function getDashboardData(): DashboardData {
+export function getDashboardData(scope: DataScope, scopeLabel: string): DashboardData {
   migrateDatabase();
   const db = getDb();
+  const personFilter = scopePersonWhere(scope, 'person_id');
+  const personWhere = personFilter.sql ? `WHERE ${personFilter.sql}` : '';
 
   const person = db.prepare('SELECT id, display_name FROM persons ORDER BY id LIMIT 1').get() as
     | PersonRow
     | undefined;
 
-  if (!person) {
+  if (!person && scope.type === 'person') {
     return emptyDashboardData();
   }
 
@@ -60,34 +63,34 @@ export function getDashboardData(): DashboardData {
       `
       SELECT id, account_type, opening_balance_cents
       FROM accounts
-      WHERE person_id = ?
+      ${personWhere}
       ORDER BY id
     `
     )
-    .all(person.id) as AccountRow[];
+    .all(...personFilter.params) as AccountRow[];
 
   const transactionRows = db
     .prepare(
       `
       SELECT account_id, booked_at, direction, amount_cents
       FROM transactions
-      WHERE person_id = ?
+      ${personWhere}
       ORDER BY booked_at
     `
     )
-    .all(person.id) as TransactionRow[];
+    .all(...personFilter.params) as TransactionRow[];
 
   const recentRows = db
     .prepare(
       `
       SELECT account_id, booked_at, label, category, direction, amount_cents
       FROM transactions
-      WHERE person_id = ?
+      ${personWhere}
       ORDER BY booked_at DESC, id DESC
       LIMIT 6
     `
     )
-    .all(person.id) as RecentTransactionRow[];
+    .all(...personFilter.params) as RecentTransactionRow[];
 
   const accounts: DashboardAccount[] = accountRows.map((row) => ({
     id: row.id,
@@ -106,7 +109,7 @@ export function getDashboardData(): DashboardData {
     transactionRows.at(-1)?.booked_at.slice(0, 7) ?? new Date().toISOString().slice(0, 7);
 
   return {
-    personName: person.display_name,
+    personName: scopeLabel,
     month,
     summary: computeDashboardSummary(accounts, transactions, month),
     recentTransactions: recentRows.map((row) => ({

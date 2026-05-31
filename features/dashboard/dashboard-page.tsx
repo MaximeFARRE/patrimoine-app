@@ -11,6 +11,7 @@ import {
 import { getDataQualityData } from '@/features/data-quality/queries';
 import { getDashboardData } from '@/features/dashboard/queries';
 import { formatEuros, formatPercent, formatSignedEuros } from '@/lib/domain/format';
+import type { DataScope } from '@/lib/domain/scope';
 
 const formatter = new Intl.DateTimeFormat('fr-FR', {
   day: '2-digit',
@@ -18,9 +19,9 @@ const formatter = new Intl.DateTimeFormat('fr-FR', {
   year: 'numeric',
 });
 
-export function DashboardPage() {
-  const data = getDashboardData();
-  const dataQuality = getDataQualityData();
+export function DashboardPage({ scope }: { scope: DataScope }) {
+  const dataQuality = getDataQualityData(scope);
+  const data = getDashboardData(scope, dataQuality.scopeLabel);
   const { summary } = data;
   const qualitySummary = dataQuality.summary;
   const latestTransactionLabel = summary.latestTransactionDate

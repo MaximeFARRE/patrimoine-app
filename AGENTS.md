@@ -51,6 +51,18 @@ app/ and components/ -> features/ -> lib/domain/ -> lib/db/
 - Use feature branches such as `feat/app-foundation`.
 - Use Conventional Commit messages. (Validated by Commitlint hook. Incorrect formats will block the commit).
 - Commit granularly after each coherent unit.
+- Hard limit: if a staged diff touches more than 5 files or changes more than 150 lines, split it before committing unless the user explicitly approves the larger commit in that turn.
+- Never combine documentation, shared types/helpers, UI shell/navigation, route wiring, query/domain logic, server actions, and tests in the same commit when they can be committed as independently working layers.
+- Before each commit, run `git diff --stat --cached`; if the staged scope is too broad, unstage and split it into granular commits.
+- For transversal work, use this default commit order:
+  1. docs or plan updates;
+  2. shared types/helpers;
+  3. UI shell/navigation;
+  4. route wiring;
+  5. query/domain behavior;
+  6. server actions;
+  7. tests;
+  8. polish or formatting-only changes.
 - Local Husky hooks (`pre-commit` and `commit-msg`) are active to enforce styling, linting, and commit conventions. Do not bypass hooks with `--no-verify`.
 
 ## Verification
