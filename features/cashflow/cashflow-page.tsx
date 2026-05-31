@@ -9,12 +9,12 @@ import {
   BarChart,
   CartesianGrid,
   Legend,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
 
+import { ChartFrame, StableResponsiveContainer } from '@/components/chart-frame';
 import { formatEuros, formatPercent, formatSignedEuros } from '../../lib/domain/format';
 import type { CategoryBreakdown } from '../../lib/domain/cashflow';
 import type { DataQualitySummary } from '../../lib/domain/data-quality';
@@ -139,8 +139,8 @@ export function CashflowPage({ dataQuality, initialData }: PageProps) {
           <h3 className="text-base font-semibold text-slate-950 mb-4">
             Évolution Entrées / Sorties / Épargne
           </h3>
-          <div className="h-80 w-full">
-            <ResponsiveContainer width="100%" height="100%">
+          <ChartFrame className="h-80 w-full">
+            <StableResponsiveContainer>
               <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                 <XAxis
@@ -164,16 +164,16 @@ export function CashflowPage({ dataQuality, initialData }: PageProps) {
                 <Bar dataKey="Dépenses" fill="#475569" radius={[4, 4, 0, 0]} maxBarSize={30} />
                 <Bar dataKey="Épargne" fill="#6366f1" radius={[4, 4, 0, 0]} maxBarSize={30} />
               </BarChart>
-            </ResponsiveContainer>
-          </div>
+            </StableResponsiveContainer>
+          </ChartFrame>
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white p-5">
           <h3 className="text-base font-semibold text-slate-950 mb-4">
             {"Tendance du Taux d'Épargne (%)"}
           </h3>
-          <div className="h-80 w-full">
-            <ResponsiveContainer width="100%" height="100%">
+          <ChartFrame className="h-80 w-full">
+            <StableResponsiveContainer>
               <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorRate" x1="0" y1="0" x2="0" y2="1">
@@ -213,8 +213,8 @@ export function CashflowPage({ dataQuality, initialData }: PageProps) {
                   fill="url(#colorRate)"
                 />
               </AreaChart>
-            </ResponsiveContainer>
-          </div>
+            </StableResponsiveContainer>
+          </ChartFrame>
         </div>
       </section>
 

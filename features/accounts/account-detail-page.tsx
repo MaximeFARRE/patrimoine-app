@@ -15,16 +15,9 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useState } from 'react';
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
 
+import { ChartFrame, StableResponsiveContainer } from '@/components/chart-frame';
 import { formatEuros, formatSignedEuros } from '@/lib/domain/format';
 import type { AccountDetailData } from './queries';
 import { DeleteAccountButton } from './delete-account-button';
@@ -201,8 +194,8 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
             <h3 className="text-lg font-semibold text-slate-950 mb-4">
               Évolution mensuelle du solde (12 derniers mois)
             </h3>
-            <div className="h-80 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+            <ChartFrame className="h-80 w-full">
+              <StableResponsiveContainer>
                 <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
                   <defs>
                     <linearGradient id="colorBalance" x1="0" y1="0" x2="0" y2="1">
@@ -243,8 +236,8 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
                     fill="url(#colorBalance)"
                   />
                 </AreaChart>
-              </ResponsiveContainer>
-            </div>
+              </StableResponsiveContainer>
+            </ChartFrame>
           </div>
 
           {/* Transactions List */}

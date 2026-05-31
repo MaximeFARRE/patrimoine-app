@@ -1,15 +1,7 @@
 import React from 'react';
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-} from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import { Sparkles, CheckCircle2, ShieldAlert, ChevronRight } from 'lucide-react';
+import { ChartFrame, StableResponsiveContainer } from '@/components/chart-frame';
 import { formatEuros, formatPercent } from '../../../lib/domain/format';
 import { KpiCard } from './kpi-card';
 import type { MonteCarloResult } from '../../../lib/domain/projections';
@@ -76,9 +68,9 @@ export function SimulationTab({
             P10 (Pessimiste 10%).
           </p>
         </div>
-        <div className="h-[400px] w-full">
+        <ChartFrame className="h-[400px] w-full">
           {isMounted ? (
-            <ResponsiveContainer width="100%" height="100%">
+            <StableResponsiveContainer>
               <LineChart
                 data={monteCarlo.series}
                 margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
@@ -134,13 +126,13 @@ export function SimulationTab({
                   dot={false}
                 />
               </LineChart>
-            </ResponsiveContainer>
+            </StableResponsiveContainer>
           ) : (
             <div className="flex h-full items-center justify-center text-sm text-slate-400">
               Graphique en chargement...
             </div>
           )}
-        </div>
+        </ChartFrame>
       </div>
 
       {/* Diagnostics alerts */}

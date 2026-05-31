@@ -1,14 +1,6 @@
 import React from 'react';
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-} from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
+import { ChartFrame, StableResponsiveContainer } from '@/components/chart-frame';
 import { formatEuros, formatPercent, formatSignedEuros } from '../../../lib/domain/format';
 import type { StressResult } from '../../../lib/domain/projections';
 
@@ -102,9 +94,9 @@ export function StressTab({
               </h3>
               <p className="text-sm text-slate-500">{activeStressResult.scenarioDescription}</p>
             </div>
-            <div className="h-[320px] w-full">
+            <ChartFrame className="h-[320px] w-full">
               {isMounted ? (
-                <ResponsiveContainer width="100%" height="100%">
+                <StableResponsiveContainer>
                   <LineChart
                     data={activeStressResult.series}
                     margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
@@ -150,13 +142,13 @@ export function StressTab({
                       dot={false}
                     />
                   </LineChart>
-                </ResponsiveContainer>
+                </StableResponsiveContainer>
               ) : (
                 <div className="flex h-full items-center justify-center text-sm text-slate-400">
                   Graphique en chargement...
                 </div>
               )}
-            </div>
+            </ChartFrame>
           </div>
         </div>
       </div>
