@@ -19,6 +19,11 @@ export type BankinImportResult = BankinPreview & {
   duplicates: number;
 };
 
+export type BankinRollbackResult = {
+  batchId: number;
+  deletedTransactions: number;
+};
+
 export function previewBankinCsv(csv: string): BankinPreview {
   const parsed = parseBankinCsv(csv);
 
@@ -34,6 +39,11 @@ export function previewBankinCsv(csv: string): BankinPreview {
 export function importBankinCsv(csv: string, filename: string | null = null): BankinImportResult {
   migrateDatabase();
   return importBankinCsvWithDb(getDb(), csv, filename);
+}
+
+export function rollbackImportBatch(batchId: number): BankinRollbackResult {
+  migrateDatabase();
+  return rollbackImportBatchWithDb(getDb(), batchId);
 }
 
 export function importBankinCsvWithDb(
@@ -92,6 +102,41 @@ export function importBankinCsvWithDb(
     batchId,
     inserted: importRows.length,
     duplicates: parsed.rows.length - importRows.length,
+  };
+}
+
+export function rollbackImportBatchWithDb(
+  db: Database.Database,
+  batchId: number
+): BankinRollbackResult {
+  const batch = db.prepare('SELECT id, status FROM import_batches WHERE id = ?').get(batchId) as
+    | { id: number; status: string }
+    | undefined;
+
+  if (!batch) {
+    throw new Error('Import introuvable.');
+  }
+
+  if (batch.status === 'rolled_back') {
+    throw new Error('Import deja annule.');
+  }
+
+  const rollback = db.transaction(() => {
+    const deletedTransactions = db
+      .prepare('DELETE FROM transactions WHERE import_batch_id = ?')
+      .run(batchId).changes;
+
+    db.prepare('UPDATE import_rows SET transaction_id = NULL WHERE import_batch_id = ?').run(
+      batchId
+    );
+    db.prepare("UPDATE import_batches SET status = 'rolled_back' WHERE id = ?").run(batchId);
+
+    return deletedTransactions;
+  });
+
+  return {
+    batchId,
+    deletedTransactions: rollback(),
   };
 }
 
@@ -154,7 +199,16 @@ function createImportBatch(
 }
 
 function getExistingFingerprints(db: Database.Database): Set<string> {
-  const rows = db.prepare('SELECT normalized_hash FROM import_rows').all() as Array<{
+  const rows = db
+    .prepare(
+      `
+      SELECT import_rows.normalized_hash
+      FROM import_rows
+      JOIN import_batches ON import_batches.id = import_rows.import_batch_id
+      WHERE import_batches.status != 'rolled_back'
+    `
+    )
+    .all() as Array<{
     normalized_hash: string;
   }>;
   return new Set(rows.map((row) => row.normalized_hash));

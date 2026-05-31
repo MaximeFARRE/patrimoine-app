@@ -3,7 +3,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { importBankinCsvWithDb, previewBankinCsv } from './bankin-import-service';
+import {
+  importBankinCsvWithDb,
+  previewBankinCsv,
+  rollbackImportBatchWithDb,
+} from './bankin-import-service';
 
 const csv = `Date,Amount,Description,Account Name,Category Name,Parent Category Name
 2026-02-02,5200.00,Salaire,Compte courant,Salaires,Entrées d'argent
@@ -43,6 +47,51 @@ describe('bankin import service', () => {
       { source: 'bankin', row_count: 2 },
       { source: 'bankin', row_count: 0 },
     ]);
+  });
+
+  it('rolls back one import batch without touching other transactions', () => {
+    const db = createTestDb();
+    const imported = importBankinCsvWithDb(db, csv, 'bankin.csv');
+
+    db.prepare(
+      `
+      INSERT INTO transactions(account_id, person_id, booked_at, label, category, direction, amount_cents, source)
+      SELECT id, person_id, '2026-02-04', 'Manuel', 'Loisirs', 'outflow', 1200, 'manual'
+      FROM accounts
+      LIMIT 1
+      `
+    ).run();
+
+    const rollback = rollbackImportBatchWithDb(db, imported.batchId);
+
+    expect(rollback).toEqual({ batchId: imported.batchId, deletedTransactions: 2 });
+    expect(db.prepare('SELECT COUNT(*) AS count FROM transactions').get()).toEqual({ count: 1 });
+    expect(
+      db.prepare('SELECT status FROM import_batches WHERE id = ?').get(imported.batchId)
+    ).toEqual({
+      status: 'rolled_back',
+    });
+    expect(
+      db.prepare('SELECT COUNT(*) AS count FROM import_rows WHERE transaction_id IS NOT NULL').get()
+    ).toEqual({ count: 0 });
+  });
+
+  it('allows reimporting the same rows after rollback', () => {
+    const db = createTestDb();
+    const imported = importBankinCsvWithDb(db, csv, 'bankin.csv');
+
+    rollbackImportBatchWithDb(db, imported.batchId);
+    const reimported = importBankinCsvWithDb(db, csv, 'bankin.csv');
+
+    expect(reimported.inserted).toBe(2);
+    expect(reimported.duplicates).toBe(0);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM transactions').get()).toEqual({ count: 2 });
+  });
+
+  it('fails clearly when rolling back an unknown batch', () => {
+    const db = createTestDb();
+
+    expect(() => rollbackImportBatchWithDb(db, 999)).toThrow('Import introuvable.');
   });
 });
 
