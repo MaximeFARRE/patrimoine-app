@@ -1,12 +1,12 @@
-import { BankinImportClient } from "@/features/imports/bankin-import-client";
-import { getRecentImportBatches } from "@/features/imports/queries";
+import { BankinImportClient } from '@/features/imports/bankin-import-client';
+import { getRecentImportBatches } from '@/features/imports/queries';
 
-const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
+const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
 });
 
 export function DataPage() {
@@ -30,11 +30,16 @@ export function DataPage() {
             <p className="px-5 py-4 text-sm text-slate-500">Aucun import pour le moment.</p>
           ) : (
             batches.map((batch) => (
-              <div className="grid gap-2 px-5 py-4 text-sm md:grid-cols-[120px_1fr_140px_120px]" key={batch.id}>
+              <div
+                className="grid gap-2 px-5 py-4 text-sm md:grid-cols-[120px_1fr_140px_120px]"
+                key={batch.id}
+              >
                 <span className="font-medium uppercase text-slate-500">{batch.source}</span>
                 <span className="text-slate-950">{batch.filename}</span>
                 <span className="text-slate-500">{batch.rowCount} lignes</span>
-                <span className="text-slate-500">{dateFormatter.format(new Date(batch.importedAt))}</span>
+                <span className="text-slate-500">
+                  {dateFormatter.format(new Date(batch.importedAt))}
+                </span>
               </div>
             ))
           )}

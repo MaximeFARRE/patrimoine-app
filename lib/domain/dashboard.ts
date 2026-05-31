@@ -1,4 +1,11 @@
-export type AccountKind = "checking" | "savings" | "brokerage" | "loan" | "real_estate" | "private_equity" | "business";
+export type AccountKind =
+  | 'checking'
+  | 'savings'
+  | 'brokerage'
+  | 'loan'
+  | 'real_estate'
+  | 'private_equity'
+  | 'business';
 
 export type DashboardAccount = {
   id: number;
@@ -9,7 +16,7 @@ export type DashboardAccount = {
 export type DashboardTransaction = {
   accountId: number;
   bookedAt: string;
-  direction: "inflow" | "outflow";
+  direction: 'inflow' | 'outflow';
   amountCents: number;
 };
 
@@ -31,24 +38,25 @@ export type DashboardSummary = {
 };
 
 export type AllocationSlice = {
-  label: "Liquidites" | "Investi" | "Dette";
+  label: 'Liquidites' | 'Investi' | 'Dette';
   valueCents: number;
   share: number;
 };
 
-const LIQUID_ACCOUNT_TYPES = new Set(["checking", "savings"]);
-const INVESTED_ACCOUNT_TYPES = new Set(["brokerage", "real_estate", "private_equity", "business"]);
-const DEBT_ACCOUNT_TYPES = new Set(["loan"]);
+const LIQUID_ACCOUNT_TYPES = new Set(['checking', 'savings']);
+const INVESTED_ACCOUNT_TYPES = new Set(['brokerage', 'real_estate', 'private_equity', 'business']);
+const DEBT_ACCOUNT_TYPES = new Set(['loan']);
 
 export function computeAccountBalances(
   accounts: ReadonlyArray<DashboardAccount>,
-  transactions: ReadonlyArray<DashboardTransaction>,
+  transactions: ReadonlyArray<DashboardTransaction>
 ): Map<number, number> {
   const balances = new Map(accounts.map((account) => [account.id, account.openingBalanceCents]));
 
   for (const transaction of transactions) {
     const currentBalance = balances.get(transaction.accountId) ?? 0;
-    const signedAmount = transaction.direction === "inflow" ? transaction.amountCents : -transaction.amountCents;
+    const signedAmount =
+      transaction.direction === 'inflow' ? transaction.amountCents : -transaction.amountCents;
     balances.set(transaction.accountId, currentBalance + signedAmount);
   }
 
@@ -58,7 +66,7 @@ export function computeAccountBalances(
 export function computeDashboardSummary(
   accounts: ReadonlyArray<DashboardAccount>,
   transactions: ReadonlyArray<DashboardTransaction>,
-  month: string,
+  month: string
 ): DashboardSummary {
   const balances = computeAccountBalances(accounts, transactions);
   let liquidAssetsCents = 0;
@@ -81,13 +89,16 @@ export function computeDashboardSummary(
     }
   }
 
-  const monthTransactions = transactions.filter((transaction) => transaction.bookedAt.startsWith(month));
-  const monthInflowCents = sumTransactions(monthTransactions, "inflow");
-  const monthOutflowCents = sumTransactions(monthTransactions, "outflow");
+  const monthTransactions = transactions.filter((transaction) =>
+    transaction.bookedAt.startsWith(month)
+  );
+  const monthInflowCents = sumTransactions(monthTransactions, 'inflow');
+  const monthOutflowCents = sumTransactions(monthTransactions, 'outflow');
   const trailingTransactions = filterTrailingTwelveMonths(transactions, month);
-  const trailingTwelveMonthInflowCents = sumTransactions(trailingTransactions, "inflow");
-  const trailingTwelveMonthOutflowCents = sumTransactions(trailingTransactions, "outflow");
-  const trailingTwelveMonthSavingsCents = trailingTwelveMonthInflowCents - trailingTwelveMonthOutflowCents;
+  const trailingTwelveMonthInflowCents = sumTransactions(trailingTransactions, 'inflow');
+  const trailingTwelveMonthOutflowCents = sumTransactions(trailingTransactions, 'outflow');
+  const trailingTwelveMonthSavingsCents =
+    trailingTwelveMonthInflowCents - trailingTwelveMonthOutflowCents;
   const allocation = computeAllocation(liquidAssetsCents, investedAssetsCents, debtCents);
 
   return {
@@ -102,7 +113,9 @@ export function computeDashboardSummary(
     trailingTwelveMonthOutflowCents,
     trailingTwelveMonthSavingsCents,
     trailingTwelveMonthSavingsRate:
-      trailingTwelveMonthInflowCents > 0 ? trailingTwelveMonthSavingsCents / trailingTwelveMonthInflowCents : null,
+      trailingTwelveMonthInflowCents > 0
+        ? trailingTwelveMonthSavingsCents / trailingTwelveMonthInflowCents
+        : null,
     cashflowCoverageMonths: countCoveredMonths(trailingTransactions),
     latestTransactionDate: getLatestTransactionDate(transactions),
     allocation,
@@ -111,7 +124,7 @@ export function computeDashboardSummary(
 
 function sumTransactions(
   transactions: ReadonlyArray<DashboardTransaction>,
-  direction: DashboardTransaction["direction"],
+  direction: DashboardTransaction['direction']
 ): number {
   return transactions
     .filter((transaction) => transaction.direction === direction)
@@ -120,7 +133,7 @@ function sumTransactions(
 
 function filterTrailingTwelveMonths(
   transactions: ReadonlyArray<DashboardTransaction>,
-  month: string,
+  month: string
 ): DashboardTransaction[] {
   const monthStart = new Date(`${month}-01T00:00:00.000Z`);
   const firstMonth = new Date(monthStart);
@@ -137,25 +150,28 @@ function countCoveredMonths(transactions: ReadonlyArray<DashboardTransaction>): 
   return new Set(transactions.map((transaction) => transaction.bookedAt.slice(0, 7))).size;
 }
 
-function getLatestTransactionDate(transactions: ReadonlyArray<DashboardTransaction>): string | null {
+function getLatestTransactionDate(
+  transactions: ReadonlyArray<DashboardTransaction>
+): string | null {
   if (transactions.length === 0) {
     return null;
   }
 
-  return transactions.reduce((latest, transaction) =>
-    transaction.bookedAt > latest ? transaction.bookedAt : latest,
-  transactions[0].bookedAt);
+  return transactions.reduce(
+    (latest, transaction) => (transaction.bookedAt > latest ? transaction.bookedAt : latest),
+    transactions[0].bookedAt
+  );
 }
 
 function computeAllocation(
   liquidAssetsCents: number,
   investedAssetsCents: number,
-  debtCents: number,
+  debtCents: number
 ): AllocationSlice[] {
   const slices: AllocationSlice[] = [
-    { label: "Liquidites", valueCents: Math.max(liquidAssetsCents, 0), share: 0 },
-    { label: "Investi", valueCents: Math.max(investedAssetsCents, 0), share: 0 },
-    { label: "Dette", valueCents: Math.max(debtCents, 0), share: 0 },
+    { label: 'Liquidites', valueCents: Math.max(liquidAssetsCents, 0), share: 0 },
+    { label: 'Investi', valueCents: Math.max(investedAssetsCents, 0), share: 0 },
+    { label: 'Dette', valueCents: Math.max(debtCents, 0), share: 0 },
   ];
   const total = slices.reduce((sum, slice) => sum + slice.valueCents, 0);
 

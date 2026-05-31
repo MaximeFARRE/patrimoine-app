@@ -1,9 +1,9 @@
-"use client";
+'use client';
 
-import { Upload } from "lucide-react";
-import { useState } from "react";
+import { Upload } from 'lucide-react';
+import { useState } from 'react';
 
-import { formatEuros } from "@/lib/domain/format";
+import { formatEuros } from '@/lib/domain/format';
 
 type PreviewResponse = {
   parsed: number;
@@ -13,7 +13,7 @@ type PreviewResponse = {
   sample: Array<{
     date: string;
     amountCents: number;
-    direction: "inflow" | "outflow";
+    direction: 'inflow' | 'outflow';
     description: string;
     accountName: string;
     finalCategory: string;
@@ -35,33 +35,36 @@ export function BankinImportClient() {
   const [isBusy, setIsBusy] = useState(false);
 
   async function previewFile() {
-    await sendFile("/api/imports/bankin/preview", setPreview);
+    await sendFile('/api/imports/bankin/preview', setPreview);
   }
 
   async function importFile() {
-    await sendFile("/api/imports/bankin/commit", (response) => {
+    await sendFile('/api/imports/bankin/commit', (response) => {
       setResult(response as ImportResponse);
       window.location.reload();
     });
   }
 
-  async function sendFile(endpoint: string, onSuccess: (response: PreviewResponse | ImportResponse) => void) {
+  async function sendFile(
+    endpoint: string,
+    onSuccess: (response: PreviewResponse | ImportResponse) => void
+  ) {
     if (!file) {
-      setError("Choisis un fichier CSV Bankin.");
+      setError('Choisis un fichier CSV Bankin.');
       return;
     }
 
     setError(null);
     setIsBusy(true);
     const formData = new FormData();
-    formData.append("file", file);
+    formData.append('file', file);
 
     try {
-      const response = await fetch(endpoint, { method: "POST", body: formData });
+      const response = await fetch(endpoint, { method: 'POST', body: formData });
       const payload = (await response.json()) as PreviewResponse | ImportResponse;
 
       if (!response.ok || payload.error) {
-        setError(payload.error ?? "Import impossible");
+        setError(payload.error ?? 'Import impossible');
         return;
       }
 
@@ -90,16 +93,30 @@ export function BankinImportClient() {
           }}
           type="file"
         />
-        <button className="rounded-md border border-slate-200 px-4 py-2 text-sm font-medium" disabled={isBusy} onClick={previewFile} type="button">
+        <button
+          className="rounded-md border border-slate-200 px-4 py-2 text-sm font-medium"
+          disabled={isBusy}
+          onClick={previewFile}
+          type="button"
+        >
           Apercu
         </button>
-        <button className="rounded-md bg-slate-950 px-4 py-2 text-sm font-medium text-white" disabled={isBusy} onClick={importFile} type="button">
+        <button
+          className="rounded-md bg-slate-950 px-4 py-2 text-sm font-medium text-white"
+          disabled={isBusy}
+          onClick={importFile}
+          type="button"
+        >
           Importer
         </button>
       </div>
 
       {error ? <p className="mt-3 text-sm font-medium text-red-700">{error}</p> : null}
-      {result ? <p className="mt-3 text-sm font-medium text-emerald-700">{result.inserted} transactions importees, {result.duplicates} doublons ignores.</p> : null}
+      {result ? (
+        <p className="mt-3 text-sm font-medium text-emerald-700">
+          {result.inserted} transactions importees, {result.duplicates} doublons ignores.
+        </p>
+      ) : null}
       {preview ? <PreviewPanel preview={preview} /> : null}
     </div>
   );
@@ -116,12 +133,17 @@ function PreviewPanel({ preview }: { preview: PreviewResponse }) {
       </div>
       <div className="mt-5 divide-y divide-slate-100">
         {preview.sample.map((row) => (
-          <div className="grid gap-2 py-3 text-sm md:grid-cols-[100px_1fr_160px_120px]" key={row.date + row.description + row.amountCents}>
+          <div
+            className="grid gap-2 py-3 text-sm md:grid-cols-[100px_1fr_160px_120px]"
+            key={row.date + row.description + row.amountCents}
+          >
             <span className="text-slate-500">{row.date}</span>
-            <span className="font-medium text-slate-950">{row.description || row.finalCategory}</span>
+            <span className="font-medium text-slate-950">
+              {row.description || row.finalCategory}
+            </span>
             <span className="text-slate-500">{row.accountName}</span>
-            <span className={row.direction === "inflow" ? "text-emerald-700" : "text-slate-700"}>
-              {row.direction === "inflow" ? "+" : "-"}
+            <span className={row.direction === 'inflow' ? 'text-emerald-700' : 'text-slate-700'}>
+              {row.direction === 'inflow' ? '+' : '-'}
               {formatEuros(row.amountCents)}
             </span>
           </div>

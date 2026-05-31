@@ -1,11 +1,11 @@
-import { migrateDatabase } from "@/lib/db/migrations";
-import { getDb } from "@/lib/db/client";
+import { migrateDatabase } from '@/lib/db/migrations';
+import { getDb } from '@/lib/db/client';
 import {
   computeDashboardSummary,
   type DashboardAccount,
   type DashboardSummary,
   type DashboardTransaction,
-} from "@/lib/domain/dashboard";
+} from '@/lib/domain/dashboard';
 
 type AccountRow = {
   id: number;
@@ -16,7 +16,7 @@ type AccountRow = {
 type TransactionRow = {
   account_id: number;
   booked_at: string;
-  direction: "inflow" | "outflow";
+  direction: 'inflow' | 'outflow';
   amount_cents: number;
 };
 
@@ -38,7 +38,7 @@ export type DashboardData = {
     label: string;
     category: string;
     bookedAt: string;
-    direction: "inflow" | "outflow";
+    direction: 'inflow' | 'outflow';
     amountCents: number;
   }>;
 };
@@ -47,7 +47,9 @@ export function getDashboardData(): DashboardData {
   migrateDatabase();
   const db = getDb();
 
-  const person = db.prepare("SELECT id, display_name FROM persons ORDER BY id LIMIT 1").get() as PersonRow | undefined;
+  const person = db.prepare('SELECT id, display_name FROM persons ORDER BY id LIMIT 1').get() as
+    | PersonRow
+    | undefined;
 
   if (!person) {
     return emptyDashboardData();
@@ -60,7 +62,7 @@ export function getDashboardData(): DashboardData {
       FROM accounts
       WHERE person_id = ?
       ORDER BY id
-    `,
+    `
     )
     .all(person.id) as AccountRow[];
 
@@ -71,7 +73,7 @@ export function getDashboardData(): DashboardData {
       FROM transactions
       WHERE person_id = ?
       ORDER BY booked_at
-    `,
+    `
     )
     .all(person.id) as TransactionRow[];
 
@@ -83,7 +85,7 @@ export function getDashboardData(): DashboardData {
       WHERE person_id = ?
       ORDER BY booked_at DESC, id DESC
       LIMIT 6
-    `,
+    `
     )
     .all(person.id) as RecentTransactionRow[];
 
@@ -100,7 +102,8 @@ export function getDashboardData(): DashboardData {
     amountCents: row.amount_cents,
   }));
 
-  const month = transactionRows.at(-1)?.booked_at.slice(0, 7) ?? new Date().toISOString().slice(0, 7);
+  const month =
+    transactionRows.at(-1)?.booked_at.slice(0, 7) ?? new Date().toISOString().slice(0, 7);
 
   return {
     personName: person.display_name,
@@ -108,7 +111,7 @@ export function getDashboardData(): DashboardData {
     summary: computeDashboardSummary(accounts, transactions, month),
     recentTransactions: recentRows.map((row) => ({
       label: row.label,
-      category: row.category ?? "Non classe",
+      category: row.category ?? 'Non classe',
       bookedAt: row.booked_at,
       direction: row.direction,
       amountCents: row.amount_cents,
@@ -118,7 +121,7 @@ export function getDashboardData(): DashboardData {
 
 function emptyDashboardData(): DashboardData {
   return {
-    personName: "Aucune donnee",
+    personName: 'Aucune donnee',
     month: new Date().toISOString().slice(0, 7),
     summary: {
       netWorthCents: 0,
@@ -135,9 +138,9 @@ function emptyDashboardData(): DashboardData {
       cashflowCoverageMonths: 0,
       latestTransactionDate: null,
       allocation: [
-        { label: "Liquidites", valueCents: 0, share: 0 },
-        { label: "Investi", valueCents: 0, share: 0 },
-        { label: "Dette", valueCents: 0, share: 0 },
+        { label: 'Liquidites', valueCents: 0, share: 0 },
+        { label: 'Investi', valueCents: 0, share: 0 },
+        { label: 'Dette', valueCents: 0, share: 0 },
       ],
     },
     recentTransactions: [],

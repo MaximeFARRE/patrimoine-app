@@ -1,12 +1,12 @@
-"use server";
+'use server';
 
-import { revalidatePath } from "next/cache";
-import { getDb } from "@/lib/db/client";
-import { z } from "zod";
+import { revalidatePath } from 'next/cache';
+import { getDb } from '@/lib/db/client';
+import { z } from 'zod';
 
 const presetSchema = z.object({
   personId: z.number(),
-  preset: z.enum(["pessimiste", "realiste", "optimiste"]),
+  preset: z.enum(['pessimiste', 'realiste', 'optimiste']),
   returnLiquiditesPct: z.number().min(-100).max(100),
   returnBoursePct: z.number().min(-100).max(100),
   returnImmobilierPct: z.number().min(-100).max(100),
@@ -36,7 +36,8 @@ export async function savePresetAction(input: SavePresetInput) {
   const data = result.data;
   const db = getDb();
 
-  db.prepare(`
+  db.prepare(
+    `
     INSERT INTO simulation_preset_settings (
       scope_type, scope_id, preset,
       return_liquidites_pct, return_bourse_pct, return_immobilier_pct, return_pe_pct, return_entreprises_pct,
@@ -60,7 +61,8 @@ export async function savePresetAction(input: SavePresetInput) {
       expense_growth_pct = excluded.expense_growth_pct,
       fire_multiple = excluded.fire_multiple,
       savings_factor = excluded.savings_factor
-  `).run(
+  `
+  ).run(
     data.personId,
     data.preset,
     data.returnLiquiditesPct,
@@ -81,7 +83,7 @@ export async function savePresetAction(input: SavePresetInput) {
     data.savingsFactor
   );
 
-  revalidatePath("/projections");
+  revalidatePath('/projections');
   return { success: true };
 }
 
@@ -106,7 +108,8 @@ export async function saveCreditAction(input: SaveCreditInput) {
   const data = result.data;
   const db = getDb();
 
-  db.prepare(`
+  db.prepare(
+    `
     INSERT INTO credits (account_id, person_id, capital_cents, rate_annual, duration_months, date_start, insurance_monthly_cents)
     VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(account_id) DO UPDATE SET
@@ -115,7 +118,8 @@ export async function saveCreditAction(input: SaveCreditInput) {
       duration_months = excluded.duration_months,
       date_start = excluded.date_start,
       insurance_monthly_cents = excluded.insurance_monthly_cents
-  `).run(
+  `
+  ).run(
     data.accountId,
     data.personId,
     data.capitalCents,
@@ -125,13 +129,13 @@ export async function saveCreditAction(input: SaveCreditInput) {
     data.insuranceMonthlyCents
   );
 
-  revalidatePath("/projections");
+  revalidatePath('/projections');
   return { success: true };
 }
 
 export async function deleteCreditAction(accountId: number) {
   const db = getDb();
-  db.prepare("DELETE FROM credits WHERE account_id = ?").run(accountId);
-  revalidatePath("/projections");
+  db.prepare('DELETE FROM credits WHERE account_id = ?').run(accountId);
+  revalidatePath('/projections');
   return { success: true };
 }

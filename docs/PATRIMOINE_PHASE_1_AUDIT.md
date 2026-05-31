@@ -9,12 +9,12 @@ Valider l'etat technique de depart avant d'implementer les phases restantes du p
 
 ## Checks lances
 
-| Check | Resultat | Notes |
-|---|---:|---|
-| `npm run lint` | OK | Aucune erreur ESLint remontee. |
-| `npm run test -- --run` | OK | 8 fichiers de test, 31 tests passes. Warning Node `DEP0205` non bloquant. |
-| `npx tsc --noEmit` | OK apres correctif | Echouait initialement sur les inputs readonly des tests dashboard. |
-| `npm run build` | OK | Build Next.js 16.2.6 reussi. Warning Node `DEP0205` non bloquant. |
+| Check                   |           Resultat | Notes                                                                     |
+| ----------------------- | -----------------: | ------------------------------------------------------------------------- |
+| `npm run lint`          |                 OK | Aucune erreur ESLint remontee.                                            |
+| `npm run test -- --run` |                 OK | 8 fichiers de test, 31 tests passes. Warning Node `DEP0205` non bloquant. |
+| `npx tsc --noEmit`      | OK apres correctif | Echouait initialement sur les inputs readonly des tests dashboard.        |
+| `npm run build`         |                 OK | Build Next.js 16.2.6 reussi. Warning Node `DEP0205` non bloquant.         |
 
 ## Correctif applique
 
@@ -37,11 +37,11 @@ Commit:
 
 ## Revue des gros fichiers
 
-| Fichier | Taille observee | Constat |
-|---|---:|---|
-| `features/projections/projections-page.tsx` | 898 lignes | Ecran client tres dense: onglets, calculs memoises, formulaires credit, actions serveur, alertes navigateur. |
-| `features/portfolio/portfolio-page.tsx` | 945 lignes | Ecran client tres dense: onglets, formulaires actifs/operations/prix/FX, feedback local, charts et tableaux. |
-| `features/cashflow/cashflow-page.tsx` | 397 lignes | Taille plus raisonnable, mais le Sankey custom et le switch 12/24 mois meritent une passe de clarification. |
+| Fichier                                     | Taille observee | Constat                                                                                                      |
+| ------------------------------------------- | --------------: | ------------------------------------------------------------------------------------------------------------ |
+| `features/projections/projections-page.tsx` |      898 lignes | Ecran client tres dense: onglets, calculs memoises, formulaires credit, actions serveur, alertes navigateur. |
+| `features/portfolio/portfolio-page.tsx`     |      945 lignes | Ecran client tres dense: onglets, formulaires actifs/operations/prix/FX, feedback local, charts et tableaux. |
+| `features/cashflow/cashflow-page.tsx`       |      397 lignes | Taille plus raisonnable, mais le Sankey custom et le switch 12/24 mois meritent une passe de clarification.  |
 
 ## Dettes courtes a traiter
 

@@ -1,7 +1,7 @@
-"use client";
+'use client';
 
-import { useEffect, useRef } from "react";
-import { X } from "lucide-react";
+import { useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
 
 type DialogProps = {
   isOpen: boolean;
@@ -22,16 +22,16 @@ export function Dialog({ isOpen, onClose, title, children }: DialogProps) {
       if (!dialog.open) {
         dialog.showModal();
       }
-      document.body.style.overflow = "hidden";
+      document.body.style.overflow = 'hidden';
     } else {
       if (dialog.open) {
         dialog.close();
       }
-      document.body.style.overflow = "unset";
+      document.body.style.overflow = 'unset';
     }
 
     return () => {
-      document.body.style.overflow = "unset";
+      document.body.style.overflow = 'unset';
     };
   }, [isOpen]);
 
@@ -44,9 +44,9 @@ export function Dialog({ isOpen, onClose, title, children }: DialogProps) {
       onClose();
     };
 
-    dialog.addEventListener("cancel", handleCancel);
+    dialog.addEventListener('cancel', handleCancel);
     return () => {
-      dialog.removeEventListener("cancel", handleCancel);
+      dialog.removeEventListener('cancel', handleCancel);
     };
   }, [onClose]);
 
@@ -68,9 +68,7 @@ export function Dialog({ isOpen, onClose, title, children }: DialogProps) {
           <X className="size-5" />
         </button>
       </div>
-      <div className="px-6 py-5">
-        {children}
-      </div>
+      <div className="px-6 py-5">{children}</div>
     </dialog>
   );
 }

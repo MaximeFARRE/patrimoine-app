@@ -1,7 +1,7 @@
 export function formatEuros(cents: number): string {
-  return new Intl.NumberFormat("fr-FR", {
-    style: "currency",
-    currency: "EUR",
+  return new Intl.NumberFormat('fr-FR', {
+    style: 'currency',
+    currency: 'EUR',
     maximumFractionDigits: 0,
   }).format(cents / 100);
 }
@@ -12,8 +12,8 @@ export function formatSignedEuros(cents: number): string {
 }
 
 export function formatPercent(value: number): string {
-  return new Intl.NumberFormat("fr-FR", {
-    style: "percent",
+  return new Intl.NumberFormat('fr-FR', {
+    style: 'percent',
     maximumFractionDigits: 1,
   }).format(value);
 }

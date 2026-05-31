@@ -1,5 +1,5 @@
-import { getDb } from "@/lib/db/client";
-import { migrateDatabase } from "@/lib/db/migrations";
+import { getDb } from '@/lib/db/client';
+import { migrateDatabase } from '@/lib/db/migrations';
 
 type SearchParams = {
   accountId?: string;
@@ -17,7 +17,7 @@ type TransactionRow = {
   booked_at: string;
   label: string;
   category: string | null;
-  direction: "inflow" | "outflow";
+  direction: 'inflow' | 'outflow';
   amount_cents: number;
   source: string;
   account_id: number;
@@ -26,7 +26,7 @@ type TransactionRow = {
 
 export type TransactionFilters = {
   accountId: number | null;
-  direction: "all" | "inflow" | "outflow";
+  direction: 'all' | 'inflow' | 'outflow';
   q: string;
 };
 
@@ -35,7 +35,7 @@ export type TransactionPageItem = {
   bookedAt: string;
   label: string;
   category: string;
-  direction: "inflow" | "outflow";
+  direction: 'inflow' | 'outflow';
   amountCents: number;
   source: string;
   accountId: number;
@@ -62,22 +62,24 @@ export function getTransactionsPageData(searchParams: SearchParams): Transaction
   const params: Array<number | string> = [];
 
   if (filters.accountId !== null) {
-    where.push("transactions.account_id = ?");
+    where.push('transactions.account_id = ?');
     params.push(filters.accountId);
   }
 
-  if (filters.direction !== "all") {
-    where.push("transactions.direction = ?");
+  if (filters.direction !== 'all') {
+    where.push('transactions.direction = ?');
     params.push(filters.direction);
   }
 
   if (filters.q.length > 0) {
-    where.push("(transactions.label LIKE ? OR transactions.category LIKE ? OR accounts.name LIKE ?)");
+    where.push(
+      '(transactions.label LIKE ? OR transactions.category LIKE ? OR accounts.name LIKE ?)'
+    );
     const query = `%${filters.q}%`;
     params.push(query, query, query);
   }
 
-  const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+  const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
   const transactionRows = db
     .prepare(
       `
@@ -96,12 +98,12 @@ export function getTransactionsPageData(searchParams: SearchParams): Transaction
       ${whereSql}
       ORDER BY transactions.booked_at DESC, transactions.id DESC
       LIMIT 100
-    `,
+    `
     )
     .all(...params) as TransactionRow[];
 
   const accounts = db
-    .prepare("SELECT id, name FROM accounts ORDER BY name")
+    .prepare('SELECT id, name FROM accounts ORDER BY name')
     .all() as AccountFilterRow[];
   const transactions = transactionRows.map(toTransactionPageItem);
 
@@ -115,12 +117,15 @@ export function getTransactionsPageData(searchParams: SearchParams): Transaction
 
 function normalizeFilters(searchParams: SearchParams): TransactionFilters {
   const accountId = searchParams.accountId ? Number(searchParams.accountId) : null;
-  const direction = searchParams.direction === "inflow" || searchParams.direction === "outflow" ? searchParams.direction : "all";
+  const direction =
+    searchParams.direction === 'inflow' || searchParams.direction === 'outflow'
+      ? searchParams.direction
+      : 'all';
 
   return {
     accountId: Number.isFinite(accountId) ? accountId : null,
     direction,
-    q: searchParams.q?.trim() ?? "",
+    q: searchParams.q?.trim() ?? '',
   };
 }
 
@@ -129,7 +134,7 @@ function toTransactionPageItem(row: TransactionRow): TransactionPageItem {
     id: row.id,
     bookedAt: row.booked_at,
     label: row.label,
-    category: row.category ?? "Non classe",
+    category: row.category ?? 'Non classe',
     direction: row.direction,
     amountCents: row.amount_cents,
     source: row.source,
@@ -138,12 +143,12 @@ function toTransactionPageItem(row: TransactionRow): TransactionPageItem {
   };
 }
 
-function computeTotals(transactions: TransactionPageItem[]): TransactionsPageData["totals"] {
+function computeTotals(transactions: TransactionPageItem[]): TransactionsPageData['totals'] {
   return transactions.reduce(
     (totals, transaction) => {
       totals.count += 1;
 
-      if (transaction.direction === "inflow") {
+      if (transaction.direction === 'inflow') {
         totals.inflowCents += transaction.amountCents;
         totals.netCents += transaction.amountCents;
       } else {
@@ -153,6 +158,6 @@ function computeTotals(transactions: TransactionPageItem[]): TransactionsPageDat
 
       return totals;
     },
-    { inflowCents: 0, outflowCents: 0, netCents: 0, count: 0 },
+    { inflowCents: 0, outflowCents: 0, netCents: 0, count: 0 }
   );
 }

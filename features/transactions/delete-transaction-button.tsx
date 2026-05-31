@@ -1,10 +1,16 @@
-"use client";
+'use client';
 
-import { useState } from "react";
-import { Trash2 } from "lucide-react";
-import { deleteTransactionAction } from "./actions";
+import { useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import { deleteTransactionAction } from './actions';
 
-export function DeleteTransactionButton({ transactionId, label }: { transactionId: number; label: string }) {
+export function DeleteTransactionButton({
+  transactionId,
+  label,
+}: {
+  transactionId: number;
+  label: string;
+}) {
   const [isPending, setIsPending] = useState(false);
 
   const handleDelete = async () => {
@@ -16,7 +22,7 @@ export function DeleteTransactionButton({ transactionId, label }: { transactionI
     try {
       await deleteTransactionAction(transactionId);
     } catch {
-      alert("Erreur de suppression de la transaction");
+      alert('Erreur de suppression de la transaction');
     } finally {
       setIsPending(false);
     }

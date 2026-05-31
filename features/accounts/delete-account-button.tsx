@@ -1,14 +1,24 @@
-"use client";
+'use client';
 
-import { useState } from "react";
-import { Trash2 } from "lucide-react";
-import { deleteAccountAction } from "./actions";
+import { useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import { deleteAccountAction } from './actions';
 
-export function DeleteAccountButton({ accountId, accountName }: { accountId: number; accountName: string }) {
+export function DeleteAccountButton({
+  accountId,
+  accountName,
+}: {
+  accountId: number;
+  accountName: string;
+}) {
   const [isPending, setIsPending] = useState(false);
 
   const handleDelete = async () => {
-    if (!confirm(`Êtes-vous sûr de vouloir supprimer le compte "${accountName}" et toutes ses transactions ?`)) {
+    if (
+      !confirm(
+        `Êtes-vous sûr de vouloir supprimer le compte "${accountName}" et toutes ses transactions ?`
+      )
+    ) {
       return;
     }
 
@@ -16,7 +26,7 @@ export function DeleteAccountButton({ accountId, accountName }: { accountId: num
     try {
       await deleteAccountAction(accountId);
     } catch {
-      alert("Erreur de suppression du compte");
+      alert('Erreur de suppression du compte');
     } finally {
       setIsPending(false);
     }

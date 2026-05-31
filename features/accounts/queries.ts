@@ -1,5 +1,5 @@
-import { getDb } from "@/lib/db/client";
-import { migrateDatabase } from "@/lib/db/migrations";
+import { getDb } from '@/lib/db/client';
+import { migrateDatabase } from '@/lib/db/migrations';
 
 type AccountRow = {
   id: number;
@@ -18,7 +18,7 @@ type TransactionRow = {
   booked_at: string;
   label: string;
   category: string | null;
-  direction: "inflow" | "outflow";
+  direction: 'inflow' | 'outflow';
   amount_cents: number;
   account_name: string;
   account_type: string;
@@ -40,7 +40,7 @@ export type TransactionListItem = {
   bookedAt: string;
   label: string;
   category: string;
-  direction: "inflow" | "outflow";
+  direction: 'inflow' | 'outflow';
   amountCents: number;
   accountName: string;
   accountType: string;
@@ -57,9 +57,9 @@ export type AccountsPageData = {
   };
 };
 
-const LIQUID_TYPES = new Set(["checking", "savings"]);
-const INVESTED_TYPES = new Set(["brokerage", "real_estate", "private_equity", "business"]);
-const DEBT_TYPES = new Set(["loan"]);
+const LIQUID_TYPES = new Set(['checking', 'savings']);
+const INVESTED_TYPES = new Set(['brokerage', 'real_estate', 'private_equity', 'business']);
+const DEBT_TYPES = new Set(['loan']);
 
 export function getAccountsPageData(): AccountsPageData {
   migrateDatabase();
@@ -88,7 +88,7 @@ export function getAccountsPageData(): AccountsPageData {
       LEFT JOIN transactions ON transactions.account_id = accounts.id
       GROUP BY accounts.id
       ORDER BY accounts.account_type, accounts.name
-    `,
+    `
     )
     .all() as AccountRow[];
 
@@ -108,7 +108,7 @@ export function getAccountsPageData(): AccountsPageData {
       JOIN accounts ON accounts.id = transactions.account_id
       ORDER BY transactions.booked_at DESC, transactions.id DESC
       LIMIT 12
-    `,
+    `
     )
     .all() as TransactionRow[];
 
@@ -120,7 +120,7 @@ export function getAccountsPageData(): AccountsPageData {
       id: row.id,
       bookedAt: row.booked_at,
       label: row.label,
-      category: row.category ?? "Non classe",
+      category: row.category ?? 'Non classe',
       direction: row.direction,
       amountCents: row.amount_cents,
       accountName: row.account_name,
@@ -136,14 +136,14 @@ function toAccountListItem(row: AccountRow): AccountListItem {
     name: row.name,
     type: row.account_type,
     currency: row.currency,
-    institution: row.institution ?? "Non renseigne",
+    institution: row.institution ?? 'Non renseigne',
     balanceCents: row.opening_balance_cents + (row.transaction_balance_cents ?? 0),
     transactionCount: row.transaction_count,
     latestTransactionDate: row.latest_transaction_date,
   };
 }
 
-function computeTotals(accounts: AccountListItem[]): AccountsPageData["totals"] {
+function computeTotals(accounts: AccountListItem[]): AccountsPageData['totals'] {
   return accounts.reduce(
     (totals, account) => {
       totals.totalBalanceCents += account.balanceCents;
@@ -167,6 +167,6 @@ function computeTotals(accounts: AccountListItem[]): AccountsPageData["totals"] 
       liquidBalanceCents: 0,
       investedBalanceCents: 0,
       debtCents: 0,
-    },
+    }
   );
 }

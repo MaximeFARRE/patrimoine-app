@@ -1,5 +1,5 @@
-import { getDb } from "@/lib/db/client";
-import { migrateDatabase } from "@/lib/db/migrations";
+import { getDb } from '@/lib/db/client';
+import { migrateDatabase } from '@/lib/db/migrations';
 
 type ImportBatchRow = {
   id: number;
@@ -28,7 +28,7 @@ export function getRecentImportBatches(): ImportBatchItem[] {
       FROM import_batches
       ORDER BY imported_at DESC, id DESC
       LIMIT 10
-    `,
+    `
     )
     .all() as ImportBatchRow[];
 
@@ -36,7 +36,7 @@ export function getRecentImportBatches(): ImportBatchItem[] {
     id: row.id,
     source: row.source,
     importedAt: row.imported_at,
-    filename: row.original_filename ?? "Fichier inconnu",
+    filename: row.original_filename ?? 'Fichier inconnu',
     rowCount: row.row_count,
     status: row.status,
   }));

@@ -1,11 +1,18 @@
-import { AmortizationRow, getRemainingDebtAtDate } from "./credits";
+import { AmortizationRow, getRemainingDebtAtDate } from './credits';
 
-export type AssetClass = "Liquidités" | "Bourse" | "Immobilier" | "PE" | "Entreprises" | "Crypto";
+export type AssetClass = 'Liquidités' | 'Bourse' | 'Immobilier' | 'PE' | 'Entreprises' | 'Crypto';
 
-export const BUCKET_NAMES: AssetClass[] = ["Liquidités", "Bourse", "Immobilier", "PE", "Entreprises", "Crypto"];
+export const BUCKET_NAMES: AssetClass[] = [
+  'Liquidités',
+  'Bourse',
+  'Immobilier',
+  'PE',
+  'Entreprises',
+  'Crypto',
+];
 
 export interface ProjectionPreset {
-  preset: "pessimiste" | "realiste" | "optimiste";
+  preset: 'pessimiste' | 'realiste' | 'optimiste';
   returnLiquiditesPct: number;
   returnBoursePct: number;
   returnImmobilierPct: number;
@@ -24,7 +31,7 @@ export interface ProjectionPreset {
   savingsFactor: number;
 }
 
-export const PRESET_DEFAULTS: Record<string, Omit<ProjectionPreset, "preset">> = {
+export const PRESET_DEFAULTS: Record<string, Omit<ProjectionPreset, 'preset'>> = {
   pessimiste: {
     returnLiquiditesPct: 1.5,
     returnBoursePct: 4.0,
@@ -174,7 +181,9 @@ export interface StressedPoint {
 export interface StressScenario {
   name: string;
   description: string;
-  assetsStress: Partial<Record<AssetClass, { immediateDropPct: number; progressiveDropPct: number }>>;
+  assetsStress: Partial<
+    Record<AssetClass, { immediateDropPct: number; progressiveDropPct: number }>
+  >;
   incomeStress?: { savingsDropPct: number; durationMonths: number };
   stressDurationMonths: number;
 }
@@ -215,7 +224,8 @@ export function choleskyDecomposition(matrix: number[][]): number[][] {
 
 // Helper: Box-Muller transform for standard normal random values
 export function randomNormal(): number {
-  let u = 0, v = 0;
+  let u = 0,
+    v = 0;
   while (u === 0) u = Math.random();
   while (v === 0) v = Math.random();
   return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
@@ -234,10 +244,10 @@ export function calculatePercentile(values: number[], p: number): number {
 
 // Helper: Generate monthly dates starting from today
 export function generateMonthlyDates(startMonth: string, count: number): string[] {
-  const [yearStr, monthStr] = startMonth.split("-");
+  const [yearStr, monthStr] = startMonth.split('-');
   const year = parseInt(yearStr);
   const month = parseInt(monthStr) - 1; // JS date is 0-indexed
-  
+
   const dates: string[] = [];
   for (let i = 0; i < count; i++) {
     const d = new Date(Date.UTC(year, month + i, 1));
@@ -274,7 +284,7 @@ export function runDeterministicProjection(
     dist[b] = totalInitial > 0 ? currentValues[b] / totalInitial : 0;
   }
   if (totalInitial === 0) {
-    dist["Liquidités"] = 1.0;
+    dist['Liquidités'] = 1.0;
   }
 
   const series: DeterministicPoint[] = [];
@@ -282,8 +292,8 @@ export function runDeterministicProjection(
 
   // Month 0
   const initialAssets = totalInitial;
-  const initialDebt = debtsSchedule 
-    ? getRemainingDebtAtDate(debtsSchedule, dates[0]) 
+  const initialDebt = debtsSchedule
+    ? getRemainingDebtAtDate(debtsSchedule, dates[0])
     : base.currentCredits;
   series.push({
     date: dates[0],
@@ -305,8 +315,8 @@ export function runDeterministicProjection(
       monthlyAssets += currentValues[b];
     }
 
-    const currentDebt = debtsSchedule 
-      ? getRemainingDebtAtDate(debtsSchedule, dates[t]) 
+    const currentDebt = debtsSchedule
+      ? getRemainingDebtAtDate(debtsSchedule, dates[t])
       : base.currentCredits;
 
     series.push({
@@ -319,8 +329,12 @@ export function runDeterministicProjection(
 
   const finalNetWorth = series[series.length - 1].netWorth;
   const fireTarget = base.fireAnnualExpenses * config.fireMultiple;
-  
-  let fireDate: DeterministicResult["fireDate"] = { fireReached: false, fireYears: null, fireYearCalendar: null };
+
+  let fireDate: DeterministicResult['fireDate'] = {
+    fireReached: false,
+    fireYears: null,
+    fireYearCalendar: null,
+  };
   const currentYear = new Date().getFullYear();
   for (let t = 0; t <= months; t++) {
     if (series[t].netWorth >= fireTarget && fireTarget > 0) {
@@ -355,12 +369,14 @@ export function runMonteCarloSimulation(
   const dates = generateMonthlyDates(startMonth, months + 1);
 
   // 1. Prepare statistical variables
-  const muMonthly = BUCKET_NAMES.map(b => (config.expectedReturns[b] ?? 0) / 12.0);
-  const sigmaMonthly = BUCKET_NAMES.map(b => (config.expectedVolatilities[b] ?? 0) / Math.sqrt(12.0));
+  const muMonthly = BUCKET_NAMES.map((b) => (config.expectedReturns[b] ?? 0) / 12.0);
+  const sigmaMonthly = BUCKET_NAMES.map(
+    (b) => (config.expectedVolatilities[b] ?? 0) / Math.sqrt(12.0)
+  );
   const inflationMonthly = config.inflationRate / 12.0;
 
   const corr = config.correlationMatrix ?? DEFAULT_CORRELATION_MATRIX;
-  
+
   // Construct monthly covariance matrix
   const cov: number[][] = Array.from({ length: 6 }, () => new Array(6).fill(0));
   for (let i = 0; i < 6; i++) {
@@ -382,7 +398,7 @@ export function runMonteCarloSimulation(
   ];
 
   const totalAssetsStart = breakdown.reduce((a, b) => a + b, 0);
-  const savingsDist = breakdown.map(val => totalAssetsStart > 0 ? val / totalAssetsStart : 0);
+  const savingsDist = breakdown.map((val) => (totalAssetsStart > 0 ? val / totalAssetsStart : 0));
   if (totalAssetsStart === 0) {
     savingsDist[0] = 1.0; // 100% Cash fallback
   }
@@ -399,7 +415,7 @@ export function runMonteCarloSimulation(
     }
   }
 
-  const contribDist = savingsDist.map(pct => config.monthlyContribution * pct);
+  const contribDist = savingsDist.map((pct) => config.monthlyContribution * pct);
 
   // Loop through simulations and months
   for (let s = 0; s < nSims; s++) {
@@ -426,12 +442,14 @@ export function runMonteCarloSimulation(
   }
 
   // Calculate Net Worth for all paths and months
-  const netWorthPaths: number[][] = Array.from({ length: nSims }, () => new Array(months + 1).fill(0));
+  const netWorthPaths: number[][] = Array.from({ length: nSims }, () =>
+    new Array(months + 1).fill(0)
+  );
   for (let s = 0; s < nSims; s++) {
     for (let t = 0; t <= months; t++) {
       const assetsSum = paths[s][t].reduce((a, b) => a + b, 0);
-      const currentDebt = debtsSchedule 
-        ? getRemainingDebtAtDate(debtsSchedule, dates[t]) 
+      const currentDebt = debtsSchedule
+        ? getRemainingDebtAtDate(debtsSchedule, dates[t])
         : base.currentCredits;
       netWorthPaths[s][t] = assetsSum - currentDebt;
     }
@@ -440,7 +458,7 @@ export function runMonteCarloSimulation(
   // Compute percentiles for each month
   const series: MonteCarloPoint[] = [];
   for (let t = 0; t <= months; t++) {
-    const valuesAtMonth = netWorthPaths.map(path => path[t]);
+    const valuesAtMonth = netWorthPaths.map((path) => path[t]);
     series.push({
       date: dates[t],
       median: calculatePercentile(valuesAtMonth, 50),
@@ -449,7 +467,7 @@ export function runMonteCarloSimulation(
     });
   }
 
-  const finalValues = netWorthPaths.map(path => path[months]);
+  const finalValues = netWorthPaths.map((path) => path[months]);
   const finalNetWorthMedian = series[months].median;
 
   // Target goal evaluation
@@ -457,27 +475,28 @@ export function runMonteCarloSimulation(
   let medianShortfall = 0;
   if (config.targetGoalAmount && config.targetGoalAmount > 0) {
     const target = config.targetGoalAmount;
-    const successes = finalValues.filter(v => v >= target).length;
+    const successes = finalValues.filter((v) => v >= target).length;
     successProbability = successes / nSims;
 
-    const failures = finalValues.filter(v => v < target);
+    const failures = finalValues.filter((v) => v < target);
     if (failures.length > 0) {
-      const shortfalls = failures.map(v => target - v);
+      const shortfalls = failures.map((v) => target - v);
       medianShortfall = calculatePercentile(shortfalls, 50);
     }
   }
 
   // Value at Risk 95% on overall profit/loss
   const initialNetWorth = base.currentNetWorth;
-  const losses = finalValues.map(v => initialNetWorth - v);
+  const losses = finalValues.map((v) => initialNetWorth - v);
   const var95 = Math.max(0, calculatePercentile(losses, 95));
 
   // Conditional VaR 95% (Expected Shortfall)
-  const tailLosses = losses.filter(loss => loss >= var95);
-  const cvar95 = tailLosses.length > 0 ? tailLosses.reduce((a, b) => a + b, 0) / tailLosses.length : 0;
+  const tailLosses = losses.filter((loss) => loss >= var95);
+  const cvar95 =
+    tailLosses.length > 0 ? tailLosses.reduce((a, b) => a + b, 0) / tailLosses.length : 0;
 
   // Max drawdown on P10 series (scénario défavorable)
-  const p10Values = series.map(p => p.p10);
+  const p10Values = series.map((p) => p.p10);
   let runningMax = p10Values[0];
   let maxDrawdown = 0;
   for (const val of p10Values) {
@@ -492,7 +511,11 @@ export function runMonteCarloSimulation(
 
   // FIRE Date calculation on median
   const fireTarget = base.fireAnnualExpenses * config.fireMultiple;
-  let fireDate: MonteCarloResult["fireDate"] = { fireReached: false, fireYears: null, fireYearCalendar: null };
+  let fireDate: MonteCarloResult['fireDate'] = {
+    fireReached: false,
+    fireYears: null,
+    fireYearCalendar: null,
+  };
   const currentYear = new Date().getFullYear();
   for (let t = 0; t <= months; t++) {
     if (series[t].median >= fireTarget && fireTarget > 0) {
@@ -510,15 +533,15 @@ export function runMonteCarloSimulation(
   const diagnostics: string[] = [];
   if (config.targetGoalAmount) {
     if (successProbability >= 0.8) {
-      diagnostics.push("Objectif hautement réalisable sous les hypothèses retenues.");
+      diagnostics.push('Objectif hautement réalisable sous les hypothèses retenues.');
     } else if (successProbability < 0.3) {
       diagnostics.push("Attention : probabilité d'atteinte de l'objectif très faible.");
     }
   }
-  if (maxDrawdown < -0.30) {
-    diagnostics.push("Risque significatif de baisse transitoire du patrimoine (>30%).");
-  } else if (maxDrawdown > -0.10) {
-    diagnostics.push("Profil de risque mesuré vis-à-vis des drawdowns attendus.");
+  if (maxDrawdown < -0.3) {
+    diagnostics.push('Risque significatif de baisse transitoire du patrimoine (>30%).');
+  } else if (maxDrawdown > -0.1) {
+    diagnostics.push('Profil de risque mesuré vis-à-vis des drawdowns attendus.');
   }
   if (diagnostics.length === 0) {
     diagnostics.push("La trajectoire patrimoniale simulée ne présente pas d'alerte majeure.");
@@ -577,7 +600,7 @@ export function runStressProjection(
     dist[b] = totalStressedInitial > 0 ? currentValues[b] / totalStressedInitial : 0;
   }
   if (totalStressedInitial === 0) {
-    dist["Liquidités"] = 1.0;
+    dist['Liquidités'] = 1.0;
   }
 
   const stressedSeries: number[] = [];
@@ -585,14 +608,14 @@ export function runStressProjection(
 
   // Month 0
   const initialAssets = totalStressedInitial;
-  const initialDebt = debtsSchedule 
-    ? getRemainingDebtAtDate(debtsSchedule, dates[0]) 
+  const initialDebt = debtsSchedule
+    ? getRemainingDebtAtDate(debtsSchedule, dates[0])
     : base.currentCredits;
   stressedSeries.push(initialAssets - initialDebt);
 
   for (let t = 1; t <= months; t++) {
     let monthlyAssets = 0;
-    
+
     // Check contribution stress
     let contrib = config.monthlyContribution;
     if (scenario.incomeStress && t <= scenario.incomeStress.durationMonths) {
@@ -602,7 +625,7 @@ export function runStressProjection(
 
     for (const b of BUCKET_NAMES) {
       let annualReturn = config.expectedReturns[b] ?? 0;
-      
+
       // Progressive Drop
       const stress = scenario.assetsStress[b];
       if (stress && stress.progressiveDropPct > 0 && t <= scenario.stressDurationMonths) {
@@ -617,8 +640,8 @@ export function runStressProjection(
       monthlyAssets += currentValues[b];
     }
 
-    const currentDebt = debtsSchedule 
-      ? getRemainingDebtAtDate(debtsSchedule, dates[t]) 
+    const currentDebt = debtsSchedule
+      ? getRemainingDebtAtDate(debtsSchedule, dates[t])
       : base.currentCredits;
 
     stressedSeries.push(monthlyAssets - currentDebt);
@@ -634,7 +657,8 @@ export function runStressProjection(
   const baselineFinalNetWorth = baseline.finalNetWorth;
   const stressedFinalNetWorth = stressedSeries[months];
   const deltaFinalNetWorth = stressedFinalNetWorth - baselineFinalNetWorth;
-  const deltaFinalPct = baselineFinalNetWorth > 0 ? (deltaFinalNetWorth / baselineFinalNetWorth) * 100 : 0;
+  const deltaFinalPct =
+    baselineFinalNetWorth > 0 ? (deltaFinalNetWorth / baselineFinalNetWorth) * 100 : 0;
 
   // Stressed Max Drawdown (incorporate month 0 shock)
   let runningMax = series[0].baselineNetWorth; // Net worth normal before shock
@@ -658,7 +682,7 @@ export function runStressProjection(
   let monthsToRecoverPreShock: number | null = null;
   const initialNetBeforeShock = baseline.series[0].netWorth;
   const minValIndex = stressedSeries.indexOf(lowestNetWorth);
-  
+
   for (let t = minValIndex; t <= months; t++) {
     if (stressedSeries[t] >= initialNetBeforeShock) {
       monthsToRecoverPreShock = t;
@@ -692,41 +716,42 @@ export function runStressProjection(
 
 export const STRESS_SCENARIOS: StressScenario[] = [
   {
-    name: "Krach Actions -20%",
-    description: "Krach boursier immédiat de -20% à court terme sur les actions.",
+    name: 'Krach Actions -20%',
+    description: 'Krach boursier immédiat de -20% à court terme sur les actions.',
     assetsStress: {
-      Bourse: { immediateDropPct: 0.20, progressiveDropPct: 0.0 },
+      Bourse: { immediateDropPct: 0.2, progressiveDropPct: 0.0 },
     },
     stressDurationMonths: 12,
   },
   {
-    name: "Krach Actions -30%",
-    description: "Krach boursier sévère de -30% immédiat sur les actions.",
+    name: 'Krach Actions -30%',
+    description: 'Krach boursier sévère de -30% immédiat sur les actions.',
     assetsStress: {
-      Bourse: { immediateDropPct: 0.30, progressiveDropPct: 0.0 },
+      Bourse: { immediateDropPct: 0.3, progressiveDropPct: 0.0 },
     },
     stressDurationMonths: 12,
   },
   {
-    name: "Crise Immobilier -15%",
-    description: "Baisse progressive du marché immobilier de -15% étalée sur 2 ans.",
+    name: 'Crise Immobilier -15%',
+    description: 'Baisse progressive du marché immobilier de -15% étalée sur 2 ans.',
     assetsStress: {
       Immobilier: { immediateDropPct: 0.0, progressiveDropPct: 0.15 },
     },
     stressDurationMonths: 24,
   },
   {
-    name: "Choc Épargne (Chômage)",
+    name: 'Choc Épargne (Chômage)',
     description: "Perte totale (100%) de la capacité d'épargne mensuelle sur une durée de 1 an.",
     assetsStress: {},
     incomeStress: { savingsDropPct: 1.0, durationMonths: 12 },
     stressDurationMonths: 12,
   },
   {
-    name: "Double Choc",
-    description: "Krach boursier de -30% combiné avec une perte de capacité d'épargne pendant 12 mois.",
+    name: 'Double Choc',
+    description:
+      "Krach boursier de -30% combiné avec une perte de capacité d'épargne pendant 12 mois.",
     assetsStress: {
-      Bourse: { immediateDropPct: 0.30, progressiveDropPct: 0.0 },
+      Bourse: { immediateDropPct: 0.3, progressiveDropPct: 0.0 },
     },
     incomeStress: { savingsDropPct: 1.0, durationMonths: 12 },
     stressDurationMonths: 12,

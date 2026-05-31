@@ -1,14 +1,14 @@
-import { BarChart3, Database, Landmark, LineChart, PieChart, Wallet } from "lucide-react";
-import Link from "next/link";
+import { BarChart3, Database, Landmark, LineChart, PieChart, Wallet } from 'lucide-react';
+import Link from 'next/link';
 
 const items = [
-  { label: "Vue d'ensemble", icon: BarChart3, href: "/" },
-  { label: "Comptes", icon: Wallet, href: "/comptes" },
-  { label: "Transactions", icon: PieChart, href: "/transactions" },
-  { label: "Flux", icon: PieChart, href: "/flux" },
-  { label: "Portefeuille", icon: Landmark, href: "/portefeuille" },
-  { label: "Projections", icon: LineChart, href: "/projections" },
-  { label: "Donnees", icon: Database, href: "/donnees" },
+  { label: "Vue d'ensemble", icon: BarChart3, href: '/' },
+  { label: 'Comptes', icon: Wallet, href: '/comptes' },
+  { label: 'Transactions', icon: PieChart, href: '/transactions' },
+  { label: 'Flux', icon: PieChart, href: '/flux' },
+  { label: 'Portefeuille', icon: Landmark, href: '/portefeuille' },
+  { label: 'Projections', icon: LineChart, href: '/projections' },
+  { label: 'Donnees', icon: Database, href: '/donnees' },
 ];
 
 export function Nav({ activeHref }: { activeHref: string }) {
@@ -22,8 +22,8 @@ export function Nav({ activeHref }: { activeHref: string }) {
           <Link
             className={`flex h-10 items-center gap-3 rounded-md px-3 text-left text-sm font-medium transition ${
               isActive
-                ? "bg-slate-950 text-white"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"
+                ? 'bg-slate-950 text-white'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
             }`}
             href={item.href}
             key={item.label}

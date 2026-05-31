@@ -1,9 +1,9 @@
-import type Database from "better-sqlite3";
+import type Database from 'better-sqlite3';
 
-import { getDb } from "../../lib/db/client";
-import { migrateDatabase } from "../../lib/db/migrations";
+import { getDb } from '../../lib/db/client';
+import { migrateDatabase } from '../../lib/db/migrations';
 
-import { parseBankinCsv, type BankinParseResult, type BankinTransaction } from "./bankin-parser";
+import { parseBankinCsv, type BankinParseResult, type BankinTransaction } from './bankin-parser';
 
 export type BankinPreview = {
   parsed: number;
@@ -36,7 +36,11 @@ export function importBankinCsv(csv: string, filename: string | null = null): Ba
   return importBankinCsvWithDb(getDb(), csv, filename);
 }
 
-export function importBankinCsvWithDb(db: Database.Database, csv: string, filename: string | null = null): BankinImportResult {
+export function importBankinCsvWithDb(
+  db: Database.Database,
+  csv: string,
+  filename: string | null = null
+): BankinImportResult {
   const parsed = parseBankinCsv(csv);
   const personId = ensureDefaultPerson(db);
   const existingFingerprints = getExistingFingerprints(db);
@@ -63,13 +67,22 @@ export function importBankinCsvWithDb(db: Database.Database, csv: string, filena
         row.finalCategory,
         row.direction,
         row.amountCents,
-        batchId,
+        batchId
       );
 
-      insertImportRow.run(batchId, index, row.fingerprint, JSON.stringify(row.raw), Number(transaction.lastInsertRowid));
+      insertImportRow.run(
+        batchId,
+        index,
+        row.fingerprint,
+        JSON.stringify(row.raw),
+        Number(transaction.lastInsertRowid)
+      );
     });
 
-    db.prepare("UPDATE import_batches SET row_count = ? WHERE id = ?").run(importRows.length, batchId);
+    db.prepare('UPDATE import_batches SET row_count = ? WHERE id = ?').run(
+      importRows.length,
+      batchId
+    );
   });
 
   insert();
@@ -93,7 +106,9 @@ function toPreview(parsed: BankinParseResult): BankinPreview {
 }
 
 function ensureDefaultPerson(db: Database.Database): number {
-  const existing = db.prepare("SELECT id FROM persons ORDER BY id LIMIT 1").get() as { id: number } | undefined;
+  const existing = db.prepare('SELECT id FROM persons ORDER BY id LIMIT 1').get() as
+    | { id: number }
+    | undefined;
 
   if (existing) {
     return existing.id;
@@ -105,7 +120,7 @@ function ensureDefaultPerson(db: Database.Database): number {
 
 function ensureBankinAccount(db: Database.Database, personId: number, accountName: string): number {
   const existing = db
-    .prepare("SELECT id FROM accounts WHERE person_id = ? AND name = ?")
+    .prepare('SELECT id FROM accounts WHERE person_id = ? AND name = ?')
     .get(personId, accountName) as { id: number } | undefined;
 
   if (existing) {
@@ -117,22 +132,30 @@ function ensureBankinAccount(db: Database.Database, personId: number, accountNam
       `
       INSERT INTO accounts(person_id, name, account_type, currency, institution)
       VALUES (?, ?, 'checking', 'EUR', 'Bankin')
-    `,
+    `
     )
     .run(personId, accountName);
 
   return Number(created.lastInsertRowid);
 }
 
-function createImportBatch(db: Database.Database, filename: string | null, parsedRows: number): number {
+function createImportBatch(
+  db: Database.Database,
+  filename: string | null,
+  parsedRows: number
+): number {
   const batch = db
-    .prepare("INSERT INTO import_batches(source, original_filename, row_count, status) VALUES ('bankin', ?, ?, 'committed')")
+    .prepare(
+      "INSERT INTO import_batches(source, original_filename, row_count, status) VALUES ('bankin', ?, ?, 'committed')"
+    )
     .run(filename, parsedRows);
 
   return Number(batch.lastInsertRowid);
 }
 
 function getExistingFingerprints(db: Database.Database): Set<string> {
-  const rows = db.prepare("SELECT normalized_hash FROM import_rows").all() as Array<{ normalized_hash: string }>;
+  const rows = db.prepare('SELECT normalized_hash FROM import_rows').all() as Array<{
+    normalized_hash: string;
+  }>;
   return new Set(rows.map((row) => row.normalized_hash));
 }

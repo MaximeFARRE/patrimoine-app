@@ -1,6 +1,6 @@
-"use client";
+'use client';
 
-import React, { useState, useEffect, useTransition } from "react";
+import React, { useState, useEffect, useTransition } from 'react';
 import {
   PieChart,
   Pie,
@@ -13,7 +13,7 @@ import {
   Tooltip,
   Legend,
   ResponsiveContainer,
-} from "recharts";
+} from 'recharts';
 import {
   TrendingUp,
   TrendingDown,
@@ -27,31 +27,42 @@ import {
   Sparkles,
   PieChartIcon,
   Percent,
-} from "lucide-react";
-import { formatEuros, formatPercent, formatSignedEuros } from "../../lib/domain/format";
+} from 'lucide-react';
+import { formatEuros, formatPercent, formatSignedEuros } from '../../lib/domain/format';
 import {
   createAssetAction,
   createPortfolioTransactionAction,
   deletePortfolioTransactionAction,
   createPriceAction,
   createFxRateAction,
-} from "./actions";
-import { type PortfolioPageData } from "./queries";
+} from './actions';
+import { type PortfolioPageData } from './queries';
 
 // Helper to format arbitrary currencies
 function formatCurrency(cents: number, currency: string): string {
-  return new Intl.NumberFormat("fr-FR", {
-    style: "currency",
+  return new Intl.NumberFormat('fr-FR', {
+    style: 'currency',
     currency: currency,
     maximumFractionDigits: 2,
   }).format(cents / 100);
 }
 
 // Chart Colors
-const COLORS = ["#0f172a", "#6366f1", "#10b981", "#f59e0b", "#ec4899", "#06b6d4", "#8b5cf6", "#ef4444"];
+const COLORS = [
+  '#0f172a',
+  '#6366f1',
+  '#10b981',
+  '#f59e0b',
+  '#ec4899',
+  '#06b6d4',
+  '#8b5cf6',
+  '#ef4444',
+];
 
 export function PortfolioPage({ initialData }: { initialData: PortfolioPageData }) {
-  const [activeTab, setActiveTab] = useState<"synthese" | "positions" | "operations" | "devises">("synthese");
+  const [activeTab, setActiveTab] = useState<'synthese' | 'positions' | 'operations' | 'devises'>(
+    'synthese'
+  );
   const [isMounted, setIsMounted] = useState(false);
   const [isPending, startTransition] = useTransition();
 
@@ -72,10 +83,7 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
     .map((pos) => `Cours de clôture manquant pour l'actif ${pos.symbol} (${pos.name}).`);
 
   // Handle server actions with transitions
-  const handleFormSubmit = (
-    action: (formData: FormData) => Promise<void>,
-    successText: string
-  ) => {
+  const handleFormSubmit = (action: (formData: FormData) => Promise<void>, successText: string) => {
     return async (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
       setErrorMessage(null);
@@ -90,14 +98,14 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
           setSuccessMessage(successText);
           form.reset();
         } catch (err) {
-          setErrorMessage(err instanceof Error ? err.message : "Une erreur est survenue.");
+          setErrorMessage(err instanceof Error ? err.message : 'Une erreur est survenue.');
         }
       });
     };
   };
 
   const handleDeleteTransaction = async (id: number) => {
-    if (!confirm("Voulez-vous vraiment supprimer cette opération ?")) return;
+    if (!confirm('Voulez-vous vraiment supprimer cette opération ?')) return;
 
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -105,9 +113,11 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
     startTransition(async () => {
       try {
         await deletePortfolioTransactionAction(id);
-        setSuccessMessage("Opération supprimée avec succès.");
+        setSuccessMessage('Opération supprimée avec succès.');
       } catch (err) {
-        setErrorMessage(err instanceof Error ? err.message : "Impossible de supprimer l'opération.");
+        setErrorMessage(
+          err instanceof Error ? err.message : "Impossible de supprimer l'opération."
+        );
       }
     });
   };
@@ -131,7 +141,9 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
       <header className="mb-7 flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-sm font-medium text-slate-500">Valorisation &amp; Allocation</p>
-          <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">Portefeuille Bourse</h2>
+          <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">
+            Portefeuille Bourse
+          </h2>
         </div>
 
         {dataQualityAlerts.length > 0 && (
@@ -158,41 +170,41 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
       <div className="mb-6 border-b border-slate-200">
         <nav className="flex space-x-6 text-sm font-medium">
           <button
-            onClick={() => setActiveTab("synthese")}
+            onClick={() => setActiveTab('synthese')}
             className={`border-b-2 pb-3 px-1 transition ${
-              activeTab === "synthese"
-                ? "border-slate-900 text-slate-950 font-bold"
-                : "border-transparent text-slate-500 hover:text-slate-900"
+              activeTab === 'synthese'
+                ? 'border-slate-900 text-slate-950 font-bold'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
             Synthèse
           </button>
           <button
-            onClick={() => setActiveTab("positions")}
+            onClick={() => setActiveTab('positions')}
             className={`border-b-2 pb-3 px-1 transition ${
-              activeTab === "positions"
-                ? "border-slate-900 text-slate-950 font-bold"
-                : "border-transparent text-slate-500 hover:text-slate-900"
+              activeTab === 'positions'
+                ? 'border-slate-900 text-slate-950 font-bold'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
             Positions ({summary.positions.filter((p) => p.quantity > 0).length})
           </button>
           <button
-            onClick={() => setActiveTab("operations")}
+            onClick={() => setActiveTab('operations')}
             className={`border-b-2 pb-3 px-1 transition ${
-              activeTab === "operations"
-                ? "border-slate-900 text-slate-950 font-bold"
-                : "border-transparent text-slate-500 hover:text-slate-900"
+              activeTab === 'operations'
+                ? 'border-slate-900 text-slate-950 font-bold'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
             Opérations &amp; Actifs
           </button>
           <button
-            onClick={() => setActiveTab("devises")}
+            onClick={() => setActiveTab('devises')}
             className={`border-b-2 pb-3 px-1 transition ${
-              activeTab === "devises"
-                ? "border-slate-900 text-slate-950 font-bold"
-                : "border-transparent text-slate-500 hover:text-slate-900"
+              activeTab === 'devises'
+                ? 'border-slate-900 text-slate-950 font-bold'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
             Cours &amp; Devises
@@ -201,7 +213,7 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
       </div>
 
       {/* Tab 1: SYNTHESE */}
-      {activeTab === "synthese" && (
+      {activeTab === 'synthese' && (
         <div className="space-y-6">
           {/* KPI Cards */}
           <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -214,13 +226,15 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                 {formatEuros(summary.totalValuationCents)}
               </div>
               <div className="mt-1 text-xs text-slate-500">
-                Performance globale :{" "}
+                Performance globale :{' '}
                 <span
                   className={
-                    summary.totalGainCents >= 0 ? "text-emerald-600 font-semibold" : "text-rose-600 font-semibold"
+                    summary.totalGainCents >= 0
+                      ? 'text-emerald-600 font-semibold'
+                      : 'text-rose-600 font-semibold'
                   }
                 >
-                  {summary.totalGainPercent >= 0 ? "+" : ""}
+                  {summary.totalGainPercent >= 0 ? '+' : ''}
                   {formatPercent(summary.totalGainPercent)}
                 </span>
               </div>
@@ -250,21 +264,23 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
               </div>
               <div
                 className={`mt-2 text-2xl font-bold ${
-                  summary.totalGainCents >= 0 ? "text-emerald-600" : "text-rose-600"
+                  summary.totalGainCents >= 0 ? 'text-emerald-600' : 'text-rose-600'
                 }`}
               >
                 {formatSignedEuros(summary.totalGainCents)}
               </div>
               <div className="mt-1 flex flex-col text-[10px] text-slate-500">
                 <span>
-                  Effet Marché :{" "}
-                  <span className={summary.marketGainCents >= 0 ? "text-emerald-600" : "text-rose-600"}>
+                  Effet Marché :{' '}
+                  <span
+                    className={summary.marketGainCents >= 0 ? 'text-emerald-600' : 'text-rose-600'}
+                  >
                     {formatSignedEuros(summary.marketGainCents)}
                   </span>
                 </span>
                 <span>
-                  Effet Change :{" "}
-                  <span className={summary.fxGainCents >= 0 ? "text-emerald-600" : "text-rose-600"}>
+                  Effet Change :{' '}
+                  <span className={summary.fxGainCents >= 0 ? 'text-emerald-600' : 'text-rose-600'}>
                     {formatSignedEuros(summary.fxGainCents)}
                   </span>
                 </span>
@@ -279,9 +295,7 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
               <div className="mt-2 text-2xl font-bold text-slate-950">
                 {formatEuros(summary.totalDividendsCents)}
               </div>
-              <div className="mt-1 text-xs text-slate-500">
-                Revenus passifs cumulés perçus
-              </div>
+              <div className="mt-1 text-xs text-slate-500">Revenus passifs cumulés perçus</div>
             </div>
           </section>
 
@@ -310,7 +324,11 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                           <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                         ))}
                       </Pie>
-                      <Tooltip formatter={(value) => typeof value === "number" ? formatEuros(value * 100) : String(value)} />
+                      <Tooltip
+                        formatter={(value) =>
+                          typeof value === 'number' ? formatEuros(value * 100) : String(value)
+                        }
+                      />
                       <Legend />
                     </PieChart>
                   </ResponsiveContainer>
@@ -335,7 +353,11 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                       <XAxis type="number" tickFormatter={(v) => `${v} €`} />
                       <YAxis dataKey="name" type="category" width={60} />
-                      <Tooltip formatter={(value) => typeof value === "number" ? formatEuros(value * 100) : String(value)} />
+                      <Tooltip
+                        formatter={(value) =>
+                          typeof value === 'number' ? formatEuros(value * 100) : String(value)
+                        }
+                      />
                       <Bar dataKey="value" fill="#6366f1" radius={[0, 4, 4, 0]}>
                         {chartDataByAsset.map((entry, index) => (
                           <Cell key={`cell-${index}`} fill={COLORS[(index + 1) % COLORS.length]} />
@@ -355,7 +377,7 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
       )}
 
       {/* Tab 2: POSITIONS */}
-      {activeTab === "positions" && (
+      {activeTab === 'positions' && (
         <div className="space-y-6">
           {/* Data Quality Warning Box */}
           {dataQualityAlerts.length > 0 && (
@@ -370,7 +392,8 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                 ))}
               </ul>
               <p className="mt-2 text-xs text-amber-700">
-                Rendez-vous dans l&apos;onglet <strong>Cours &amp; Devises</strong> pour renseigner manuellement le dernier prix de ces actifs.
+                Rendez-vous dans l&apos;onglet <strong>Cours &amp; Devises</strong> pour renseigner
+                manuellement le dernier prix de ces actifs.
               </p>
             </div>
           )}
@@ -404,14 +427,16 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                             <div className="text-xs text-slate-500">{pos.name}</div>
                           </td>
                           <td className="px-5 py-3.5 text-xs font-medium text-slate-600 capitalize">
-                            {pos.assetType.replace("_", " ")}
+                            {pos.assetType.replace('_', ' ')}
                           </td>
                           <td className="px-5 py-3.5 text-right font-medium text-slate-700">
                             {pos.quantity}
                           </td>
                           <td className="px-5 py-3.5 text-right text-slate-700">
                             <div>{formatCurrency(pos.pruNativeCents, pos.currency)}</div>
-                            <div className="text-xs text-slate-400">({formatEuros(pos.pruTargetCents)})</div>
+                            <div className="text-xs text-slate-400">
+                              ({formatEuros(pos.pruTargetCents)})
+                            </div>
                           </td>
                           <td className="px-5 py-3.5 text-right text-slate-700 font-medium">
                             {formatCurrency(pos.latestPriceCents, pos.currency)}
@@ -420,17 +445,23 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                             {formatEuros(pos.totalValuationTargetCents)}
                           </td>
                           <td className="px-5 py-3.5 text-right">
-                            <span className={`font-semibold ${isProfit ? "text-emerald-600" : "text-rose-600"}`}>
+                            <span
+                              className={`font-semibold ${isProfit ? 'text-emerald-600' : 'text-rose-600'}`}
+                            >
                               {formatSignedEuros(pos.totalGainTargetCents)}
                             </span>
-                            <div className={`text-xs ${isProfit ? "text-emerald-600" : "text-rose-600"}`}>
-                              ({isProfit ? "+" : ""}
+                            <div
+                              className={`text-xs ${isProfit ? 'text-emerald-600' : 'text-rose-600'}`}
+                            >
+                              ({isProfit ? '+' : ''}
                               {formatPercent(pos.totalGainPercent)})
                             </div>
                           </td>
-                          <td className={`px-5 py-3.5 text-right text-xs font-medium ${
-                            pos.fxGainTargetCents >= 0 ? "text-emerald-600" : "text-rose-600"
-                          }`}>
+                          <td
+                            className={`px-5 py-3.5 text-right text-xs font-medium ${
+                              pos.fxGainTargetCents >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                            }`}
+                          >
                             {formatSignedEuros(pos.fxGainTargetCents)}
                           </td>
                           <td className="px-5 py-3.5 text-right text-slate-700">
@@ -448,7 +479,8 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                   {summary.positions.filter((p) => p.quantity > 0).length === 0 && (
                     <tr>
                       <td colSpan={9} className="px-5 py-8 text-center text-slate-400 text-sm">
-                        Aucune position ouverte actuellement. Enregistrez des achats dans l&apos;onglet Opérations.
+                        Aucune position ouverte actuellement. Enregistrez des achats dans
+                        l&apos;onglet Opérations.
                       </td>
                     </tr>
                   )}
@@ -460,7 +492,7 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
       )}
 
       {/* Tab 3: OPERATIONS & ACTIFS */}
-      {activeTab === "operations" && (
+      {activeTab === 'operations' && (
         <div className="space-y-6">
           <div className="grid gap-6 md:grid-cols-2">
             {/* Formulaire Actif */}
@@ -470,11 +502,13 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                 Créer un nouvel Actif
               </h3>
               <form
-                onSubmit={handleFormSubmit(createAssetAction, "Actif créé avec succès.")}
+                onSubmit={handleFormSubmit(createAssetAction, 'Actif créé avec succès.')}
                 className="space-y-3"
               >
                 <div>
-                  <label className="block text-xs font-semibold text-slate-500 uppercase">Symbole (ex: AAPL, CW8)</label>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase">
+                    Symbole (ex: AAPL, CW8)
+                  </label>
                   <input
                     type="text"
                     name="symbol"
@@ -484,7 +518,9 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-500 uppercase">Nom complet</label>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase">
+                    Nom complet
+                  </label>
                   <input
                     type="text"
                     name="name"
@@ -495,7 +531,9 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase">Type d&apos;Actif</label>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Type d&apos;Actif
+                    </label>
                     <select
                       name="assetType"
                       required
@@ -510,7 +548,9 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase">Devise native</label>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Devise native
+                    </label>
                     <select
                       name="currency"
                       required
@@ -528,7 +568,7 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                   disabled={isPending}
                   className="w-full h-9 mt-2 rounded-md bg-slate-950 text-white font-medium text-sm transition hover:bg-slate-800 disabled:opacity-50"
                 >
-                  {isPending ? "Création..." : "Ajouter l'actif"}
+                  {isPending ? 'Création...' : "Ajouter l'actif"}
                 </button>
               </form>
             </div>
@@ -540,12 +580,17 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                 Enregistrer une opération Bourse
               </h3>
               <form
-                onSubmit={handleFormSubmit(createPortfolioTransactionAction, "Opération enregistrée avec succès.")}
+                onSubmit={handleFormSubmit(
+                  createPortfolioTransactionAction,
+                  'Opération enregistrée avec succès.'
+                )}
                 className="space-y-3"
               >
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase">Compte de Trésorerie</label>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Compte de Trésorerie
+                    </label>
                     <select
                       name="accountId"
                       required
@@ -559,12 +604,14 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase">Date d&apos;opération</label>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Date d&apos;opération
+                    </label>
                     <input
                       type="date"
                       name="bookedAt"
                       required
-                      defaultValue={new Date().toISOString().split("T")[0]}
+                      defaultValue={new Date().toISOString().split('T')[0]}
                       className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
                     />
                   </div>
@@ -572,7 +619,9 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase">Type d&apos;Opération</label>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Type d&apos;Opération
+                    </label>
                     <select
                       name="transactionType"
                       required
@@ -584,7 +633,9 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase">Actif financier</label>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Actif financier
+                    </label>
                     <select
                       name="assetId"
                       required
@@ -600,7 +651,9 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-500 uppercase">Libellé</label>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase">
+                    Libellé
+                  </label>
                   <input
                     type="text"
                     name="label"
@@ -612,7 +665,9 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
 
                 <div className="grid grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase">Quantité</label>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Quantité
+                    </label>
                     <input
                       type="number"
                       step="any"
@@ -622,7 +677,9 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase">Prix Unit. (Native)</label>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Prix Unit. (Native)
+                    </label>
                     <input
                       type="number"
                       step="any"
@@ -632,7 +689,9 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase">Frais (Native)</label>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Frais (Native)
+                    </label>
                     <input
                       type="number"
                       step="any"
@@ -666,7 +725,7 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                   disabled={isPending}
                   className="w-full h-9 mt-2 rounded-md bg-slate-950 text-white font-medium text-sm transition hover:bg-slate-800 disabled:opacity-50"
                 >
-                  {isPending ? "Enregistrement..." : "Valider l'opération"}
+                  {isPending ? 'Enregistrement...' : "Valider l'opération"}
                 </button>
               </form>
             </div>
@@ -694,18 +753,16 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                 <tbody className="divide-y divide-slate-100">
                   {transactions.map((tx) => (
                     <tr key={tx.id} className="hover:bg-slate-50 transition">
-                      <td className="px-5 py-3 text-slate-600 whitespace-nowrap">
-                        {tx.bookedAt}
-                      </td>
+                      <td className="px-5 py-3 text-slate-600 whitespace-nowrap">{tx.bookedAt}</td>
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-2">
                           <span
                             className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                              tx.transactionType === "ACHAT"
-                                ? "bg-rose-50 text-rose-700 border border-rose-100"
-                                : tx.transactionType === "VENTE"
-                                ? "bg-emerald-50 text-emerald-700 border border-emerald-100"
-                                : "bg-amber-50 text-amber-700 border border-amber-100"
+                              tx.transactionType === 'ACHAT'
+                                ? 'bg-rose-50 text-rose-700 border border-rose-100'
+                                : tx.transactionType === 'VENTE'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
+                                  : 'bg-amber-50 text-amber-700 border border-amber-100'
                             }`}
                           >
                             {tx.transactionType}
@@ -714,20 +771,18 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                         </div>
                         <div className="text-xs text-slate-500 mt-0.5">{tx.label}</div>
                       </td>
-                      <td className="px-5 py-3 text-slate-600">
-                        {tx.accountName}
-                      </td>
+                      <td className="px-5 py-3 text-slate-600">{tx.accountName}</td>
                       <td className="px-5 py-3 text-right font-medium text-slate-700">
-                        {tx.quantity || "—"}
+                        {tx.quantity || '—'}
                       </td>
                       <td className="px-5 py-3 text-right text-slate-600">
-                        {tx.unitPriceCents ? formatCurrency(tx.unitPriceCents, "EUR") : "—"}
+                        {tx.unitPriceCents ? formatCurrency(tx.unitPriceCents, 'EUR') : '—'}
                       </td>
                       <td className="px-5 py-3 text-right text-slate-500">
-                        {tx.feesCents > 0 ? formatCurrency(tx.feesCents, "EUR") : "—"}
+                        {tx.feesCents > 0 ? formatCurrency(tx.feesCents, 'EUR') : '—'}
                       </td>
                       <td className="px-5 py-3 text-right font-semibold text-slate-900">
-                        {tx.direction === "outflow" ? "-" : "+"}
+                        {tx.direction === 'outflow' ? '-' : '+'}
                         {formatEuros(tx.amountCents)}
                       </td>
                       <td className="px-5 py-3 text-right">
@@ -755,7 +810,7 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
       )}
 
       {/* Tab 4: DEVISES & COURS */}
-      {activeTab === "devises" && (
+      {activeTab === 'devises' && (
         <div className="space-y-6">
           <div className="grid gap-6 md:grid-cols-2">
             {/* Formulaire Enregistrer un prix */}
@@ -765,11 +820,13 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                 Mettre à jour un Cours de clôture
               </h3>
               <form
-                onSubmit={handleFormSubmit(createPriceAction, "Cours de clôture enregistré.")}
+                onSubmit={handleFormSubmit(createPriceAction, 'Cours de clôture enregistré.')}
                 className="space-y-3"
               >
                 <div>
-                  <label className="block text-xs font-semibold text-slate-500 uppercase">Actif financier</label>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase">
+                    Actif financier
+                  </label>
                   <select
                     name="assetId"
                     required
@@ -784,17 +841,21 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase">Date du cours</label>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Date du cours
+                    </label>
                     <input
                       type="date"
                       name="date"
                       required
-                      defaultValue={new Date().toISOString().split("T")[0]}
+                      defaultValue={new Date().toISOString().split('T')[0]}
                       className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase">Prix (Devise Native)</label>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Prix (Devise Native)
+                    </label>
                     <input
                       type="number"
                       step="any"
@@ -810,7 +871,7 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                   disabled={isPending}
                   className="w-full h-9 mt-2 rounded-md bg-slate-950 text-white font-medium text-sm transition hover:bg-slate-800 disabled:opacity-50"
                 >
-                  {isPending ? "Mise à jour..." : "Renseigner le cours"}
+                  {isPending ? 'Mise à jour...' : 'Renseigner le cours'}
                 </button>
               </form>
             </div>
@@ -822,12 +883,14 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                 Mettre à jour un Taux de Change (FX)
               </h3>
               <form
-                onSubmit={handleFormSubmit(createFxRateAction, "Taux de change mis à jour.")}
+                onSubmit={handleFormSubmit(createFxRateAction, 'Taux de change mis à jour.')}
                 className="space-y-3"
               >
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase">Devise Source</label>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Devise Source
+                    </label>
                     <input
                       type="text"
                       name="baseCcy"
@@ -838,7 +901,9 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase">Devise Cible (EUR)</label>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Devise Cible (EUR)
+                    </label>
                     <input
                       type="text"
                       name="quoteCcy"
@@ -851,17 +916,21 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase">Date d&apos;effet (As of)</label>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Date d&apos;effet (As of)
+                    </label>
                     <input
                       type="date"
                       name="asof"
                       required
-                      defaultValue={new Date().toISOString().split("T")[0]}
+                      defaultValue={new Date().toISOString().split('T')[0]}
                       className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase">Taux (1 Source = X Cible)</label>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Taux (1 Source = X Cible)
+                    </label>
                     <input
                       type="number"
                       step="any"
@@ -877,7 +946,7 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
                   disabled={isPending}
                   className="w-full h-9 mt-2 rounded-md bg-slate-950 text-white font-medium text-sm transition hover:bg-slate-800 disabled:opacity-50"
                 >
-                  {isPending ? "Mise à jour..." : "Renseigner la parité"}
+                  {isPending ? 'Mise à jour...' : 'Renseigner la parité'}
                 </button>
               </form>
             </div>
@@ -892,7 +961,10 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
               </h4>
               <div className="max-h-[300px] overflow-y-auto divide-y divide-slate-100">
                 {prices.slice(0, 50).map((price) => (
-                  <div key={price.id} className="flex items-center justify-between px-4 py-2.5 text-sm hover:bg-slate-50 transition">
+                  <div
+                    key={price.id}
+                    className="flex items-center justify-between px-4 py-2.5 text-sm hover:bg-slate-50 transition"
+                  >
                     <div>
                       <span className="font-semibold text-slate-800">{price.assetSymbol}</span>
                       <span className="text-slate-400 text-xs ml-2">({price.date})</span>
@@ -918,16 +990,17 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
               </h4>
               <div className="max-h-[300px] overflow-y-auto divide-y divide-slate-100">
                 {fxRates.slice(0, 50).map((fx) => (
-                  <div key={fx.id} className="flex items-center justify-between px-4 py-2.5 text-sm hover:bg-slate-50 transition">
+                  <div
+                    key={fx.id}
+                    className="flex items-center justify-between px-4 py-2.5 text-sm hover:bg-slate-50 transition"
+                  >
                     <div>
                       <span className="font-semibold text-slate-800">
                         {fx.baseCcy} / {fx.quoteCcy}
                       </span>
                       <span className="text-slate-400 text-xs ml-2">({fx.asof})</span>
                     </div>
-                    <div className="font-medium text-slate-900">
-                      {fx.rate.toFixed(4)}
-                    </div>
+                    <div className="font-medium text-slate-900">{fx.rate.toFixed(4)}</div>
                   </div>
                 ))}
                 {fxRates.length === 0 && (
