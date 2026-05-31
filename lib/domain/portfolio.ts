@@ -54,22 +54,28 @@ export interface Position {
 
   // Totals in Native Currency
   totalCostNativeCents: number;
-  totalValuationNativeCents: number;
-  totalGainNativeCents: number;
+  totalValuationNativeCents: number | null;
+  totalGainNativeCents: number | null;
 
   // Totals in Target Currency
   totalCostTargetCents: number;
-  totalValuationTargetCents: number;
-  totalGainTargetCents: number;
+  totalValuationTargetCents: number | null;
+  totalGainTargetCents: number | null;
 
   // Performance & Decompositions
-  totalGainPercent: number; // e.g. 0.15 for 15%
-  marketGainTargetCents: number;
-  fxGainTargetCents: number;
+  totalGainPercent: number | null; // e.g. 0.15 for 15%
+  marketGainTargetCents: number | null;
+  fxGainTargetCents: number | null;
 
   // Dividends
   totalDividendsNativeCents: number;
   totalDividendsTargetCents: number;
+
+  // Diagnostic flags
+  isValuationCalculable: boolean;
+  isPriceMissing: boolean;
+  isFxMissing: boolean;
+  isPriceStale: boolean;
 }
 
 export interface PortfolioSummary {
@@ -221,7 +227,7 @@ export function computePortfolioPositions(
 
     // Get latest price
     const assetPrices = pricesByAsset.get(asset.id) || [];
-    let latestPriceCents = 0;
+    let latestPriceCents: number | null = null;
     let latestPriceDate: string | null = null;
 
     if (assetPrices.length > 0) {
@@ -233,9 +239,30 @@ export function computePortfolioPositions(
       // Fallback to last ACHAT price if any
       const achats = txs.filter((t) => t.transactionType === 'ACHAT');
       if (achats.length > 0) {
-        latestPriceCents = achats[achats.length - 1].unitPriceCents || 0;
+        latestPriceCents = achats[achats.length - 1].unitPriceCents || null;
       }
     }
+
+    const isPriceMissing = latestPriceCents === null;
+
+    const hasFxRateInDb =
+      asset.currency === targetCurrency ||
+      fxRates.some(
+        (r) =>
+          (r.baseCcy === asset.currency && r.quoteCcy === targetCurrency) ||
+          (r.baseCcy === targetCurrency && r.quoteCcy === asset.currency)
+      );
+    const isFxMissing = asset.currency !== targetCurrency && !hasFxRateInDb;
+
+    let isPriceStale = false;
+    if (latestPriceDate) {
+      const today = new Date().toISOString().slice(0, 10);
+      isPriceStale = daysBetween(latestPriceDate, today) > 7;
+    } else {
+      isPriceStale = true; // no price date means it is stale or missing
+    }
+
+    const isValuationCalculable = !isPriceMissing && !isFxMissing;
 
     // Valuation calculations
     const today = new Date().toISOString().split('T')[0];
@@ -249,18 +276,25 @@ export function computePortfolioPositions(
     const pruNative = currentQty > 0 ? Math.round(totalCostNative / currentQty) : 0;
     const pruTarget = currentQty > 0 ? Math.round(totalCostTarget / currentQty) : 0;
 
-    const totalValuationNative = Math.round(currentQty * latestPriceCents);
-    const totalValuationTarget = Math.round(totalValuationNative * latestFxRate);
+    let totalValuationNative: number | null = null;
+    let totalValuationTarget: number | null = null;
+    let totalGainNative: number | null = null;
+    let totalGainTarget: number | null = null;
+    let totalGainPercent: number | null = null;
+    let marketGainTarget: number | null = null;
+    let fxGainTarget: number | null = null;
 
-    const totalGainNative = totalValuationNative - Math.round(totalCostNative);
-    const totalGainTarget = totalValuationTarget - Math.round(totalCostTarget);
-    const totalGainPercent = totalCostTarget > 0 ? totalGainTarget / totalCostTarget : 0;
+    if (isValuationCalculable) {
+      totalValuationNative = Math.round(currentQty * latestPriceCents!);
+      totalValuationTarget = Math.round(totalValuationNative * latestFxRate);
 
-    // Decompositions
-    // Market Gain: price performance of the asset in native currency, converted to EUR at the LATEST exchange rate.
-    const marketGainTarget = Math.round(totalGainNative * latestFxRate);
-    // FX Gain: total performance minus market performance
-    const fxGainTarget = totalGainTarget - marketGainTarget;
+      totalGainNative = totalValuationNative - Math.round(totalCostNative);
+      totalGainTarget = totalValuationTarget - Math.round(totalCostTarget);
+      totalGainPercent = totalCostTarget > 0 ? totalGainTarget / totalCostTarget : 0;
+
+      marketGainTarget = Math.round(totalGainNative * latestFxRate);
+      fxGainTarget = totalGainTarget - marketGainTarget;
+    }
 
     positions.push({
       assetId: asset.id,
@@ -271,7 +305,7 @@ export function computePortfolioPositions(
       quantity: currentQty,
       pruNativeCents: pruNative,
       pruTargetCents: pruTarget,
-      latestPriceCents,
+      latestPriceCents: latestPriceCents ?? 0,
       latestPriceDate,
       totalCostNativeCents: Math.round(totalCostNative),
       totalValuationNativeCents: totalValuationNative,
@@ -284,6 +318,10 @@ export function computePortfolioPositions(
       fxGainTargetCents: fxGainTarget,
       totalDividendsNativeCents: Math.round(totalDividendsNative),
       totalDividendsTargetCents: Math.round(totalDividendsTarget),
+      isValuationCalculable,
+      isPriceMissing,
+      isFxMissing,
+      isPriceStale,
     });
   }
 
@@ -292,15 +330,18 @@ export function computePortfolioPositions(
 
   // Aggregates
   const totalValuationCents = activePositions.reduce(
-    (sum, p) => sum + p.totalValuationTargetCents,
+    (sum, p) => sum + (p.totalValuationTargetCents ?? 0),
     0
   );
   const totalCostCents = activePositions.reduce((sum, p) => sum + p.totalCostTargetCents, 0);
   const totalGainCents = totalValuationCents - totalCostCents;
   const totalGainPercent = totalCostCents > 0 ? totalGainCents / totalCostCents : 0;
 
-  const marketGainCents = activePositions.reduce((sum, p) => sum + p.marketGainTargetCents, 0);
-  const fxGainCents = activePositions.reduce((sum, p) => sum + p.fxGainTargetCents, 0);
+  const marketGainCents = activePositions.reduce(
+    (sum, p) => sum + (p.marketGainTargetCents ?? 0),
+    0
+  );
+  const fxGainCents = activePositions.reduce((sum, p) => sum + (p.fxGainTargetCents ?? 0), 0);
 
   const totalDividendsCents = positions.reduce((sum, p) => sum + p.totalDividendsTargetCents, 0);
 
@@ -309,8 +350,13 @@ export function computePortfolioPositions(
   const assetValMap = new Map<string, number>();
 
   for (const pos of activePositions) {
-    typeMap.set(pos.assetType, (typeMap.get(pos.assetType) || 0) + pos.totalValuationTargetCents);
-    assetValMap.set(pos.symbol, (assetValMap.get(pos.symbol) || 0) + pos.totalValuationTargetCents);
+    if (pos.totalValuationTargetCents !== null) {
+      typeMap.set(pos.assetType, (typeMap.get(pos.assetType) || 0) + pos.totalValuationTargetCents);
+      assetValMap.set(
+        pos.symbol,
+        (assetValMap.get(pos.symbol) || 0) + pos.totalValuationTargetCents
+      );
+    }
   }
 
   const allocationByType = [...typeMap.entries()]
@@ -341,4 +387,15 @@ export function computePortfolioPositions(
     allocationByType,
     allocationByAsset,
   };
+}
+
+function daysBetween(startDate: string, endDate: string): number {
+  const start = Date.parse(`${startDate.slice(0, 10)}T00:00:00.000Z`);
+  const end = Date.parse(`${endDate.slice(0, 10)}T00:00:00.000Z`);
+
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    return 0;
+  }
+
+  return Math.floor((end - start) / 86_400_000);
 }

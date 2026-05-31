@@ -270,5 +270,97 @@ describe('portfolio domain calculation engine', () => {
       expect(pos.totalDividendsNativeCents).toBe(500); // 450 / 0.9 = 500 USD cents (5.00 USD)
       expect(result.totalDividendsCents).toBe(450);
     });
+
+    it('sets null valuation and flags when price is missing', () => {
+      const transactions: PortfolioTransaction[] = [
+        {
+          id: 1,
+          accountId: 1,
+          personId: 1,
+          bookedAt: '2026-01-02',
+          label: 'Achat CW8',
+          category: 'Investissement',
+          direction: 'outflow',
+          amountCents: 40000,
+          transactionType: 'ACHAT',
+          assetId: 2,
+          quantity: 10,
+          unitPriceCents: null,
+          feesCents: 0,
+        },
+      ];
+
+      const prices: Price[] = [];
+
+      const result = computePortfolioPositions(transactions, assets, prices, fxRates, 'EUR');
+      const pos = result.positions[0];
+
+      expect(pos.totalValuationTargetCents).toBeNull();
+      expect(pos.totalGainTargetCents).toBeNull();
+      expect(pos.isValuationCalculable).toBe(false);
+      expect(pos.isPriceMissing).toBe(true);
+    });
+
+    it('sets null valuation and flags when FX rate is missing', () => {
+      const transactions: PortfolioTransaction[] = [
+        {
+          id: 1,
+          accountId: 1,
+          personId: 1,
+          bookedAt: '2026-01-02',
+          label: 'Achat AAPL',
+          category: 'Investissement',
+          direction: 'outflow',
+          amountCents: 9000,
+          transactionType: 'ACHAT',
+          assetId: 1,
+          quantity: 10,
+          unitPriceCents: 1000,
+          feesCents: 0,
+        },
+      ];
+
+      const prices: Price[] = [
+        { assetId: 1, date: '2026-01-30', priceCents: 1200, currency: 'USD' },
+      ];
+
+      const result = computePortfolioPositions(transactions, assets, prices, [], 'EUR');
+      const pos = result.positions[0];
+
+      expect(pos.totalValuationTargetCents).toBeNull();
+      expect(pos.isValuationCalculable).toBe(false);
+      expect(pos.isFxMissing).toBe(true);
+    });
+
+    it('values the asset but flags isPriceStale if price is older than 7 days', () => {
+      const transactions: PortfolioTransaction[] = [
+        {
+          id: 1,
+          accountId: 1,
+          personId: 1,
+          bookedAt: '2026-01-02',
+          label: 'Achat CW8',
+          category: 'Investissement',
+          direction: 'outflow',
+          amountCents: 40000,
+          transactionType: 'ACHAT',
+          assetId: 2,
+          quantity: 10,
+          unitPriceCents: 4000,
+          feesCents: 0,
+        },
+      ];
+
+      const prices: Price[] = [
+        { assetId: 2, date: '2010-01-01', priceCents: 5000, currency: 'EUR' },
+      ];
+
+      const result = computePortfolioPositions(transactions, assets, prices, fxRates, 'EUR');
+      const pos = result.positions[0];
+
+      expect(pos.totalValuationTargetCents).toBe(50000); // 10 * 5000
+      expect(pos.isValuationCalculable).toBe(true);
+      expect(pos.isPriceStale).toBe(true);
+    });
   });
 });
