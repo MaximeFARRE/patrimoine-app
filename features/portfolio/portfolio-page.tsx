@@ -1,0 +1,945 @@
+"use client";
+
+import React, { useState, useEffect, useTransition } from "react";
+import {
+  PieChart,
+  Pie,
+  Cell,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+} from "recharts";
+import {
+  TrendingUp,
+  TrendingDown,
+  Landmark,
+  Plus,
+  Trash2,
+  DollarSign,
+  Wallet,
+  ArrowRightLeft,
+  ShieldAlert,
+  Sparkles,
+  PieChartIcon,
+  Percent,
+} from "lucide-react";
+import { formatEuros, formatPercent, formatSignedEuros } from "../../lib/domain/format";
+import {
+  createAssetAction,
+  createPortfolioTransactionAction,
+  deletePortfolioTransactionAction,
+  createPriceAction,
+  createFxRateAction,
+} from "./actions";
+import { type PortfolioPageData } from "./queries";
+
+// Helper to format arbitrary currencies
+function formatCurrency(cents: number, currency: string): string {
+  return new Intl.NumberFormat("fr-FR", {
+    style: "currency",
+    currency: currency,
+    maximumFractionDigits: 2,
+  }).format(cents / 100);
+}
+
+// Chart Colors
+const COLORS = ["#0f172a", "#6366f1", "#10b981", "#f59e0b", "#ec4899", "#06b6d4", "#8b5cf6", "#ef4444"];
+
+export function PortfolioPage({ initialData }: { initialData: PortfolioPageData }) {
+  const [activeTab, setActiveTab] = useState<"synthese" | "positions" | "operations" | "devises">("synthese");
+  const [isMounted, setIsMounted] = useState(false);
+  const [isPending, startTransition] = useTransition();
+
+  // Alert state
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handle = setTimeout(() => setIsMounted(true), 0);
+    return () => clearTimeout(handle);
+  }, []);
+
+  const { summary, assets, accounts, transactions, prices, fxRates } = initialData;
+
+  // Identify data quality issues (e.g. assets with active positions but no prices)
+  const dataQualityAlerts = summary.positions
+    .filter((pos) => pos.quantity > 0 && pos.latestPriceCents === 0)
+    .map((pos) => `Cours de clôture manquant pour l'actif ${pos.symbol} (${pos.name}).`);
+
+  // Handle server actions with transitions
+  const handleFormSubmit = (
+    action: (formData: FormData) => Promise<void>,
+    successText: string
+  ) => {
+    return async (e: React.FormEvent<HTMLFormElement>) => {
+      e.preventDefault();
+      setErrorMessage(null);
+      setSuccessMessage(null);
+
+      const formData = new FormData(e.currentTarget);
+      const form = e.currentTarget;
+
+      startTransition(async () => {
+        try {
+          await action(formData);
+          setSuccessMessage(successText);
+          form.reset();
+        } catch (err) {
+          setErrorMessage(err instanceof Error ? err.message : "Une erreur est survenue.");
+        }
+      });
+    };
+  };
+
+  const handleDeleteTransaction = async (id: number) => {
+    if (!confirm("Voulez-vous vraiment supprimer cette opération ?")) return;
+
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    startTransition(async () => {
+      try {
+        await deletePortfolioTransactionAction(id);
+        setSuccessMessage("Opération supprimée avec succès.");
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : "Impossible de supprimer l'opération.");
+      }
+    });
+  };
+
+  // Convert chart data
+  const chartDataByType = summary.allocationByType.map((item) => ({
+    name: item.type.toUpperCase(),
+    value: item.valueCents / 100,
+    percentage: item.percentage,
+  }));
+
+  const chartDataByAsset = summary.allocationByAsset.map((item) => ({
+    name: item.symbol,
+    value: item.valueCents / 100,
+    percentage: item.percentage,
+  }));
+
+  return (
+    <div className="px-5 py-5 lg:px-8 lg:py-7">
+      {/* Header */}
+      <header className="mb-7 flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <p className="text-sm font-medium text-slate-500">Valorisation &amp; Allocation</p>
+          <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">Portefeuille Bourse</h2>
+        </div>
+
+        {dataQualityAlerts.length > 0 && (
+          <div className="flex items-center gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs text-amber-800">
+            <ShieldAlert className="size-4 shrink-0" />
+            <span>{dataQualityAlerts.length} alerte(s) de qualité des données</span>
+          </div>
+        )}
+      </header>
+
+      {/* Success/Error Alerts */}
+      {successMessage && (
+        <div className="mb-4 rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-800">
+          {successMessage}
+        </div>
+      )}
+      {errorMessage && (
+        <div className="mb-4 rounded-lg bg-rose-50 border border-rose-200 p-3 text-sm text-rose-800">
+          {errorMessage}
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="mb-6 border-b border-slate-200">
+        <nav className="flex space-x-6 text-sm font-medium">
+          <button
+            onClick={() => setActiveTab("synthese")}
+            className={`border-b-2 pb-3 px-1 transition ${
+              activeTab === "synthese"
+                ? "border-slate-900 text-slate-950 font-bold"
+                : "border-transparent text-slate-500 hover:text-slate-900"
+            }`}
+          >
+            Synthèse
+          </button>
+          <button
+            onClick={() => setActiveTab("positions")}
+            className={`border-b-2 pb-3 px-1 transition ${
+              activeTab === "positions"
+                ? "border-slate-900 text-slate-950 font-bold"
+                : "border-transparent text-slate-500 hover:text-slate-900"
+            }`}
+          >
+            Positions ({summary.positions.filter((p) => p.quantity > 0).length})
+          </button>
+          <button
+            onClick={() => setActiveTab("operations")}
+            className={`border-b-2 pb-3 px-1 transition ${
+              activeTab === "operations"
+                ? "border-slate-900 text-slate-950 font-bold"
+                : "border-transparent text-slate-500 hover:text-slate-900"
+            }`}
+          >
+            Opérations &amp; Actifs
+          </button>
+          <button
+            onClick={() => setActiveTab("devises")}
+            className={`border-b-2 pb-3 px-1 transition ${
+              activeTab === "devises"
+                ? "border-slate-900 text-slate-950 font-bold"
+                : "border-transparent text-slate-500 hover:text-slate-900"
+            }`}
+          >
+            Cours &amp; Devises
+          </button>
+        </nav>
+      </div>
+
+      {/* Tab 1: SYNTHESE */}
+      {activeTab === "synthese" && (
+        <div className="space-y-6">
+          {/* KPI Cards */}
+          <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
+              <div className="flex items-center justify-between text-slate-500">
+                <span className="text-sm font-medium">Valeur Actuelle</span>
+                <Landmark className="size-4" />
+              </div>
+              <div className="mt-2 text-2xl font-bold text-slate-950">
+                {formatEuros(summary.totalValuationCents)}
+              </div>
+              <div className="mt-1 text-xs text-slate-500">
+                Performance globale :{" "}
+                <span
+                  className={
+                    summary.totalGainCents >= 0 ? "text-emerald-600 font-semibold" : "text-rose-600 font-semibold"
+                  }
+                >
+                  {summary.totalGainPercent >= 0 ? "+" : ""}
+                  {formatPercent(summary.totalGainPercent)}
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
+              <div className="flex items-center justify-between text-slate-500">
+                <span className="text-sm font-medium">Capital Investi</span>
+                <Wallet className="size-4" />
+              </div>
+              <div className="mt-2 text-2xl font-bold text-slate-950">
+                {formatEuros(summary.totalCostCents)}
+              </div>
+              <div className="mt-1 text-xs text-slate-500">
+                Total des versements nets d&apos;achats
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
+              <div className="flex items-center justify-between text-slate-500">
+                <span className="text-sm font-medium">Plus-value Latente</span>
+                {summary.totalGainCents >= 0 ? (
+                  <TrendingUp className="size-4 text-emerald-600" />
+                ) : (
+                  <TrendingDown className="size-4 text-rose-600" />
+                )}
+              </div>
+              <div
+                className={`mt-2 text-2xl font-bold ${
+                  summary.totalGainCents >= 0 ? "text-emerald-600" : "text-rose-600"
+                }`}
+              >
+                {formatSignedEuros(summary.totalGainCents)}
+              </div>
+              <div className="mt-1 flex flex-col text-[10px] text-slate-500">
+                <span>
+                  Effet Marché :{" "}
+                  <span className={summary.marketGainCents >= 0 ? "text-emerald-600" : "text-rose-600"}>
+                    {formatSignedEuros(summary.marketGainCents)}
+                  </span>
+                </span>
+                <span>
+                  Effet Change :{" "}
+                  <span className={summary.fxGainCents >= 0 ? "text-emerald-600" : "text-rose-600"}>
+                    {formatSignedEuros(summary.fxGainCents)}
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
+              <div className="flex items-center justify-between text-slate-500">
+                <span className="text-sm font-medium">Dividendes Reçus</span>
+                <Sparkles className="size-4 text-amber-500" />
+              </div>
+              <div className="mt-2 text-2xl font-bold text-slate-950">
+                {formatEuros(summary.totalDividendsCents)}
+              </div>
+              <div className="mt-1 text-xs text-slate-500">
+                Revenus passifs cumulés perçus
+              </div>
+            </div>
+          </section>
+
+          {/* Allocation Charts */}
+          <div className="grid gap-6 md:grid-cols-2">
+            {/* Allocation par Type */}
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="mb-4 text-base font-semibold text-slate-950 flex items-center gap-2">
+                <PieChartIcon className="size-4" />
+                Allocation par Classe d&apos;Actifs
+              </h3>
+              <div className="h-[250px] w-full">
+                {isMounted && chartDataByType.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={chartDataByType}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={60}
+                        outerRadius={80}
+                        paddingAngle={5}
+                        dataKey="value"
+                      >
+                        {chartDataByType.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip formatter={(value) => typeof value === "number" ? formatEuros(value * 100) : String(value)} />
+                      <Legend />
+                    </PieChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="flex h-full items-center justify-center text-sm text-slate-400">
+                    Aucun actif disponible ou graphique en chargement
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Allocation par Position */}
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="mb-4 text-base font-semibold text-slate-950 flex items-center gap-2">
+                <Percent className="size-4" />
+                Allocation par Position (Top Lignes)
+              </h3>
+              <div className="h-[250px] w-full">
+                {isMounted && chartDataByAsset.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={chartDataByAsset} layout="vertical">
+                      <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                      <XAxis type="number" tickFormatter={(v) => `${v} €`} />
+                      <YAxis dataKey="name" type="category" width={60} />
+                      <Tooltip formatter={(value) => typeof value === "number" ? formatEuros(value * 100) : String(value)} />
+                      <Bar dataKey="value" fill="#6366f1" radius={[0, 4, 4, 0]}>
+                        {chartDataByAsset.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={COLORS[(index + 1) % COLORS.length]} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="flex h-full items-center justify-center text-sm text-slate-400">
+                    Aucune position ouverte
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 2: POSITIONS */}
+      {activeTab === "positions" && (
+        <div className="space-y-6">
+          {/* Data Quality Warning Box */}
+          {dataQualityAlerts.length > 0 && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+              <h4 className="flex items-center gap-2 text-sm font-semibold text-amber-900">
+                <ShieldAlert className="size-5 text-amber-700" />
+                Attention : Données de prix manquantes
+              </h4>
+              <ul className="mt-2 list-inside list-disc text-xs text-amber-800 space-y-1">
+                {dataQualityAlerts.map((alert, i) => (
+                  <li key={i}>{alert}</li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-amber-700">
+                Rendez-vous dans l&apos;onglet <strong>Cours &amp; Devises</strong> pour renseigner manuellement le dernier prix de ces actifs.
+              </p>
+            </div>
+          )}
+
+          {/* Positions Table */}
+          <section className="rounded-lg border border-slate-200 bg-white overflow-hidden shadow-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-100 bg-slate-50 text-xs font-semibold uppercase text-slate-500">
+                    <th className="px-5 py-3">Actif</th>
+                    <th className="px-5 py-3">Type</th>
+                    <th className="px-5 py-3 text-right">Quantité</th>
+                    <th className="px-5 py-3 text-right">PRU (Devise / EUR)</th>
+                    <th className="px-5 py-3 text-right">Dernier Cours</th>
+                    <th className="px-5 py-3 text-right">Valeur Actuelle (EUR)</th>
+                    <th className="px-5 py-3 text-right">Plus-value Latente (EUR)</th>
+                    <th className="px-5 py-3 text-right">Effet Change</th>
+                    <th className="px-5 py-3 text-right">Dividendes</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {summary.positions
+                    .filter((p) => p.quantity > 0)
+                    .map((pos) => {
+                      const isProfit = pos.totalGainTargetCents >= 0;
+                      return (
+                        <tr key={pos.assetId} className="hover:bg-slate-50 transition">
+                          <td className="px-5 py-3.5">
+                            <div className="font-semibold text-slate-900">{pos.symbol}</div>
+                            <div className="text-xs text-slate-500">{pos.name}</div>
+                          </td>
+                          <td className="px-5 py-3.5 text-xs font-medium text-slate-600 capitalize">
+                            {pos.assetType.replace("_", " ")}
+                          </td>
+                          <td className="px-5 py-3.5 text-right font-medium text-slate-700">
+                            {pos.quantity}
+                          </td>
+                          <td className="px-5 py-3.5 text-right text-slate-700">
+                            <div>{formatCurrency(pos.pruNativeCents, pos.currency)}</div>
+                            <div className="text-xs text-slate-400">({formatEuros(pos.pruTargetCents)})</div>
+                          </td>
+                          <td className="px-5 py-3.5 text-right text-slate-700 font-medium">
+                            {formatCurrency(pos.latestPriceCents, pos.currency)}
+                          </td>
+                          <td className="px-5 py-3.5 text-right font-semibold text-slate-900">
+                            {formatEuros(pos.totalValuationTargetCents)}
+                          </td>
+                          <td className="px-5 py-3.5 text-right">
+                            <span className={`font-semibold ${isProfit ? "text-emerald-600" : "text-rose-600"}`}>
+                              {formatSignedEuros(pos.totalGainTargetCents)}
+                            </span>
+                            <div className={`text-xs ${isProfit ? "text-emerald-600" : "text-rose-600"}`}>
+                              ({isProfit ? "+" : ""}
+                              {formatPercent(pos.totalGainPercent)})
+                            </div>
+                          </td>
+                          <td className={`px-5 py-3.5 text-right text-xs font-medium ${
+                            pos.fxGainTargetCents >= 0 ? "text-emerald-600" : "text-rose-600"
+                          }`}>
+                            {formatSignedEuros(pos.fxGainTargetCents)}
+                          </td>
+                          <td className="px-5 py-3.5 text-right text-slate-700">
+                            {pos.totalDividendsTargetCents > 0 ? (
+                              <div className="font-semibold text-amber-600">
+                                {formatEuros(pos.totalDividendsTargetCents)}
+                              </div>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  {summary.positions.filter((p) => p.quantity > 0).length === 0 && (
+                    <tr>
+                      <td colSpan={9} className="px-5 py-8 text-center text-slate-400 text-sm">
+                        Aucune position ouverte actuellement. Enregistrez des achats dans l&apos;onglet Opérations.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Tab 3: OPERATIONS & ACTIFS */}
+      {activeTab === "operations" && (
+        <div className="space-y-6">
+          <div className="grid gap-6 md:grid-cols-2">
+            {/* Formulaire Actif */}
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="mb-4 text-base font-semibold text-slate-950 flex items-center gap-2">
+                <Plus className="size-4" />
+                Créer un nouvel Actif
+              </h3>
+              <form
+                onSubmit={handleFormSubmit(createAssetAction, "Actif créé avec succès.")}
+                className="space-y-3"
+              >
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase">Symbole (ex: AAPL, CW8)</label>
+                  <input
+                    type="text"
+                    name="symbol"
+                    required
+                    placeholder="CW8"
+                    className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase">Nom complet</label>
+                  <input
+                    type="text"
+                    name="name"
+                    required
+                    placeholder="Amundi MSCI World UCITS ETF"
+                    className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">Type d&apos;Actif</label>
+                    <select
+                      name="assetType"
+                      required
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    >
+                      <option value="etf">ETF</option>
+                      <option value="action">Action</option>
+                      <option value="crypto">Crypto</option>
+                      <option value="private_equity">Private Equity</option>
+                      <option value="cash_equivalent">Monétaire / Cash Equivalent</option>
+                      <option value="autre">Autre</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">Devise native</label>
+                    <select
+                      name="currency"
+                      required
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    >
+                      <option value="EUR">EUR (€)</option>
+                      <option value="USD">USD ($)</option>
+                      <option value="GBP">GBP (£)</option>
+                      <option value="CHF">CHF</option>
+                    </select>
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={isPending}
+                  className="w-full h-9 mt-2 rounded-md bg-slate-950 text-white font-medium text-sm transition hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {isPending ? "Création..." : "Ajouter l'actif"}
+                </button>
+              </form>
+            </div>
+
+            {/* Formulaire Opération */}
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="mb-4 text-base font-semibold text-slate-950 flex items-center gap-2">
+                <ArrowRightLeft className="size-4" />
+                Enregistrer une opération Bourse
+              </h3>
+              <form
+                onSubmit={handleFormSubmit(createPortfolioTransactionAction, "Opération enregistrée avec succès.")}
+                className="space-y-3"
+              >
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">Compte de Trésorerie</label>
+                    <select
+                      name="accountId"
+                      required
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    >
+                      {accounts.map((ac) => (
+                        <option key={ac.id} value={ac.id}>
+                          {ac.name} ({ac.currency})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">Date d&apos;opération</label>
+                    <input
+                      type="date"
+                      name="bookedAt"
+                      required
+                      defaultValue={new Date().toISOString().split("T")[0]}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">Type d&apos;Opération</label>
+                    <select
+                      name="transactionType"
+                      required
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    >
+                      <option value="ACHAT">ACHAT (Outflow)</option>
+                      <option value="VENTE">VENTE (Inflow)</option>
+                      <option value="DIVIDENDE">DIVIDENDE (Inflow)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">Actif financier</label>
+                    <select
+                      name="assetId"
+                      required
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    >
+                      {assets.map((as) => (
+                        <option key={as.id} value={as.id}>
+                          {as.symbol} - {as.name} ({as.currency})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase">Libellé</label>
+                  <input
+                    type="text"
+                    name="label"
+                    required
+                    placeholder="Achat CW8 - PEA Boursorama"
+                    className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">Quantité</label>
+                    <input
+                      type="number"
+                      step="any"
+                      name="quantity"
+                      placeholder="10"
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">Prix Unit. (Native)</label>
+                    <input
+                      type="number"
+                      step="any"
+                      name="unitPrice"
+                      placeholder="45.50"
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">Frais (Native)</label>
+                    <input
+                      type="number"
+                      step="any"
+                      name="fees"
+                      placeholder="1.99"
+                      defaultValue="0"
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase">
+                    Impact Cash net du Compte (EUR)
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    name="amount"
+                    required
+                    placeholder="456.99"
+                    className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                  />
+                  <p className="mt-1 text-[10px] text-slate-400">
+                    Montant de trésorerie réel débité (ou crédité) en EUR de votre compte bancaire.
+                  </p>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isPending}
+                  className="w-full h-9 mt-2 rounded-md bg-slate-950 text-white font-medium text-sm transition hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {isPending ? "Enregistrement..." : "Valider l'opération"}
+                </button>
+              </form>
+            </div>
+          </div>
+
+          {/* Historical Transactions */}
+          <section className="rounded-lg border border-slate-200 bg-white overflow-hidden shadow-sm">
+            <h3 className="bg-slate-50 px-5 py-3.5 text-sm font-semibold border-b border-slate-100 text-slate-950">
+              Historique des Opérations
+            </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-slate-100 text-xs font-semibold uppercase text-slate-500 bg-slate-50/50">
+                    <th className="px-5 py-3">Date</th>
+                    <th className="px-5 py-3">Opération / Libellé</th>
+                    <th className="px-5 py-3">Compte</th>
+                    <th className="px-5 py-3 text-right">Quantité</th>
+                    <th className="px-5 py-3 text-right">Prix Unitaire</th>
+                    <th className="px-5 py-3 text-right">Frais</th>
+                    <th className="px-5 py-3 text-right">Montant Cash (EUR)</th>
+                    <th className="px-5 py-3"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {transactions.map((tx) => (
+                    <tr key={tx.id} className="hover:bg-slate-50 transition">
+                      <td className="px-5 py-3 text-slate-600 whitespace-nowrap">
+                        {tx.bookedAt}
+                      </td>
+                      <td className="px-5 py-3">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                              tx.transactionType === "ACHAT"
+                                ? "bg-rose-50 text-rose-700 border border-rose-100"
+                                : tx.transactionType === "VENTE"
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-100"
+                                : "bg-amber-50 text-amber-700 border border-amber-100"
+                            }`}
+                          >
+                            {tx.transactionType}
+                          </span>
+                          <span className="font-semibold text-slate-800">{tx.assetSymbol}</span>
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">{tx.label}</div>
+                      </td>
+                      <td className="px-5 py-3 text-slate-600">
+                        {tx.accountName}
+                      </td>
+                      <td className="px-5 py-3 text-right font-medium text-slate-700">
+                        {tx.quantity || "—"}
+                      </td>
+                      <td className="px-5 py-3 text-right text-slate-600">
+                        {tx.unitPriceCents ? formatCurrency(tx.unitPriceCents, "EUR") : "—"}
+                      </td>
+                      <td className="px-5 py-3 text-right text-slate-500">
+                        {tx.feesCents > 0 ? formatCurrency(tx.feesCents, "EUR") : "—"}
+                      </td>
+                      <td className="px-5 py-3 text-right font-semibold text-slate-900">
+                        {tx.direction === "outflow" ? "-" : "+"}
+                        {formatEuros(tx.amountCents)}
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        <button
+                          onClick={() => handleDeleteTransaction(tx.id)}
+                          className="text-slate-400 hover:text-rose-600 transition p-1"
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {transactions.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="px-5 py-8 text-center text-slate-400">
+                        Aucune opération bourse enregistrée.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Tab 4: DEVISES & COURS */}
+      {activeTab === "devises" && (
+        <div className="space-y-6">
+          <div className="grid gap-6 md:grid-cols-2">
+            {/* Formulaire Enregistrer un prix */}
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="mb-4 text-base font-semibold text-slate-950 flex items-center gap-2">
+                <DollarSign className="size-4" />
+                Mettre à jour un Cours de clôture
+              </h3>
+              <form
+                onSubmit={handleFormSubmit(createPriceAction, "Cours de clôture enregistré.")}
+                className="space-y-3"
+              >
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase">Actif financier</label>
+                  <select
+                    name="assetId"
+                    required
+                    className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                  >
+                    {assets.map((as) => (
+                      <option key={as.id} value={as.id}>
+                        {as.symbol} - {as.name} ({as.currency})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">Date du cours</label>
+                    <input
+                      type="date"
+                      name="date"
+                      required
+                      defaultValue={new Date().toISOString().split("T")[0]}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">Prix (Devise Native)</label>
+                    <input
+                      type="number"
+                      step="any"
+                      name="price"
+                      required
+                      placeholder="150.25"
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={isPending}
+                  className="w-full h-9 mt-2 rounded-md bg-slate-950 text-white font-medium text-sm transition hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {isPending ? "Mise à jour..." : "Renseigner le cours"}
+                </button>
+              </form>
+            </div>
+
+            {/* Formulaire Enregistrer un taux de change */}
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="mb-4 text-base font-semibold text-slate-950 flex items-center gap-2">
+                <ArrowRightLeft className="size-4" />
+                Mettre à jour un Taux de Change (FX)
+              </h3>
+              <form
+                onSubmit={handleFormSubmit(createFxRateAction, "Taux de change mis à jour.")}
+                className="space-y-3"
+              >
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">Devise Source</label>
+                    <input
+                      type="text"
+                      name="baseCcy"
+                      required
+                      placeholder="USD"
+                      defaultValue="USD"
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">Devise Cible (EUR)</label>
+                    <input
+                      type="text"
+                      name="quoteCcy"
+                      required
+                      placeholder="EUR"
+                      defaultValue="EUR"
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">Date d&apos;effet (As of)</label>
+                    <input
+                      type="date"
+                      name="asof"
+                      required
+                      defaultValue={new Date().toISOString().split("T")[0]}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">Taux (1 Source = X Cible)</label>
+                    <input
+                      type="number"
+                      step="any"
+                      name="rate"
+                      required
+                      placeholder="0.925"
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={isPending}
+                  className="w-full h-9 mt-2 rounded-md bg-slate-950 text-white font-medium text-sm transition hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {isPending ? "Mise à jour..." : "Renseigner la parité"}
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <div className="grid gap-6 md:grid-cols-2">
+            {/* Historique Prix */}
+            <div className="rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden">
+              <h4 className="bg-slate-50 border-b border-slate-100 px-4 py-3 text-xs font-semibold uppercase text-slate-500 flex items-center justify-between">
+                <span>Derniers prix enregistrés</span>
+                <span className="text-[10px] text-slate-400">Total : {prices.length}</span>
+              </h4>
+              <div className="max-h-[300px] overflow-y-auto divide-y divide-slate-100">
+                {prices.slice(0, 50).map((price) => (
+                  <div key={price.id} className="flex items-center justify-between px-4 py-2.5 text-sm hover:bg-slate-50 transition">
+                    <div>
+                      <span className="font-semibold text-slate-800">{price.assetSymbol}</span>
+                      <span className="text-slate-400 text-xs ml-2">({price.date})</span>
+                    </div>
+                    <div className="font-medium text-slate-900">
+                      {formatCurrency(price.priceCents, price.currency)}
+                    </div>
+                  </div>
+                ))}
+                {prices.length === 0 && (
+                  <div className="p-4 text-center text-slate-400 text-sm">
+                    Aucun cours de clôture enregistré.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Historique FX Rates */}
+            <div className="rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden">
+              <h4 className="bg-slate-50 border-b border-slate-100 px-4 py-3 text-xs font-semibold uppercase text-slate-500 flex items-center justify-between">
+                <span>Dernières parités de change</span>
+                <span className="text-[10px] text-slate-400">Total : {fxRates.length}</span>
+              </h4>
+              <div className="max-h-[300px] overflow-y-auto divide-y divide-slate-100">
+                {fxRates.slice(0, 50).map((fx) => (
+                  <div key={fx.id} className="flex items-center justify-between px-4 py-2.5 text-sm hover:bg-slate-50 transition">
+                    <div>
+                      <span className="font-semibold text-slate-800">
+                        {fx.baseCcy} / {fx.quoteCcy}
+                      </span>
+                      <span className="text-slate-400 text-xs ml-2">({fx.asof})</span>
+                    </div>
+                    <div className="font-medium text-slate-900">
+                      {fx.rate.toFixed(4)}
+                    </div>
+                  </div>
+                ))}
+                {fxRates.length === 0 && (
+                  <div className="p-4 text-center text-slate-400 text-sm">
+                    Aucune parité de change enregistrée.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

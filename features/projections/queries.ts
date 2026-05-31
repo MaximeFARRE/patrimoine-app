@@ -1,0 +1,365 @@
+import { getDb } from "@/lib/db/client";
+import { migrateDatabase } from "@/lib/db/migrations";
+import { getCashflowData } from "@/features/cashflow/queries";
+import { buildAmortizationSchedule, type AmortizationRow } from "@/lib/domain/credits";
+import {
+  PRESET_DEFAULTS,
+  type ProjectionPreset,
+  type ProjectionBase,
+  type ProjectionConfig,
+  type StressResult,
+  runDeterministicProjection,
+  runMonteCarloSimulation,
+  runStressProjection,
+  STRESS_SCENARIOS,
+  generateMonthlyDates,
+} from "@/lib/domain/projections";
+
+export interface PresetRow {
+  preset: "pessimiste" | "realiste" | "optimiste";
+  return_liquidites_pct: number;
+  return_bourse_pct: number;
+  return_immobilier_pct: number;
+  return_pe_pct: number;
+  return_entreprises_pct: number;
+  vol_liquidites_pct: number;
+  vol_bourse_pct: number;
+  vol_immobilier_pct: number;
+  vol_pe_pct: number;
+  vol_entreprises_pct: number;
+  vol_crypto_pct: number;
+  inflation_pct: number;
+  income_growth_pct: number;
+  expense_growth_pct: number;
+  fire_multiple: number;
+  savings_factor: number;
+}
+
+export interface CreditRow {
+  account_id: number;
+  capital_cents: number;
+  rate_annual: number;
+  duration_months: number;
+  date_start: string;
+  insurance_monthly_cents: number;
+  account_name: string;
+}
+
+export interface ProjectionsPageData {
+  personId: number;
+  personName: string;
+  base: ProjectionBase;
+  presets: Record<string, ProjectionPreset>;
+  credits: CreditRow[];
+  activeMonth: string;
+}
+
+export function getProjectionsPageData(): ProjectionsPageData {
+  migrateDatabase();
+  const db = getDb();
+
+  // 1. Get first person
+  const person = db.prepare("SELECT id, display_name FROM persons ORDER BY id LIMIT 1").get() as { id: number; display_name: string } | undefined;
+  if (!person) {
+    throw new Error("No person exists in the database. Please run the seed command.");
+  }
+
+  const personId = person.id;
+
+  // 2. Fetch accounts with balances
+  const accountBalances = db.prepare(`
+    SELECT
+      accounts.id,
+      accounts.name,
+      accounts.account_type,
+      (accounts.opening_balance_cents + COALESCE(SUM(
+        CASE transactions.direction
+          WHEN 'inflow' THEN transactions.amount_cents
+          WHEN 'outflow' THEN -transactions.amount_cents
+          ELSE 0
+        END
+      ), 0)) AS balance_cents
+    FROM accounts
+    LEFT JOIN transactions ON transactions.account_id = accounts.id
+    WHERE accounts.person_id = ?
+    GROUP BY accounts.id
+  `).all(personId) as { id: number; name: string; account_type: string; balance_cents: number }[];
+
+  // 3. Map account balances to asset classes
+  let currentCash = 0;
+  let currentEquity = 0;
+  let currentRealEstate = 0;
+  let currentPE = 0;
+  let currentBusiness = 0;
+  const currentCrypto = 0;
+  let currentCredits = 0;
+
+  for (const acct of accountBalances) {
+    const val = acct.balance_cents / 100.0; // convert to Euros
+    switch (acct.account_type) {
+      case "checking":
+      case "savings":
+        currentCash += val;
+        break;
+      case "brokerage":
+        currentEquity += val;
+        break;
+      case "real_estate":
+        currentRealEstate += val;
+        break;
+      case "private_equity":
+        currentPE += val;
+        break;
+      case "business":
+        currentBusiness += val;
+        break;
+      case "loan":
+        // Loan balances are typically stored as negative numbers
+        if (acct.balance_cents < 0) {
+          currentCredits += Math.abs(val);
+        }
+        break;
+    }
+  }
+
+  const currentNetWorth = currentCash + currentEquity + currentRealEstate + currentPE + currentBusiness + currentCrypto - currentCredits;
+
+  // 4. Fetch Cashflow averages
+  const cashflow = getCashflowData(12);
+  const currentSavingsPerYear = (cashflow.averages12m.savingsCents / 100.0) * 12.0;
+  const fireAnnualExpenses = (cashflow.averages12m.expensesCents / 100.0) * 12.0;
+
+  const base: ProjectionBase = {
+    currentNetWorth,
+    currentCash,
+    currentEquity,
+    currentRealEstate,
+    currentPE,
+    currentBusiness,
+    currentCrypto,
+    currentCredits,
+    currentSavingsPerYear,
+    fireAnnualExpenses,
+  };
+
+  // 5. Fetch simulation presets
+  let presetRows = db.prepare(`
+    SELECT * FROM simulation_preset_settings
+    WHERE scope_type = 'person' AND scope_id = ?
+  `).all(personId) as PresetRow[];
+
+  // If database settings are empty, initialize them with defaults
+  if (presetRows.length === 0) {
+    const insertPreset = db.prepare(`
+      INSERT INTO simulation_preset_settings (
+        scope_type, scope_id, preset,
+        return_liquidites_pct, return_bourse_pct, return_immobilier_pct, return_pe_pct, return_entreprises_pct,
+        vol_liquidites_pct, vol_bourse_pct, vol_immobilier_pct, vol_pe_pct, vol_entreprises_pct, vol_crypto_pct,
+        inflation_pct, income_growth_pct, expense_growth_pct, fire_multiple, savings_factor
+      ) VALUES ('person', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    db.transaction(() => {
+      for (const [preset, defaults] of Object.entries(PRESET_DEFAULTS)) {
+        insertPreset.run(
+          personId,
+          preset,
+          defaults.returnLiquiditesPct,
+          defaults.returnBoursePct,
+          defaults.returnImmobilierPct,
+          defaults.returnPePct,
+          defaults.returnEntreprisesPct,
+          defaults.volLiquiditesPct,
+          defaults.volBoursePct,
+          defaults.volImmobilierPct,
+          defaults.volPePct,
+          defaults.volEntreprisesPct,
+          defaults.volCryptoPct,
+          defaults.inflationPct,
+          defaults.incomeGrowthPct,
+          defaults.expenseGrowthPct,
+          defaults.fireMultiple,
+          defaults.savingsFactor
+        );
+      }
+    })();
+
+    presetRows = db.prepare(`
+      SELECT * FROM simulation_preset_settings
+      WHERE scope_type = 'person' AND scope_id = ?
+    `).all(personId) as PresetRow[];
+  }
+
+  const presets: Record<string, ProjectionPreset> = {};
+  for (const row of presetRows) {
+    presets[row.preset] = {
+      preset: row.preset,
+      returnLiquiditesPct: row.return_liquidites_pct,
+      returnBoursePct: row.return_bourse_pct,
+      returnImmobilierPct: row.return_immobilier_pct,
+      returnPePct: row.return_pe_pct,
+      returnEntreprisesPct: row.return_entreprises_pct,
+      volLiquiditesPct: row.vol_liquidites_pct,
+      volBoursePct: row.vol_bourse_pct,
+      volImmobilierPct: row.vol_immobilier_pct,
+      volPePct: row.vol_pe_pct,
+      volEntreprisesPct: row.vol_entreprises_pct,
+      volCryptoPct: row.vol_crypto_pct,
+      inflationPct: row.inflation_pct,
+      incomeGrowthPct: row.income_growth_pct,
+      expenseGrowthPct: row.expense_growth_pct,
+      fireMultiple: row.fire_multiple,
+      savingsFactor: row.savings_factor,
+    };
+  }
+
+  // 6. Fetch credits contracts
+  const credits = db.prepare(`
+    SELECT credits.*, accounts.name as account_name
+    FROM credits
+    JOIN accounts ON accounts.id = credits.account_id
+    WHERE credits.person_id = ?
+  `).all(personId) as CreditRow[];
+
+  return {
+    personId,
+    personName: person.display_name,
+    base,
+    presets,
+    credits,
+    activeMonth: cashflow.activeMonth,
+  };
+}
+
+/**
+ * Builds the aggregate monthly remaining debt schedule from all credits.
+ */
+export function getAggregateDebtsSchedule(credits: CreditRow[], horizonYears: number): AmortizationRow[] | null {
+  if (credits.length === 0) return null;
+
+  // Let's generate a list of monthly steps for the next horizonYears * 12 months
+  const monthsCount = horizonYears * 12;
+  const startMonth = new Date().toISOString().slice(0, 7); // anchor
+  const dates = generateMonthlyDates(startMonth, monthsCount + 1);
+
+  // Initialize aggregated schedule
+  const aggregated: AmortizationRow[] = dates.map((dateStr) => {
+    const d = new Date(dateStr + "-01");
+    return {
+      dateEcheance: dateStr + "-01",
+      mensualiteCents: 0,
+      capitalAmortiCents: 0,
+      interetsCents: 0,
+      assuranceCents: 0,
+      crdCents: 0,
+      annee: d.getFullYear(),
+      mois: d.getMonth() + 1,
+    };
+  });
+
+  for (const cr of credits) {
+    const schedule = buildAmortizationSchedule({
+      capitalCents: cr.capital_cents,
+      rateAnnual: cr.rate_annual,
+      durationMonths: cr.duration_months,
+      dateStart: cr.date_start,
+      insuranceMonthlyCents: cr.insurance_monthly_cents,
+    });
+
+    for (let t = 0; t <= monthsCount; t++) {
+      const crdRef = schedule.filter(row => row.dateEcheance.slice(0, 7) <= dates[t]);
+      let crd = 0;
+      if (crdRef.length > 0) {
+        crd = crdRef[crdRef.length - 1].crdCents;
+      } else {
+        // Before start of credit
+        crd = schedule[0].crdCents + schedule[0].capitalAmortiCents;
+      }
+      // Since we want standard amortization values, let's sum them in Euros
+      aggregated[t].crdCents += crd;
+    }
+  }
+
+  // Convert all cents back to float Euros
+  return aggregated.map(row => ({
+    ...row,
+    crdCents: row.crdCents / 100.0, // using cents field for Euros in domain engine
+  }));
+}
+
+/**
+ * Runs the deterministic, Monte Carlo, and stress projections at runtime.
+ */
+export function calculateProjections(
+  presetKey: "pessimiste" | "realiste" | "optimiste",
+  overrideSavings: number | null = null,
+  overrideGoal: number | null = null
+) {
+  const data = getProjectionsPageData();
+  const preset = data.presets[presetKey];
+  if (!preset) {
+    throw new Error(`Preset not found: ${presetKey}`);
+  }
+
+  const base = data.base;
+  const horizonYears = 20;
+
+  // Compute contribution
+  const monthlySavings = base.currentSavingsPerYear / 12.0;
+  const factor = preset.savingsFactor;
+  const baseContrib = overrideSavings !== null ? overrideSavings : monthlySavings;
+  const monthlyContribution = baseContrib * factor;
+
+  const config: ProjectionConfig = {
+    horizonYears,
+    monthlyContribution,
+    expectedReturns: {
+      Liquidités: preset.returnLiquiditesPct / 100.0,
+      Bourse: preset.returnBoursePct / 100.0,
+      Immobilier: preset.returnImmobilierPct / 100.0,
+      PE: preset.returnPePct / 100.0,
+      Entreprises: preset.returnEntreprisesPct / 100.0,
+      Crypto: preset.volCryptoPct > 0 ? 0.05 : 0.0, // default crypto return if volatility is set
+    },
+    expectedVolatilities: {
+      Liquidités: preset.volLiquiditesPct / 100.0,
+      Bourse: preset.volBoursePct / 100.0,
+      Immobilier: preset.volImmobilierPct / 100.0,
+      PE: preset.volPePct / 100.0,
+      Entreprises: preset.volEntreprisesPct / 100.0,
+      Crypto: preset.volCryptoPct / 100.0,
+    },
+    numSimulations: 1000,
+    inflationRate: preset.inflationPct / 100.0,
+    fireMultiple: preset.fireMultiple,
+    targetGoalAmount: overrideGoal !== null ? overrideGoal : undefined,
+  };
+
+  // Build aggregate debt schedule in Euros
+  const debtsSchedule = getAggregateDebtsSchedule(data.credits, horizonYears);
+
+  // Run projections
+  const deterministic = runDeterministicProjection(base, config, data.activeMonth, debtsSchedule);
+  const monteCarlo = runMonteCarloSimulation(base, config, data.activeMonth, debtsSchedule);
+
+  // Run stress tests
+  const stressResults: StressResult[] = STRESS_SCENARIOS.map((scenario) => {
+    const stressSc = {
+      name: scenario.name,
+      description: scenario.description,
+      assetsStress: scenario.assetsStress,
+      incomeStress: scenario.incomeStress,
+      stressDurationMonths: scenario.stressDurationMonths,
+    };
+    return runStressProjection(base, config, stressSc, data.activeMonth, debtsSchedule);
+  });
+
+  return {
+    base,
+    preset,
+    config,
+    deterministic,
+    monteCarlo,
+    stressResults,
+  };
+}

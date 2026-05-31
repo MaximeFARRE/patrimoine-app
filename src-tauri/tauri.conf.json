@@ -1,0 +1,55 @@
+{
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "",
+    "devPath": "http://localhost:3000",
+    "distDir": "../out"
+  },
+  "package": {
+    "productName": "Patrimoine",
+    "version": "0.1.0"
+  },
+  "tauri": {
+    "allowlist": {
+      "all": true
+    },
+    "bundle": {
+      "active": true,
+      "category": "Finance",
+      "copyright": "",
+      "deb": {
+        "depends": []
+      },
+      "externalBin": [],
+      "icon": [],
+      "identifier": "com.patrimoine.app",
+      "longDescription": "Application locale de gestion et de simulation de patrimoine financier et familial.",
+      "macOS": {
+        "frameworks": [],
+        "minimumSystemVersion": "",
+        "signingIdentity": null,
+        "useEntitlements": false
+      },
+      "resources": [],
+      "shortDescription": "Suivi de patrimoine local-first",
+      "targets": "all",
+      "windows": {
+        "certificateThumbprint": null,
+        "digestAlgorithm": null,
+        "timestampUrl": ""
+      }
+    },
+    "security": {
+      "csp": null
+    },
+    "windows": [
+      {
+        "fullscreen": false,
+        "height": 800,
+        "resizable": true,
+        "title": "Patrimoine",
+        "width": 1200
+      }
+    ]
+  }
+}
