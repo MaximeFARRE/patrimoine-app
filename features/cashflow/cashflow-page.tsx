@@ -17,17 +17,22 @@ import {
 
 import { formatEuros, formatPercent, formatSignedEuros } from '../../lib/domain/format';
 import type { CategoryBreakdown } from '../../lib/domain/cashflow';
+import type { DataQualitySummary } from '../../lib/domain/data-quality';
 import { getCashflowData } from './queries';
 
 type PageProps = {
   initialData: ReturnType<typeof getCashflowData>;
+  dataQuality: DataQualitySummary;
 };
 
-export function CashflowPage({ initialData }: PageProps) {
+export function CashflowPage({ dataQuality, initialData }: PageProps) {
   const [monthsCount, setMonthsCount] = useState<12 | 24>(12);
   const data = initialData;
 
   const { averages12m, expensesBreakdown, incomesBreakdown, uncategorizedCount } = data;
+  const cashflowIssues = dataQuality.issues.filter(
+    (issue) => issue.scope === 'cashflow' || issue.scope === 'transactions'
+  );
 
   const chartData = data.monthlySeries.map((m) => ({
     month: m.month,
@@ -263,6 +268,22 @@ export function CashflowPage({ initialData }: PageProps) {
                     "⚠️ Pensez à éditer la catégorie de vos opérations dans l'onglet Transactions pour affiner vos graphiques."
                   }
                 </p>
+              )}
+            </div>
+            <div className="rounded-md bg-slate-50 border border-slate-100 p-4">
+              <p className="text-sm font-medium text-slate-700">Diagnostics flux</p>
+              <div className="mt-2 flex items-baseline justify-between">
+                <span className="text-2xl font-bold text-slate-900">{cashflowIssues.length}</span>
+                <span className="text-xs text-slate-500">Signalement(s) actifs</span>
+              </div>
+              {cashflowIssues.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  {cashflowIssues.map((issue) => (
+                    <p className="text-xs text-amber-700" key={issue.id}>
+                      {issue.title}: {issue.count}
+                    </p>
+                  ))}
+                </div>
               )}
             </div>
             <div className="text-xs text-slate-400 leading-relaxed">

@@ -1,12 +1,14 @@
 import {
   ArrowDownRight,
   ArrowUpRight,
+  AlertTriangle,
   BadgeEuro,
   CircleDollarSign,
   Clock3,
   ShieldCheck,
 } from 'lucide-react';
 
+import { getDataQualityData } from '@/features/data-quality/queries';
 import { getDashboardData } from '@/features/dashboard/queries';
 import { formatEuros, formatPercent, formatSignedEuros } from '@/lib/domain/format';
 
@@ -18,7 +20,9 @@ const formatter = new Intl.DateTimeFormat('fr-FR', {
 
 export function DashboardPage() {
   const data = getDashboardData();
+  const dataQuality = getDataQualityData();
   const { summary } = data;
+  const qualitySummary = dataQuality.summary;
   const latestTransactionLabel = summary.latestTransactionDate
     ? formatter.format(new Date(summary.latestTransactionDate))
     : 'Aucune operation';
@@ -137,6 +141,16 @@ export function DashboardPage() {
             <h3 className="text-lg font-semibold">Qualite des donnees</h3>
           </div>
           <div className="space-y-3 text-sm">
+            <StatusLine label="Score qualite" value={`${qualitySummary.score}/100`} />
+            <StatusLine
+              icon={
+                qualitySummary.highCount > 0 ? (
+                  <AlertTriangle aria-hidden="true" className="size-4 text-red-600" />
+                ) : undefined
+              }
+              label="Alertes fortes"
+              value={String(qualitySummary.highCount)}
+            />
             <StatusLine
               icon={<Clock3 aria-hidden="true" className="size-4" />}
               label="Derniere operation"

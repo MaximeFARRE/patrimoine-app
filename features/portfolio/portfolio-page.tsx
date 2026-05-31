@@ -29,6 +29,7 @@ import {
   Percent,
 } from 'lucide-react';
 import { formatEuros, formatPercent, formatSignedEuros } from '../../lib/domain/format';
+import type { DataQualitySummary } from '../../lib/domain/data-quality';
 import {
   createAssetAction,
   createPortfolioTransactionAction,
@@ -59,7 +60,13 @@ const COLORS = [
   '#ef4444',
 ];
 
-export function PortfolioPage({ initialData }: { initialData: PortfolioPageData }) {
+export function PortfolioPage({
+  dataQuality,
+  initialData,
+}: {
+  dataQuality: DataQualitySummary;
+  initialData: PortfolioPageData;
+}) {
   const [activeTab, setActiveTab] = useState<'synthese' | 'positions' | 'operations' | 'devises'>(
     'synthese'
   );
@@ -77,10 +84,7 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
 
   const { summary, assets, accounts, transactions, prices, fxRates } = initialData;
 
-  // Identify data quality issues (e.g. assets with active positions but no prices)
-  const dataQualityAlerts = summary.positions
-    .filter((pos) => pos.quantity > 0 && pos.latestPriceCents === 0)
-    .map((pos) => `Cours de clôture manquant pour l'actif ${pos.symbol} (${pos.name}).`);
+  const portfolioQualityIssues = dataQuality.issues.filter((issue) => issue.scope === 'portfolio');
 
   // Handle server actions with transitions
   const handleFormSubmit = (action: (formData: FormData) => Promise<void>, successText: string) => {
@@ -146,10 +150,10 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
           </h2>
         </div>
 
-        {dataQualityAlerts.length > 0 && (
+        {portfolioQualityIssues.length > 0 && (
           <div className="flex items-center gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs text-amber-800">
             <ShieldAlert className="size-4 shrink-0" />
-            <span>{dataQualityAlerts.length} alerte(s) de qualité des données</span>
+            <span>{portfolioQualityIssues.length} alerte(s) de qualité des données</span>
           </div>
         )}
       </header>
@@ -163,6 +167,18 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
       {errorMessage && (
         <div className="mb-4 rounded-lg bg-rose-50 border border-rose-200 p-3 text-sm text-rose-800">
           {errorMessage}
+        </div>
+      )}
+      {portfolioQualityIssues.length > 0 && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          <p className="font-semibold">Données marché à vérifier</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {portfolioQualityIssues.map((issue) => (
+              <span className="rounded-md bg-white/70 px-2 py-1 text-xs font-medium" key={issue.id}>
+                {issue.title}: {issue.count}
+              </span>
+            ))}
+          </div>
         </div>
       )}
 
@@ -380,15 +396,15 @@ export function PortfolioPage({ initialData }: { initialData: PortfolioPageData 
       {activeTab === 'positions' && (
         <div className="space-y-6">
           {/* Data Quality Warning Box */}
-          {dataQualityAlerts.length > 0 && (
+          {portfolioQualityIssues.length > 0 && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
               <h4 className="flex items-center gap-2 text-sm font-semibold text-amber-900">
                 <ShieldAlert className="size-5 text-amber-700" />
-                Attention : Données de prix manquantes
+                Attention : Données marché à vérifier
               </h4>
               <ul className="mt-2 list-inside list-disc text-xs text-amber-800 space-y-1">
-                {dataQualityAlerts.map((alert, i) => (
-                  <li key={i}>{alert}</li>
+                {portfolioQualityIssues.map((issue) => (
+                  <li key={issue.id}>{issue.description}</li>
                 ))}
               </ul>
               <p className="mt-2 text-xs text-amber-700">
