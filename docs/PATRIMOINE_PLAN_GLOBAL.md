@@ -1,350 +1,191 @@
-# Plan global - Pivot Patrimoine
+# Plan global - Patrimoine App
+
+Derniere mise a jour: 2026-05-31
 
 ## Decision structurante
 
-Créer un nouveau repo propre pour la nouvelle application, en utilisant l'app PyQt actuelle comme référence métier et comme moteur legacy temporaire.
+Le pivot est acte: l'application principale est une app locale Next.js + SQLite. L'ancien projet PyQt/Python reste une reference metier et une source de comparaison, mais il n'est plus l'interface produit.
 
-Objectif: construire une app locale moderne, simple à maintenir, centrée sur React/Next.js, sans transformer le projet en monorepo complexe.
+Objectif: garder une application locale, maintenable, centree sur React/Next.js, sans service heberge et sans monorepo complexe.
 
 Principes:
 
-- Une seule app principale: Next.js.
-- Une seule base locale: SQLite.
-- Une seule source de vérité pour les flux: la table `transactions`. Aucune table d'agrégation de budget (`depenses`, `revenus`).
-- Un suivi mensuel (fin de mois) plutôt qu'hebdomadaire pour éliminer le bruit visuel et simplifier les calculs historiques.
-- Calcul dynamique à la volée des tableaux d'amortissement de crédit en TypeScript (pas de table d'amortissement volumineuse en DB).
-- Un moteur de projection unifié 100% TypeScript (finis les deux moteurs Python).
-- Python restreint uniquement à un script de synchronisation automatique (cours de bourse `yfinance` et import Trade Republic `pytr`) écrivant directement dans la DB SQLite commune.
+- Une seule app principale: Next.js App Router.
+- Une seule base locale: SQLite dans `data/patrimoine.db`.
+- Les calculs metier critiques vivent en TypeScript dans `lib/domain/`.
+- Les acces SQLite vivent dans `lib/db/` et les requetes serveur dans `features/*/queries.ts`.
+- Les server actions restent dans `features/*/actions.ts`.
+- Les scripts Python ne sont appeles que via `lib/legacy/`.
 
 ## Vision produit
 
-L'app doit devenir un cockpit patrimonial familial clair, local et fiable.
+L'app doit aider a piloter le patrimoine familial au quotidien:
 
-Elle doit répondre rapidement à quatre questions:
+- comprendre le patrimoine net et sa repartition;
+- suivre les comptes, transactions et flux;
+- controler la qualite des donnees locales;
+- importer des donnees Bankin et pouvoir annuler un import;
+- suivre le portefeuille, les prix et les devises;
+- projeter des trajectoires deterministes, probabilistes et de stress;
+- naviguer entre une vue famille et une vue personne.
 
-- Combien vaut mon patrimoine aujourd'hui ?
-- Qu'est-ce qui a changé depuis la dernière période ?
-- Quelles données doivent être corrigées ou mises à jour ?
-- Où vais-je si ma trajectoire continue ?
+Le premier ecran reste l'app utilisable, pas une page marketing.
 
-L'objectif n'est pas d'ajouter plus de KPI, mais de rendre les KPI existants plus lisibles, plus actionnables et plus faciles à maintenir.
-
-## Architecture cible
-
-Repo cible proposé:
+## Architecture actuelle
 
 ```text
 patrimoine-app/
-  app/                      Routes Next.js
-  components/               UI réutilisable
-  features/                 Domaines produit
-    dashboard/
-    accounts/
-    cashflow/
-    portfolio/
-    imports/
-    projections/
-    data-quality/
+  app/                    Routes Next.js dynamiques
+  components/             Shell, navigation, dialog, chart frame, scope switcher
+  features/
+    accounts/             Comptes, detail compte, actions CRUD
+    cashflow/             Flux et indicateurs revenus/depenses/epargne
+    dashboard/            Vue d'ensemble
+    data-quality/         Diagnostics et score qualite
+    imports/              Bankin, rollback, mapping categories, sync marche
+    portfolio/            Actifs, operations, prix, FX, valorisation
+    projections/          Trajectoire, Monte Carlo, stress, presets, credits
+    scope/                Donnees du selecteur famille/personne
+    transactions/         Liste, filtres et actions CRUD
   lib/
-    db/                     SQLite, migrations, repositories
-    domain/                 Logique métier TypeScript (ex: projections)
-    utils/
-  scripts/                  Outils locaux (script Python de synchronisation yfinance/pytr)
-  data/                     DB locale ignorée par Git
-  docs/                     Décisions, specs, mapping legacy
+    db/                   Client SQLite, migrations, schema SQL
+    domain/               Calculs metier testes
+    legacy/               Adaptateurs explicites vers Python
+  scripts/                Migration, seed demo, sync marche Python
+  src-tauri/              Boilerplate optionnel pour packaging futur
 ```
 
-La structure doit rester volontairement plate. Si un dossier ne sert pas tout de suite, il n'est pas créé.
+Le sens de dependance attendu reste:
 
-## Stratégie Python
+```text
+app/ and components/ -> features/ -> lib/domain/ -> lib/db/
+```
 
-Python est conservé de manière très ciblée pour ce qu'il fait le mieux et ce qui est difficile à réécrire en TypeScript : la récupération automatique de données externes (web-scraping Yahoo Finance, WebSocket privé Trade Republic).
+## Routes produit
 
-Rôle exclusif de Python :
+| Route           | Etat actuel | Role                                                               |
+| --------------- | ----------- | ------------------------------------------------------------------ |
+| `/`             | livre       | Dashboard patrimoine, allocation, flux recents, alertes qualite    |
+| `/comptes`      | livre       | Liste des comptes, creation, edition, suppression                  |
+| `/comptes/[id]` | livre       | Detail compte, solde et operations recentes                        |
+| `/transactions` | livre       | Transactions filtrables, creation, edition, suppression            |
+| `/flux`         | livre       | Revenus, depenses, epargne, categories et visualisations           |
+| `/portefeuille` | livre       | Positions, transactions boursieres, prix, FX, diagnostics          |
+| `/projections`  | livre       | Deterministe, Monte Carlo, stress tests, credits et presets        |
+| `/donnees`      | livre       | Qualite, imports Bankin, rollback, mapping categories, sync marche |
 
-- Un script de synchronisation local (`scripts/sync_market_data.py`) qui utilise `yfinance` pour les cours de marché/FX et `pytr` pour l'authentification/import Trade Republic.
-- Ce script écrit directement les prix, taux et transactions TR dans la base SQLite commune `patrimoine.db`.
-- Next.js lance ce script en arrière-plan à la demande (via un processus enfant) sans avoir besoin d'API web intermédiaire ou de serveur FastAPI.
+Toutes les routes lisent le scope actif via `scope` dans l'URL.
 
-Porté à 100% en TypeScript :
+## Modele de donnees
 
-- Le moteur de projection (déterministe et Monte Carlo).
-- Tous les calculs d'indicateurs de performance et de risque de portefeuille.
-- La génération des tableaux d'amortissement de crédit.
+Tables principales:
 
-## Domaines produit à reconstruire
+- `persons`
+- `accounts`
+- `transactions`
+- `import_batches`
+- `import_rows`
+- `category_mappings`
+- `credits`
+- `simulation_preset_settings`
+- `assets`
+- `prices`
+- `fx_rates`
 
-### 1. Vue d'ensemble
+Les montants sont stockes en centimes. Les transactions portent un `direction` (`inflow` ou `outflow`) et peuvent aussi porter des champs de portefeuille (`transaction_type`, `asset_id`, `quantity`, `unit_price_cents`, `fees_cents`).
 
-Premier écran de l'app.
+## Strategie Python
 
-Contenu prioritaire:
+Python n'est plus un runtime applicatif general. Il est conserve uniquement pour les integrations legacy qui ne justifient pas encore un port TypeScript.
 
-- patrimoine net
-- variation récente
-- allocation par grande classe d'actifs
-- liquidités
-- crédits restants
-- cashflow récent
-- alertes de données
-- dernière mise à jour
+Etat actuel:
 
-But: comprendre la situation en moins de 10 secondes.
-
-### 2. Comptes
-
-Remplace la dispersion actuelle des panels.
-
-Regroupe:
-
-- comptes bancaires
-- bourse
-- immobilier
-- crédits
-- private equity
-- entreprises
-
-Chaque compte doit avoir:
-
-- solde ou valorisation
-- historique
-- transactions ou événements
-- données manquantes
-- actions disponibles
-
-### 3. Flux
-
-Regroupe revenus, dépenses, épargne, Sankey et tendances, calculés 100% dynamiquement à la volée à partir de la table `transactions`. Aucune table d'agrégation `depenses` ou `revenus`.
-
-Priorité:
-
-- évolution mensuelle
-- taux d'épargne historique
-- revenus passifs (dividendes/intérêts)
-- répartition catégorielle et diagramme Sankey
-- anomalies (transactions non catégorisées)
-- anomalies ou mois incomplets
-
-### 4. Portefeuille
-
-Vue dédiée aux actifs de marché.
-
-Contenu:
-
-- positions
-- allocation
-- performance
-- devises
-- historiques de prix
-- analyses avancées dans un onglet secondaire
-
-### 5. Projections
-
-Moteur de calcul unifié écrit en TypeScript (`lib/domain/projections.ts`), offrant deux modes de simulation exécutés instantanément dans le serveur/navigateur Next.js :
-
-- **Trajectoire** : Projection déterministe linéaire (scénario principal).
-- **Simulation** : Simulation stochastique Monte Carlo et stress-tests paramétrables.
-
-### 6. Données
-
-Espace de confiance.
-
-Contenu:
-
-- imports Bankin
-- historique des imports
-- rollback
-- mapping des catégories
-- qualité des données
-- prix/tickers manquants
-- FX manquants
-- snapshots
+- `scripts/sync_market_data.py` synchronise les prix et FX vers SQLite.
+- `lib/legacy/sync-market-data.ts` execute ce script depuis une server action.
+- Les projections, le cashflow, le dashboard, la qualite de donnees et le portefeuille sont calcules en TypeScript.
 
 ## Connexion bancaire
 
-Ce n'est pas la première brique.
+La strategie court terme reste l'import Bankin:
 
-Avant de brancher un agrégateur bancaire, il faut isoler le concept de source de données.
+- preview CSV cote UI;
+- parsing TypeScript avec `csv-parse`;
+- dedoublonnage par empreinte normalisee;
+- batch d'import historise;
+- rollback des transactions d'un batch;
+- mapping editable des categories Bankin vers categories internes.
 
-Connecteurs cibles:
+Une API bancaire directe reste hors scope tant que l'app doit rester locale-first.
 
-- Bankin CSV manuel
-- Trade Republic
-- saisie manuelle
-- futur connecteur bancaire API
+## Roadmap
 
-Interface conceptuelle:
+### Livre
 
-```text
-DataSource
-  preview()
-  normalize()
-  validate()
-  import()
-  rollback()
-```
+- Socle Next.js + SQLite.
+- Shell applicatif et navigation dense.
+- Dashboard patrimoine.
+- Import Bankin avec rollback.
+- Mapping categories Bankin.
+- Diagnostics de qualite transverses.
+- Comptes et transactions CRUD.
+- Detail compte.
+- Portefeuille avec valorisation, prix, FX et alertes de calcul.
+- Projections deterministes, Monte Carlo et stress.
+- Credits et presets de simulation.
+- Scopes famille/personne.
+- Sync marche via adaptateur legacy Python.
+- Checks locaux: format, lint, knip, tests, build.
 
-Quand la connexion bancaire arrive, elle remplace ou complète Bankin sans casser le reste.
+### A stabiliser
 
-## Roadmap globale
+- Remplacer les derniers `alert()` / `confirm()` natifs par des composants UI coherents.
+- Ameliorer les workflows mobile/tablette des grands ecrans data.
+- Ajouter plus de tests autour des queries portfolio/projections et des server actions restantes.
+- Rendre le nombre de mois du flux vraiment pilotable cote donnees.
+- Documenter plus finement le format CSV Bankin accepte.
+- Decider si `src-tauri/` reste un prototype ou devient une cible de packaging maintenue.
 
-### Phase 0 - Cadrage
+### Plus tard
 
-Livrables:
-
-- choix du nom du nouveau repo
-- choix exact de la stack
-- mapping des fonctionnalités existantes
-- priorisation MVP
-- décision sur la conservation temporaire de Python
-
-Résultat attendu: on sait ce qu'on construit en premier et ce qu'on reporte.
-
-### Phase 1 - Socle technique
-
-Livrables:
-
-- nouveau repo Next.js
-- TypeScript strict
-- SQLite local
-- migrations
-- design system minimal
-- layout principal
-- données de démonstration ou copie anonymisée
-- scripts de lancement
-
-Résultat attendu: app locale lancée en une commande, avec une page vide mais structurée.
-
-### Phase 2 - Dashboard MVP
-
-Livrables:
-
-- lecture DB
-- synthèse patrimoine
-- allocation
-- cashflow 12 mois
-- variation récente
-- alertes de données basiques
-
-Résultat attendu: la nouvelle app apporte déjà plus de clarté que l'ancienne UI.
-
-### Phase 3 - Import Bankin propre
-
-Livrables:
-
-- upload CSV
-- preview
-- validation
-- mapping
-- commit en DB
-- historique import
-- rollback
-
-Résultat attendu: l'import manuel devient fluide et fiable, même avant connexion bancaire.
-
-### Phase 4 - Comptes et transactions
-
-Livrables:
-
-- liste des comptes
-- détail compte
-- transactions
-- édition simple
-- catégories
-- filtres
-- recherche
-
-Résultat attendu: l'app devient utilisable au quotidien.
-
-### Phase 5 - Projections
-
-Livrables:
-
-- Implémentation du moteur de projection unifié en TypeScript (`lib/domain/projections.ts`) gérant le déterministe et le Monte Carlo.
-- Écran Trajectoire (scénario principal).
-- Écran Simulation (Monte Carlo & scénarios).
-- Formulaires de sauvegarde des hypothèses de rendement et d'inflation en base.
-
-Résultat attendu: Des simulations interactives instantanées s'exécutant entièrement en TypeScript sans dépendance runtime Python.
-
-### Phase 6 - Portefeuille et analytics
-
-Livrables:
-
-- positions
-- performance
-- prix
-- FX
-- analyses avancées
-- diagnostics des données de marché
-
-Résultat attendu: les capacités bourse existantes sont réintégrées proprement.
-
-### Phase 7 - Desktop optionnel
-
-Livrables:
-
-- évaluation Tauri
-- build macOS
-- gestion du lancement local
-- choix packaging
-
-Résultat attendu: seulement si l'app navigateur locale est validée.
+- Import/export utilisateur.
+- Sauvegarde locale chiffree.
+- Regles de categorisation plus riches.
+- Analyse de performance portefeuille plus avancee.
+- Packaging desktop complet si le wrapper Chrome App ne suffit plus.
 
 ## Risques principaux
 
-### Usine à gaz
+### Complexite excessive
 
-Risque: multiplier les runtimes et les couches.
+Risque: transformer l'app locale en plateforme trop large.
 
-Garde-fous:
+Garde-fou: chaque nouvelle fonctionnalite doit s'ancrer dans un workflow existant et respecter les frontieres `features/`, `lib/domain/`, `lib/db/`.
 
-- pas de FastAPI au départ
-- pas de Tauri au départ
-- pas d'API externe avant le pipeline d'import propre
-- pas de migration totale Python dès le début
+### Donnees personnelles
 
-### Rewrite infini
+Risque: commit accidentel de base locale, imports ou exports financiers.
 
-Risque: vouloir tout refaire avant d'avoir un écran utile.
+Garde-fou: garder les donnees locales ignorees par Git et verifier le diff avant chaque commit.
 
-Garde-fous:
+### Perte de fiabilite metier
 
-- dashboard en premier
-- imports ensuite
-- projections plus tard
-- garder l'ancien projet comme référence tant que nécessaire
+Risque: diverger silencieusement du legacy sur les metriques importantes.
 
-### Perte de fiabilité métier
+Garde-fou: maintenir `docs/legacy-parity-checklist.md` et ajouter des tests `lib/domain`.
 
-Risque: casser des calculs déjà validés.
+### UI dense mais fragile
 
-Garde-fous:
+Risque: ecrans riches difficiles a maintenir.
 
-- tests de parité sur les métriques clés
-- comparaison ancien/nouveau sur une même DB
-- portage progressif
-
-### UI jolie mais superficielle
-
-Risque: faire une belle interface qui ne résout pas le vrai usage.
-
-Garde-fous:
-
-- prioriser les workflows quotidiens
-- afficher les incertitudes de données
-- réduire le bruit
-- faire des écrans denses mais lisibles
+Garde-fou: extraire les sections lourdes en composants locaux et verifier les grands ecrans apres chaque evolution.
 
 ## Definition of done du pivot
 
-Le pivot est réussi quand:
+Le pivot est considere effectif tant que:
 
-- la nouvelle app se lance en une commande
-- le dashboard est plus clair que l'ancienne app
-- l'import Bankin est plus simple qu'avant
-- les données restent locales
-- les métriques clés correspondent à l'ancien moteur
-- le code reste compréhensible
-- Python n'est plus un passage obligé pour les fonctionnalités simples
-- le projet peut évoluer vers Tauri sans réécriture majeure
+- l'app se lance avec `npm run dev`;
+- la base locale se migre avec `npm run db:migrate`;
+- le seed demo fonctionne avec `npm run db:seed`;
+- les ecrans principaux sont utilisables sans donnees externes;
+- les calculs critiques sont testes en TypeScript;
+- les checks projet passent avant livraison.
