@@ -3,7 +3,12 @@ import type Database from 'better-sqlite3';
 import { getDb } from '../../lib/db/client';
 import { migrateDatabase } from '../../lib/db/migrations';
 
-import { parseBankinCsv, type BankinParseResult, type BankinTransaction } from './bankin-parser';
+import {
+  parseBankinCsv,
+  type BankinCategoryMapping,
+  type BankinParseResult,
+  type BankinTransaction,
+} from './bankin-parser';
 
 export type BankinPreview = {
   parsed: number;
@@ -25,7 +30,12 @@ export type BankinRollbackResult = {
 };
 
 export function previewBankinCsv(csv: string): BankinPreview {
-  const parsed = parseBankinCsv(csv);
+  migrateDatabase();
+  return previewBankinCsvWithDb(getDb(), csv);
+}
+
+export function previewBankinCsvWithDb(db: Database.Database, csv: string): BankinPreview {
+  const parsed = parseBankinCsv(csv, getBankinCategoryMappings(db));
 
   return {
     parsed: parsed.rows.length,
@@ -51,7 +61,7 @@ export function importBankinCsvWithDb(
   csv: string,
   filename: string | null = null
 ): BankinImportResult {
-  const parsed = parseBankinCsv(csv);
+  const parsed = parseBankinCsv(csv, getBankinCategoryMappings(db));
   const personId = ensureDefaultPerson(db);
   const existingFingerprints = getExistingFingerprints(db);
   const importRows = parsed.rows.filter((row) => !existingFingerprints.has(row.fingerprint));
@@ -212,4 +222,27 @@ function getExistingFingerprints(db: Database.Database): Set<string> {
     normalized_hash: string;
   }>;
   return new Set(rows.map((row) => row.normalized_hash));
+}
+
+function getBankinCategoryMappings(db: Database.Database): BankinCategoryMapping[] {
+  const rows = db
+    .prepare(
+      `
+      SELECT source_category, source_parent_category, target_category
+      FROM category_mappings
+      WHERE source = 'bankin'
+      ORDER BY source_parent_category, source_category
+    `
+    )
+    .all() as Array<{
+    source_category: string;
+    source_parent_category: string;
+    target_category: string;
+  }>;
+
+  return rows.map((row) => ({
+    sourceCategory: row.source_category,
+    sourceParentCategory: row.source_parent_category,
+    targetCategory: row.target_category,
+  }));
 }

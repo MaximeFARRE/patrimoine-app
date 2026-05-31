@@ -54,10 +54,21 @@ CREATE TABLE IF NOT EXISTS import_rows (
   transaction_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL
 );
 
+CREATE TABLE IF NOT EXISTS category_mappings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source TEXT NOT NULL,
+  source_category TEXT NOT NULL,
+  source_parent_category TEXT NOT NULL DEFAULT '',
+  target_category TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(source, source_category, source_parent_category)
+);
+
 CREATE INDEX IF NOT EXISTS idx_accounts_person_id ON accounts(person_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_person_date ON transactions(person_id, booked_at);
 CREATE INDEX IF NOT EXISTS idx_transactions_account_date ON transactions(account_id, booked_at);
 CREATE INDEX IF NOT EXISTS idx_import_rows_batch ON import_rows(import_batch_id);
+CREATE INDEX IF NOT EXISTS idx_category_mappings_source ON category_mappings(source);
 
 CREATE TABLE IF NOT EXISTS credits (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,

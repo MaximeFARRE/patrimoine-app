@@ -23,6 +23,12 @@ export type BankinTransaction = {
   raw: Record<string, string>;
 };
 
+export type BankinCategoryMapping = {
+  sourceCategory: string;
+  sourceParentCategory: string;
+  targetCategory: string;
+};
+
 export type BankinParseResult = {
   rows: BankinTransaction[];
   skippedRows: number;
@@ -30,7 +36,10 @@ export type BankinParseResult = {
   categories: string[];
 };
 
-export function parseBankinCsv(csv: string): BankinParseResult {
+export function parseBankinCsv(
+  csv: string,
+  categoryMappings: ReadonlyArray<BankinCategoryMapping> = []
+): BankinParseResult {
   const delimiter = detectDelimiter(csv);
   const records = parse(csv, {
     bom: true,
@@ -51,7 +60,7 @@ export function parseBankinCsv(csv: string): BankinParseResult {
   let skippedRows = 0;
 
   for (const record of records) {
-    const normalized = normalizeBankinRecord(record);
+    const normalized = normalizeBankinRecord(record, categoryMappings);
 
     if (!normalized) {
       skippedRows += 1;
@@ -89,7 +98,10 @@ function assertRequiredColumns(record: Record<string, string>): void {
   }
 }
 
-function normalizeBankinRecord(record: Record<string, string>): BankinTransaction | null {
+function normalizeBankinRecord(
+  record: Record<string, string>,
+  categoryMappings: ReadonlyArray<BankinCategoryMapping>
+): BankinTransaction | null {
   const date = parseDate(record.Date);
   const amountCents = parseAmountCents(record.Amount);
 
@@ -103,7 +115,7 @@ function normalizeBankinRecord(record: Record<string, string>): BankinTransactio
   const parentCategoryName = cleanText(record['Parent Category Name']);
   const direction = amountCents > 0 ? 'inflow' : 'outflow';
   const absoluteAmountCents = Math.abs(amountCents);
-  const finalCategory = mapBankinCategory(parentCategoryName, categoryName);
+  const finalCategory = mapBankinCategory(parentCategoryName, categoryName, categoryMappings);
   const isInternalTransfer = isProbableInternalTransfer(
     parentCategoryName,
     categoryName,
@@ -156,7 +168,20 @@ function cleanText(value: string | undefined): string {
   return String(value ?? '').trim();
 }
 
-function mapBankinCategory(parentCategory: string, category: string): string {
+function mapBankinCategory(
+  parentCategory: string,
+  category: string,
+  categoryMappings: ReadonlyArray<BankinCategoryMapping>
+): string {
+  const explicitMapping = categoryMappings.find(
+    (mapping) =>
+      mapping.sourceCategory === category && mapping.sourceParentCategory === parentCategory
+  );
+
+  if (explicitMapping) {
+    return explicitMapping.targetCategory;
+  }
+
   if (['Économies', 'Emprunt', 'Virements internes'].includes(category)) {
     return 'Flux financiers';
   }

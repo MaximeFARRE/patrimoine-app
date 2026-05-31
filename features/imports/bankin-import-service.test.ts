@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   importBankinCsvWithDb,
   previewBankinCsv,
+  previewBankinCsvWithDb,
   rollbackImportBatchWithDb,
 } from './bankin-import-service';
 
@@ -46,6 +47,27 @@ describe('bankin import service', () => {
     expect(batches).toEqual([
       { source: 'bankin', row_count: 2 },
       { source: 'bankin', row_count: 0 },
+    ]);
+  });
+
+  it('uses stored category mappings during preview and import', () => {
+    const db = createTestDb();
+    db.prepare(
+      `
+      INSERT INTO category_mappings(source, source_category, source_parent_category, target_category)
+      VALUES ('bankin', 'Supermarché / Épicerie', 'Alimentation et restau.', 'Alimentation familiale')
+      `
+    ).run();
+
+    const preview = previewBankinCsvWithDb(db, csv);
+    const imported = importBankinCsvWithDb(db, csv, 'bankin.csv');
+    const rows = db.prepare('SELECT label, category FROM transactions ORDER BY booked_at').all();
+
+    expect(preview.categories).toEqual(['Alimentation familiale', 'Salaire']);
+    expect(imported.categories).toEqual(['Alimentation familiale', 'Salaire']);
+    expect(rows).toEqual([
+      { label: 'Salaire', category: 'Salaire' },
+      { label: 'Supermarche', category: 'Alimentation familiale' },
     ]);
   });
 
