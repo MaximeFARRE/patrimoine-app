@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 
 import { getDb } from '../../lib/db/client';
 import { migrateDatabase } from '../../lib/db/migrations';
+import { syncMarketData } from '../../lib/legacy/sync-market-data';
 import { rollbackImportBatch } from './bankin-import-service';
 
 export async function rollbackImportBatchAction(formData: FormData) {
@@ -50,4 +51,17 @@ export async function saveBankinCategoryMappingAction(formData: FormData) {
     .run(sourceCategory, sourceParentCategory, targetCategory);
 
   revalidatePath('/donnees');
+}
+
+export async function syncMarketDataAction() {
+  const result = await syncMarketData();
+
+  if (!result.success) {
+    throw new Error(result.error || 'Erreur lors de la synchronisation.');
+  }
+
+  revalidatePath('/donnees');
+  revalidatePath('/portefeuille');
+  revalidatePath('/');
+  revalidatePath('/projections');
 }

@@ -6,6 +6,7 @@ import {
   saveBankinCategoryMappingAction,
 } from '@/features/imports/actions';
 import { BankinImportClient } from '@/features/imports/bankin-import-client';
+import { SyncMarketButton } from './sync-market-button';
 import {
   getBankinCategoryMappings,
   getRecentImportBatches,
@@ -53,6 +54,11 @@ export function DataPage() {
         />
         <QualityMetric label="Details mineurs" value={String(summary.lowCount)} tone="low" />
       </section>
+
+      {/* Synchroniser les cours */}
+      <div className="mt-6">
+        <SyncMarketButton />
+      </div>
 
       <section className="mt-6 rounded-lg border border-slate-200 bg-white">
         <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-4 md:flex-row md:items-center md:justify-between">
