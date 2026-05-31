@@ -1,5 +1,7 @@
 # Parité Métriques Legacy vs V2
 
+Derniere mise a jour: 2026-05-31
+
 Ce document dresse l'état des lieux et la comparaison des 10 métriques clés calculées dans l'ancienne application PyQt/Python (V1) par rapport à la nouvelle application Next.js/TypeScript (V2).
 
 > [!NOTE]
@@ -21,6 +23,13 @@ Ce document dresse l'état des lieux et la comparaison des 10 métriques clés c
 | 8   | **PnL marché / FX**           | `services/portfolio.py`         | `lib/domain/portfolio.ts`                               | `typescript` | Décomposition par rapport au coût d'origine             |
 | 9   | **Projection déterministe**   | `services/projections.py`       | `lib/domain/projections.ts`                             | `typescript` | Multi-buckets avec inflation et échéancier de dette     |
 | 10  | **Monte Carlo / stress**      | `services/prevision_engines/*`  | `lib/domain/projections.ts`                             | `typescript` | Moteur statistique porté en TypeScript (sans Python)    |
+
+## Portee V2 actuelle
+
+- Les calculs s'appliquent au scope actif: famille complete ou personne selectionnee.
+- Les routes principales passent par `getScopeSelectorData` et les queries filtrent avec `DataScope` lorsque le domaine porte des donnees par personne.
+- Les diagnostics de qualite ne remplacent pas les metriques legacy, mais ils sont devenus une couche de controle transverse indispensable avant interpretation des chiffres.
+- La synchronisation des prix/FX reste un adaptateur legacy Python (`scripts/sync_market_data.py`) appele depuis Next.js; les calculs portefeuille restent TypeScript.
 
 ---
 
@@ -53,6 +62,8 @@ Ce document dresse l'état des lieux et la comparaison des 10 métriques clés c
   - Dans la V2, le cash détenu dans les comptes de courtage (`brokerage`) n'est pas extrait pour être ajouté aux liquidités ; il reste consolidé dans la valeur totale du compte et est donc classifié sous `investedAssetsCents`.
   - La V2 simplifie la classification en s'appuyant uniquement sur le type de compte défini en base.
 - **Décision** : Conserver la logique V2. Le classement des liquidités de courtage au sein des actifs investis est une pratique standard de gestion patrimoniale et évite une complexité d'extraction transactionnelle superflue.
+
+---
 
 ---
 
@@ -111,6 +122,8 @@ Ce document dresse l'état des lieux et la comparaison des 10 métriques clés c
 
 ---
 
+---
+
 ### 7. Valorisation portefeuille
 
 - **Source Legacy (V1)** : `services/portfolio.py` (`compute_positions_v1`), calculée par :  
@@ -121,6 +134,8 @@ Ce document dresse l'état des lieux et la comparaison des 10 métriques clés c
 - **Écart connu** :
   - **Sécurité** : Si le prix ou le taux de change d'une ligne est manquant, la V2 n'attribue pas la valeur `0` par défaut (ce qui faussait le calcul de la valorisation globale du portefeuille), mais lève un indicateur `isValuationCalculable = false`. La page UI affiche alors des indicateurs clairs (`--` ou "non calculable") et liste des alertes de qualité.
 - **Décision** : Conserver la logique V2, qui améliore drastiquement la fiabilité et la transparence des chiffres affichés à l'utilisateur.
+
+---
 
 ---
 
@@ -138,6 +153,8 @@ Ce document dresse l'état des lieux et la comparaison des 10 métriques clés c
   - **Calcul du taux de change moyen** : La V1 calcule un taux moyen d'achat historique (`fx_avg_buy`). La V2 simplifie la décomposition en appliquant le taux de change actuel sur le gain latent native, attribuant l'effet de change sur la plus-value boursière au marché et isolant le risque de change uniquement sur le capital d'origine.
   - La formule V2 est beaucoup plus robuste et évite les divisions par zéro ou les incohérences lorsque les taux de change historiques d'achat sont incomplets en base de données.
 - **Décision** : Conserver la formule V2. Elle offre une excellente stabilité de calcul tout en séparant fidèlement la performance de l'actif sous-jacent et les fluctuations de devises sur le capital investi.
+
+---
 
 ---
 
@@ -161,3 +178,46 @@ Ce document dresse l'état des lieux et la comparaison des 10 métriques clés c
   - **Performance** : La V2 effectue l'intégralité du calcul statistique côté client (JavaScript compilé), éliminant le besoin de démarrer un processus Python ou un service tiers.
   - Les algorithmes statistiques (décomposition matricielle de Cholesky, transformation de Box-Muller pour les tirages normaux) ont été portés directement en TypeScript avec une totale fidélité mathématique par rapport à l'implémentation originale en Python.
 - **Décision** : Conserver la V2. Elle préserve les fonctionnalités avancées de simulation probabiliste et de stress-tests (krach boursier, baisse immobilière, chômage) en garantissant un fonctionnement 100% local, rapide et sans dépendance à Python en production.
+
+---
+
+## Controle qualite associe
+
+La V1 produisait certaines alertes de facon implicite ou dispersee. La V2 centralise ces controles dans `lib/domain/data-quality.ts`.
+
+| Controle V2                    | Impact metrique                           |
+| ------------------------------ | ----------------------------------------- |
+| Transactions sans categorie    | Cashflow, taux d'epargne, revenus passifs |
+| Comptes sans operation recente | Patrimoine net, liquidites, dette         |
+| Actifs sans prix               | Valorisation portefeuille, allocation     |
+| Prix de marche anciens         | Valorisation portefeuille, PnL            |
+| Taux FX manquants              | Valorisation portefeuille, PnL FX         |
+| Historique cashflow incomplet  | Cashflow, taux d'epargne, projections     |
+| Credits sans contrat detaille  | Dette restante, projections               |
+| Imports absents ou anciens     | Fraicheur globale des donnees             |
+
+Ces alertes doivent etre traitees comme des preconditions de confiance: un chiffre peut etre calculable tout en etant moins fiable si une alerte de qualite le concerne.
+
+## Tests de reference V2
+
+Les tests de domaine et services couvrent actuellement:
+
+- `lib/domain/dashboard.test.ts`
+- `lib/domain/cashflow.test.ts`
+- `lib/domain/data-quality.test.ts`
+- `lib/domain/portfolio.test.ts`
+- `lib/domain/projections.test.ts`
+- `features/imports/bankin-parser.test.ts`
+- `features/imports/bankin-import-service.test.ts`
+- `features/accounts/actions.test.ts`
+- `features/accounts/queries.test.ts`
+- `features/imports/actions.test.ts`
+- `features/imports/queries.test.ts`
+- `features/scope/queries.test.ts`
+- `features/transactions/actions.test.ts`
+
+Prochaines zones a renforcer:
+
+- queries portefeuille;
+- queries/actions projections;
+- workflows UI d'import et rollback si un outil e2e est ajoute.
