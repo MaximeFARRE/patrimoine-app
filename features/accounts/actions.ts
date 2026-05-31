@@ -46,3 +46,33 @@ export async function deleteAccountAction(accountId: number) {
   revalidatePath('/transactions');
   revalidatePath('/');
 }
+
+export async function updateAccountAction(accountId: number, formData: FormData) {
+  const name = (formData.get('name') as string)?.trim();
+  const accountType = formData.get('accountType') as string;
+  const institution = (formData.get('institution') as string)?.trim();
+  const openingBalance = Number(formData.get('openingBalance') || 0);
+  const currency = ((formData.get('currency') as string) || 'EUR').trim().toUpperCase();
+
+  if (!name || !accountType) {
+    throw new Error('Le nom et le type de compte sont obligatoires.');
+  }
+
+  const db = getDb();
+  const openingBalanceCents = Math.round(openingBalance * 100);
+
+  db.prepare(
+    `
+    UPDATE accounts
+    SET name = ?, account_type = ?, institution = ?, currency = ?, opening_balance_cents = ?
+    WHERE id = ?
+    `
+  ).run(name, accountType, institution || null, currency, openingBalanceCents, accountId);
+
+  revalidatePath('/comptes');
+  revalidatePath(`/comptes/${accountId}`);
+  revalidatePath('/transactions');
+  revalidatePath('/flux');
+  revalidatePath('/');
+  revalidatePath('/projections');
+}

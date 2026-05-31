@@ -28,6 +28,8 @@ import {
 import { formatEuros, formatSignedEuros } from '@/lib/domain/format';
 import type { AccountDetailData } from './queries';
 import { DeleteAccountButton } from './delete-account-button';
+import { EditAccountButton } from './edit-account-button';
+import { EditTransactionButton } from '../transactions/edit-transaction-button';
 
 const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
   day: '2-digit',
@@ -51,7 +53,7 @@ interface AccountDetailPageProps {
 
 export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
   const router = useRouter();
-  const { account, transactions, monthlyBalances, qualityIssues } = initialData;
+  const { account, transactions, monthlyBalances, qualityIssues, accounts } = initialData;
 
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
 
@@ -110,7 +112,8 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
             <span className="font-semibold text-slate-700">{account.currency}</span>
           </p>
         </div>
-        <div>
+        <div className="flex items-center gap-2">
+          <EditAccountButton account={account} />
           <DeleteAccountButton
             accountId={account.id}
             accountName={account.name}
@@ -301,13 +304,16 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
                           </span>
                         </p>
                       </div>
-                      <p
-                        className={`shrink-0 text-sm font-semibold ${
-                          tx.direction === 'inflow' ? 'text-emerald-600' : 'text-slate-700'
-                        }`}
-                      >
-                        {formatSignedEuros(signedAmount)}
-                      </p>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <p
+                          className={`text-sm font-semibold ${
+                            tx.direction === 'inflow' ? 'text-emerald-600' : 'text-slate-700'
+                          }`}
+                        >
+                          {formatSignedEuros(signedAmount)}
+                        </p>
+                        <EditTransactionButton transaction={tx} accounts={accounts} />
+                      </div>
                     </div>
                   );
                 })

@@ -20,6 +20,7 @@ type TransactionRow = {
   category: string | null;
   direction: 'inflow' | 'outflow';
   amount_cents: number;
+  account_id: number;
   account_name: string;
   account_type: string;
 };
@@ -42,6 +43,7 @@ export type TransactionListItem = {
   category: string;
   direction: 'inflow' | 'outflow';
   amountCents: number;
+  accountId: number;
   accountName: string;
   accountType: string;
 };
@@ -102,6 +104,7 @@ export function getAccountsPageData(): AccountsPageData {
         transactions.category,
         transactions.direction,
         transactions.amount_cents,
+        transactions.account_id,
         accounts.name AS account_name,
         accounts.account_type
       FROM transactions
@@ -123,6 +126,7 @@ export function getAccountsPageData(): AccountsPageData {
       category: row.category ?? 'Non classe',
       direction: row.direction,
       amountCents: row.amount_cents,
+      accountId: row.account_id,
       accountName: row.account_name,
       accountType: row.account_type,
     })),
@@ -202,6 +206,7 @@ export type AccountDetailData = {
     description: string;
     severity: 'high' | 'medium' | 'low';
   }[];
+  accounts: { id: number; name: string }[];
 };
 
 export function getAccountDetailPageData(accountId: number): AccountDetailData | null {
@@ -249,6 +254,7 @@ export function getAccountDetailPageData(accountId: number): AccountDetailData |
         transactions.category,
         transactions.direction,
         transactions.amount_cents,
+        transactions.account_id,
         accounts.name AS account_name,
         accounts.account_type
       FROM transactions
@@ -266,6 +272,7 @@ export function getAccountDetailPageData(accountId: number): AccountDetailData |
     category: row.category ?? 'Non classe',
     direction: row.direction,
     amountCents: row.amount_cents,
+    accountId: row.account_id,
     accountName: row.account_name,
     accountType: row.account_type,
   }));
@@ -351,6 +358,11 @@ export function getAccountDetailPageData(accountId: number): AccountDetailData |
     });
   }
 
+  const allAccounts = db.prepare('SELECT id, name FROM accounts ORDER BY name').all() as {
+    id: number;
+    name: string;
+  }[];
+
   return {
     account: {
       id: accountRow.id,
@@ -366,5 +378,6 @@ export function getAccountDetailPageData(accountId: number): AccountDetailData |
     transactions,
     monthlyBalances,
     qualityIssues,
+    accounts: allAccounts,
   };
 }
