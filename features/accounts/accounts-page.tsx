@@ -1,4 +1,5 @@
 import { ArrowDownRight, ArrowUpRight, Landmark, WalletCards } from 'lucide-react';
+import Link from 'next/link';
 
 import {
   getAccountsPageData,
@@ -116,7 +117,12 @@ function AccountRow({ account }: { account: AccountListItem }) {
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <Landmark aria-hidden="true" className="size-4 text-slate-400" />
-          <p className="font-semibold text-slate-950">{account.name}</p>
+          <Link
+            href={`/comptes/${account.id}`}
+            className="font-semibold text-slate-950 hover:underline transition"
+          >
+            {account.name}
+          </Link>
           <span className="rounded bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600">
             {accountTypeLabels[account.type] ?? account.type}
           </span>

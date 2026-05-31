@@ -7,9 +7,11 @@ import { deleteAccountAction } from './actions';
 export function DeleteAccountButton({
   accountId,
   accountName,
+  onSuccess,
 }: {
   accountId: number;
   accountName: string;
+  onSuccess?: () => void;
 }) {
   const [isPending, setIsPending] = useState(false);
 
@@ -25,6 +27,7 @@ export function DeleteAccountButton({
     setIsPending(true);
     try {
       await deleteAccountAction(accountId);
+      onSuccess?.();
     } catch {
       alert('Erreur de suppression du compte');
     } finally {
