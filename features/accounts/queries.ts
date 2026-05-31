@@ -1,5 +1,5 @@
-import { getDb } from '@/lib/db/client';
-import { migrateDatabase } from '@/lib/db/migrations';
+import { getDb } from '../../lib/db/client';
+import { migrateDatabase } from '../../lib/db/migrations';
 
 type AccountRow = {
   id: number;
@@ -169,4 +169,202 @@ function computeTotals(accounts: AccountListItem[]): AccountsPageData['totals'] 
       debtCents: 0,
     }
   );
+}
+
+function daysBetween(startDate: string, endDate: string): number {
+  const start = Date.parse(`${startDate.slice(0, 10)}T00:00:00.000Z`);
+  const end = Date.parse(`${endDate.slice(0, 10)}T00:00:00.000Z`);
+
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    return 0;
+  }
+
+  return Math.floor((end - start) / 86_400_000);
+}
+
+export type AccountDetailData = {
+  account: {
+    id: number;
+    name: string;
+    type: string;
+    currency: string;
+    institution: string | null;
+    openingBalanceCents: number;
+    balanceCents: number;
+    transactionCount: number;
+    latestTransactionDate: string | null;
+  };
+  transactions: TransactionListItem[];
+  monthlyBalances: { month: string; balanceCents: number }[];
+  qualityIssues: {
+    id: string;
+    title: string;
+    description: string;
+    severity: 'high' | 'medium' | 'low';
+  }[];
+};
+
+export function getAccountDetailPageData(accountId: number): AccountDetailData | null {
+  migrateDatabase();
+  const db = getDb();
+
+  const accountRow = db
+    .prepare(
+      `
+      SELECT
+        accounts.id,
+        accounts.name,
+        accounts.account_type,
+        accounts.currency,
+        accounts.institution,
+        accounts.opening_balance_cents,
+        COALESCE(SUM(
+          CASE transactions.direction
+            WHEN 'inflow' THEN transactions.amount_cents
+            WHEN 'outflow' THEN -transactions.amount_cents
+            ELSE 0
+          END
+        ), 0) AS transaction_balance_cents,
+        COUNT(transactions.id) AS transaction_count,
+        MAX(transactions.booked_at) AS latest_transaction_date
+      FROM accounts
+      LEFT JOIN transactions ON transactions.account_id = accounts.id
+      WHERE accounts.id = ?
+      GROUP BY accounts.id
+    `
+    )
+    .get(accountId) as AccountRow | undefined;
+
+  if (!accountRow) {
+    return null;
+  }
+
+  const txRows = db
+    .prepare(
+      `
+      SELECT
+        transactions.id,
+        transactions.booked_at,
+        transactions.label,
+        transactions.category,
+        transactions.direction,
+        transactions.amount_cents,
+        accounts.name AS account_name,
+        accounts.account_type
+      FROM transactions
+      JOIN accounts ON accounts.id = transactions.account_id
+      WHERE transactions.account_id = ?
+      ORDER BY transactions.booked_at DESC, transactions.id DESC
+    `
+    )
+    .all(accountId) as TransactionRow[];
+
+  const transactions: TransactionListItem[] = txRows.map((row) => ({
+    id: row.id,
+    bookedAt: row.booked_at,
+    label: row.label,
+    category: row.category ?? 'Non classe',
+    direction: row.direction,
+    amountCents: row.amount_cents,
+    accountName: row.account_name,
+    accountType: row.account_type,
+  }));
+
+  // Find anchor month (latest transaction month or current month)
+  const lastTxDate = transactions[0]?.bookedAt;
+  const anchorMonth = lastTxDate ? lastTxDate.slice(0, 7) : new Date().toISOString().slice(0, 7);
+
+  // Generate 12 months ending at anchorMonth
+  const months: string[] = [];
+  const [anchorYear, anchorMonthNum] = anchorMonth.split('-').map(Number);
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(Date.UTC(anchorYear, anchorMonthNum - 1 - i, 1));
+    months.push(d.toISOString().slice(0, 7));
+  }
+
+  const monthlyBalances = months.map((m) => {
+    const balanceCents = transactions.reduce((acc, tx) => {
+      if (tx.bookedAt.slice(0, 7) <= m) {
+        return acc + (tx.direction === 'inflow' ? tx.amountCents : -tx.amountCents);
+      }
+      return acc;
+    }, accountRow.opening_balance_cents);
+
+    return {
+      month: m,
+      balanceCents,
+    };
+  });
+
+  const uncategorizedCount = transactions.filter(
+    (tx) => tx.category === 'Non classe' || tx.category === null || tx.category.trim() === ''
+  ).length;
+
+  const missingInstitution = !accountRow.institution || accountRow.institution.trim() === '';
+
+  const refDate = new Date().toISOString().slice(0, 10);
+  const isStale =
+    !accountRow.latest_transaction_date ||
+    daysBetween(accountRow.latest_transaction_date, refDate) > 60;
+
+  let isCreditWithoutContract = false;
+  if (accountRow.account_type === 'loan') {
+    const credit = db.prepare('SELECT 1 FROM credits WHERE account_id = ?').get(accountId);
+    isCreditWithoutContract = !credit;
+  }
+
+  const qualityIssues: AccountDetailData['qualityIssues'] = [];
+
+  if (uncategorizedCount > 0) {
+    qualityIssues.push({
+      id: 'uncategorized-transactions',
+      title: 'Opérations non classées',
+      description: `${uncategorizedCount} opération(s) n'ont pas de catégorie définie.`,
+      severity: 'high',
+    });
+  }
+
+  if (missingInstitution) {
+    qualityIssues.push({
+      id: 'accounts-without-institution',
+      title: 'Établissement manquant',
+      description: "L'établissement financier (institution) de ce compte n'est pas renseigné.",
+      severity: 'low',
+    });
+  }
+
+  if (isStale) {
+    qualityIssues.push({
+      id: 'stale-account',
+      title: 'Compte inactif',
+      description: "Aucune opération n'a été enregistrée sur ce compte depuis plus de 60 jours.",
+      severity: 'medium',
+    });
+  }
+
+  if (isCreditWithoutContract) {
+    qualityIssues.push({
+      id: 'credits-without-contract',
+      title: 'Contrat de crédit manquant',
+      description: "Ce compte de type crédit n'a pas de plan de remboursement détaillé configuré.",
+      severity: 'medium',
+    });
+  }
+
+  return {
+    account: {
+      id: accountRow.id,
+      name: accountRow.name,
+      type: accountRow.account_type,
+      currency: accountRow.currency,
+      institution: accountRow.institution,
+      openingBalanceCents: accountRow.opening_balance_cents,
+      balanceCents: accountRow.opening_balance_cents + (accountRow.transaction_balance_cents ?? 0),
+      transactionCount: accountRow.transaction_count,
+      latestTransactionDate: accountRow.latest_transaction_date,
+    },
+    transactions,
+    monthlyBalances,
+    qualityIssues,
+  };
 }
