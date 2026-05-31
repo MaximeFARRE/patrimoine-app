@@ -4,6 +4,7 @@ import { getTransactionsPageData, type TransactionPageItem } from '@/features/tr
 import { formatEuros, formatSignedEuros } from '@/lib/domain/format';
 import { AddTransactionButton } from './add-transaction-button';
 import { DeleteTransactionButton } from './delete-transaction-button';
+import { EditTransactionButton } from './edit-transaction-button';
 
 const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
   day: '2-digit',
@@ -96,7 +97,11 @@ export function TransactionsPage({ searchParams }: PageProps) {
         </div>
         <div className="divide-y divide-slate-100">
           {data.transactions.map((transaction) => (
-            <TransactionRow key={transaction.id} transaction={transaction} />
+            <TransactionRow
+              key={transaction.id}
+              transaction={transaction}
+              accounts={data.accounts}
+            />
           ))}
         </div>
       </section>
@@ -123,7 +128,13 @@ function Metric({
   );
 }
 
-function TransactionRow({ transaction }: { transaction: TransactionPageItem }) {
+function TransactionRow({
+  transaction,
+  accounts,
+}: {
+  transaction: TransactionPageItem;
+  accounts: Array<{ id: number; name: string }>;
+}) {
   const Icon = transaction.direction === 'inflow' ? ArrowUpRight : ArrowDownRight;
   const signedAmount =
     transaction.direction === 'inflow' ? transaction.amountCents : -transaction.amountCents;
@@ -149,7 +160,10 @@ function TransactionRow({ transaction }: { transaction: TransactionPageItem }) {
       >
         {formatSignedEuros(signedAmount)}
       </span>
-      <DeleteTransactionButton transactionId={transaction.id} label={transaction.label} />
+      <div className="flex items-center gap-1 justify-end">
+        <EditTransactionButton transaction={transaction} accounts={accounts} />
+        <DeleteTransactionButton transactionId={transaction.id} label={transaction.label} />
+      </div>
     </div>
   );
 }

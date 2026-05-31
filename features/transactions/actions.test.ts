@@ -1,9 +1,13 @@
 import Database from 'better-sqlite3';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createTransactionAction, deleteTransactionAction } from './actions';
+import {
+  createTransactionAction,
+  deleteTransactionAction,
+  updateTransactionAction,
+} from './actions';
 
 vi.mock('next/cache', () => ({
   revalidatePath: vi.fn(),
@@ -13,7 +17,7 @@ describe('transactions server actions', () => {
   let db: Database.Database;
   let accountId: number;
 
-  beforeAll(() => {
+  beforeEach(() => {
     db = new Database(':memory:');
     const schema = readFileSync(join(process.cwd(), 'lib', 'db', 'schema.sql'), 'utf8');
     db.exec(schema);
@@ -57,9 +61,64 @@ describe('transactions server actions', () => {
     ]);
   });
 
+  it('updates a transaction', async () => {
+    // Insert transaction
+    const txResult = db
+      .prepare(
+        `
+      INSERT INTO transactions (account_id, person_id, booked_at, label, category, direction, amount_cents, source)
+      VALUES (?, 1, '2026-05-30', 'Old Label', 'Old Cat', 'outflow', 1500, 'manual')
+    `
+      )
+      .run(accountId);
+    const txId = Number(txResult.lastInsertRowid);
+
+    const formData = new FormData();
+    formData.append('accountId', String(accountId));
+    formData.append('bookedAt', '2026-05-31');
+    formData.append('label', 'New Label');
+    formData.append('category', 'New Cat');
+    formData.append('direction', 'inflow');
+    formData.append('amount', '35.50');
+
+    await updateTransactionAction(txId, formData);
+
+    const transaction = db
+      .prepare(
+        'SELECT booked_at, label, category, direction, amount_cents, account_id FROM transactions WHERE id = ?'
+      )
+      .get(txId) as {
+      booked_at: string;
+      label: string;
+      category: string;
+      direction: string;
+      amount_cents: number;
+      account_id: number;
+    };
+
+    expect(transaction).toEqual({
+      booked_at: '2026-05-31',
+      label: 'New Label',
+      category: 'New Cat',
+      direction: 'inflow',
+      amount_cents: 3550,
+      account_id: accountId,
+    });
+  });
+
   it('deletes a transaction', async () => {
-    const tx = db.prepare('SELECT id FROM transactions LIMIT 1').get() as { id: number };
-    await deleteTransactionAction(tx.id);
+    // Insert transaction
+    const txResult = db
+      .prepare(
+        `
+      INSERT INTO transactions (account_id, person_id, booked_at, label, category, direction, amount_cents, source)
+      VALUES (?, 1, '2026-05-30', 'Delete Me', 'Food', 'outflow', 1500, 'manual')
+    `
+      )
+      .run(accountId);
+    const txId = Number(txResult.lastInsertRowid);
+
+    await deleteTransactionAction(txId);
 
     const transactions = db.prepare('SELECT id FROM transactions').all();
     expect(transactions).toHaveLength(0);

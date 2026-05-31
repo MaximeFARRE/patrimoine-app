@@ -1,5 +1,5 @@
-import { getDb } from '@/lib/db/client';
-import { migrateDatabase } from '@/lib/db/migrations';
+import { getDb } from '../../lib/db/client';
+import { migrateDatabase } from '../../lib/db/migrations';
 
 type SearchParams = {
   accountId?: string;
