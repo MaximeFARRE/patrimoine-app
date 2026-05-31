@@ -41,8 +41,8 @@ const INVESTED_ACCOUNT_TYPES = new Set(["brokerage", "real_estate", "private_equ
 const DEBT_ACCOUNT_TYPES = new Set(["loan"]);
 
 export function computeAccountBalances(
-  accounts: DashboardAccount[],
-  transactions: DashboardTransaction[],
+  accounts: ReadonlyArray<DashboardAccount>,
+  transactions: ReadonlyArray<DashboardTransaction>,
 ): Map<number, number> {
   const balances = new Map(accounts.map((account) => [account.id, account.openingBalanceCents]));
 
@@ -56,8 +56,8 @@ export function computeAccountBalances(
 }
 
 export function computeDashboardSummary(
-  accounts: DashboardAccount[],
-  transactions: DashboardTransaction[],
+  accounts: ReadonlyArray<DashboardAccount>,
+  transactions: ReadonlyArray<DashboardTransaction>,
   month: string,
 ): DashboardSummary {
   const balances = computeAccountBalances(accounts, transactions);
@@ -109,13 +109,19 @@ export function computeDashboardSummary(
   };
 }
 
-function sumTransactions(transactions: DashboardTransaction[], direction: DashboardTransaction["direction"]): number {
+function sumTransactions(
+  transactions: ReadonlyArray<DashboardTransaction>,
+  direction: DashboardTransaction["direction"],
+): number {
   return transactions
     .filter((transaction) => transaction.direction === direction)
     .reduce((total, transaction) => total + transaction.amountCents, 0);
 }
 
-function filterTrailingTwelveMonths(transactions: DashboardTransaction[], month: string): DashboardTransaction[] {
+function filterTrailingTwelveMonths(
+  transactions: ReadonlyArray<DashboardTransaction>,
+  month: string,
+): DashboardTransaction[] {
   const monthStart = new Date(`${month}-01T00:00:00.000Z`);
   const firstMonth = new Date(monthStart);
   firstMonth.setUTCMonth(firstMonth.getUTCMonth() - 11);
@@ -127,11 +133,11 @@ function filterTrailingTwelveMonths(transactions: DashboardTransaction[], month:
   });
 }
 
-function countCoveredMonths(transactions: DashboardTransaction[]): number {
+function countCoveredMonths(transactions: ReadonlyArray<DashboardTransaction>): number {
   return new Set(transactions.map((transaction) => transaction.bookedAt.slice(0, 7))).size;
 }
 
-function getLatestTransactionDate(transactions: DashboardTransaction[]): string | null {
+function getLatestTransactionDate(transactions: ReadonlyArray<DashboardTransaction>): string | null {
   if (transactions.length === 0) {
     return null;
   }
