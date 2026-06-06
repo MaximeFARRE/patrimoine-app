@@ -31,6 +31,7 @@ import { CreditForm } from './components/credit-form';
 import { GoalsTab } from './components/goals-tab';
 import { ScenarioSelector } from './components/scenario-selector';
 import { FinancialGoal, GoalProgress } from '@/lib/domain/goals';
+import { getMilestoneProgress, type MilestoneProgress } from '@/lib/domain/milestones';
 import { SavedScenario } from './queries';
 
 type PageProps = {
@@ -53,6 +54,7 @@ type PageProps = {
     activeMonth: string;
     goals: Array<FinancialGoal & { progress: GoalProgress }>;
     scenarios: SavedScenario[];
+    startMilestoneProgress: MilestoneProgress;
   };
   loanAccounts: Array<{ id: number; name: string }>;
 };
@@ -226,6 +228,9 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
   const deterministic = useMemo(() => {
     return runDeterministicProjection(base, config, initialData.activeMonth, debtsSchedule);
   }, [base, config, initialData.activeMonth, debtsSchedule]);
+  const finalMilestoneProgress = useMemo(() => {
+    return getMilestoneProgress(deterministic.finalNetWorth * 100);
+  }, [deterministic.finalNetWorth]);
 
   const monteCarlo = useMemo(() => {
     return runMonteCarloSimulation(base, config, initialData.activeMonth, debtsSchedule);
@@ -651,6 +656,8 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
           monthlyContribution={monthlyContribution}
           fireMultiple={activePreset.fireMultiple}
           isMounted={isMounted}
+          startMilestoneProgress={initialData.startMilestoneProgress}
+          finalMilestoneProgress={finalMilestoneProgress}
         />
       )}
 

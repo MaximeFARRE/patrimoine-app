@@ -3,7 +3,7 @@ import React from 'react';
 export interface KpiCardProps {
   label: string;
   value: string;
-  sub: string;
+  sub: React.ReactNode;
   icon: React.ReactNode;
 }
 
