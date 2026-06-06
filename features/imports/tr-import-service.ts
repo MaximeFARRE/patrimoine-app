@@ -6,8 +6,8 @@ import { parseTrCsv } from './tr-parser';
 
 export type TRPreviewRow = {
   date: string;
-  type: 'ACHAT' | 'VENTE' | 'DIVIDENDE';
-  rawIdentifier: string;
+  type: ReturnType<typeof parseTrCsv>['rows'][number]['type'];
+  rawIdentifier: string | null;
   name: string;
   quantity: number;
   unitPriceCents: number;
@@ -48,7 +48,9 @@ export function previewTrCsvWithDb(db: Database.Database, csv: string): TRPrevie
   const autoCreatedAssetsMap = new Map<string, { name: string; currency: string }>();
 
   for (const row of parsed.rows) {
-    const resolved = resolveAsset(row.rawIdentifier, row.name, assets, aliases);
+    const resolved = row.rawIdentifier
+      ? resolveAsset(row.rawIdentifier, row.name, assets, aliases)
+      : null;
     const willCreateAsset = !resolved && row.autoCreatableAsset;
 
     const previewRow: TRPreviewRow = {
@@ -69,9 +71,9 @@ export function previewTrCsvWithDb(db: Database.Database, csv: string): TRPrevie
       sample.push(previewRow);
     }
 
-    if (willCreateAsset) {
+    if (willCreateAsset && row.rawIdentifier) {
       autoCreatedAssetsMap.set(row.rawIdentifier, { name: row.name, currency: row.currency });
-    } else if (!resolved) {
+    } else if (row.rawIdentifier && !resolved) {
       unknownAssetsMap.set(row.rawIdentifier, row.name);
     }
   }
@@ -160,7 +162,54 @@ export function importTrCsvWithDb(
       VALUES (?, ?)
     `);
 
+    const importedAccountIds = new Set<number>();
+
     parsed.rows.forEach((row, index) => {
+      if (isCashMovement(row.type)) {
+        if (existingFingerprints.has(row.fingerprint)) {
+          duplicateCount += 1;
+          return;
+        }
+
+        const accountId = ensureTrAccount(db, personId, row.accountName);
+        importedAccountIds.add(accountId);
+        const direction = row.type === 'CASH_OUT' ? 'outflow' : 'inflow';
+        const category = row.type === 'INTERET' ? 'Revenus passifs' : 'Flux financiers';
+        const label = buildCashLabel(row.type, row.name);
+
+        const transaction = insertTransaction.run(
+          accountId,
+          personId,
+          row.date,
+          label,
+          category,
+          direction,
+          row.amountCents,
+          null,
+          null,
+          null,
+          null,
+          row.feesCents,
+          batchId
+        );
+
+        insertImportRow.run(
+          batchId,
+          index,
+          row.fingerprint,
+          JSON.stringify(row.raw),
+          Number(transaction.lastInsertRowid)
+        );
+
+        insertedCount += 1;
+        return;
+      }
+
+      if (!row.rawIdentifier) {
+        duplicateCount += 1;
+        return;
+      }
+
       // Resolve asset ID
       const resolved = resolveAsset(row.rawIdentifier, row.name, assets, aliases);
       const assetId = assetMappings[row.rawIdentifier] || (resolved ? resolved.id : null);
@@ -179,6 +228,7 @@ export function importTrCsvWithDb(
       }
 
       const accountId = ensureTrAccount(db, personId, row.accountName);
+      importedAccountIds.add(accountId);
       const direction = row.type === 'ACHAT' ? 'outflow' : 'inflow';
 
       // Build a nice label
@@ -237,6 +287,10 @@ export function importTrCsvWithDb(
       insertedCount += 1;
     });
 
+    for (const accountId of importedAccountIds) {
+      refreshTradeRepublicCashBalance(db, accountId);
+    }
+
     db.prepare('UPDATE import_batches SET row_count = ? WHERE id = ?').run(insertedCount, batchId);
   });
 
@@ -273,6 +327,7 @@ function ensureAutoCreatedAssets(
     for (const row of rows) {
       if (
         !row.autoCreatableAsset ||
+        !row.rawIdentifier ||
         assetMappings[row.rawIdentifier] ||
         resolveAsset(row.rawIdentifier, row.name, assets, aliases)
       ) {
@@ -314,6 +369,44 @@ function inferAssetType(name: string): string {
     return 'etf';
   }
   return 'action';
+}
+
+function isCashMovement(type: ReturnType<typeof parseTrCsv>['rows'][number]['type']): boolean {
+  return type === 'CASH_IN' || type === 'CASH_OUT' || type === 'INTERET';
+}
+
+function buildCashLabel(
+  type: ReturnType<typeof parseTrCsv>['rows'][number]['type'],
+  name: string
+): string {
+  if (type === 'INTERET') {
+    return `Intérêts Trade Republic - ${name}`;
+  }
+  if (type === 'CASH_OUT') {
+    return `Sortie espèces Trade Republic - ${name}`;
+  }
+  return `Entrée espèces Trade Republic - ${name}`;
+}
+
+function refreshTradeRepublicCashBalance(db: Database.Database, accountId: number): void {
+  db.prepare(
+    `
+    UPDATE accounts
+    SET cash_balance_cents = (
+      opening_balance_cents + COALESCE((
+        SELECT SUM(
+          CASE
+            WHEN direction = 'inflow' THEN amount_cents
+            ELSE -amount_cents
+          END
+        )
+        FROM transactions
+        WHERE account_id = accounts.id
+      ), 0)
+    )
+    WHERE id = ? AND institution = 'Trade Republic'
+    `
+  ).run(accountId);
 }
 
 function resolveAsset(
