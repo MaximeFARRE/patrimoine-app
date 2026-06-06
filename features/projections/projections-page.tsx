@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useTransition, useEffect } from 'react';
+import { ConfirmDialog } from '@/components/dialog';
 import { savePresetAction, saveCreditAction, deleteCreditAction } from './actions';
 import {
   runDeterministicProjection,
@@ -61,6 +62,11 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
   // Loading/Pending states for actions
   const [isPending, startTransition] = useTransition();
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [creditToDelete, setCreditToDelete] = useState<{
+    accountId: number;
+    label: string;
+  } | null>(null);
 
   const activePreset = presetsState[selectedPresetKey];
   const base = initialData.base;
@@ -251,6 +257,7 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
 
   const handleSavePreset = (presetKey: 'pessimiste' | 'realiste' | 'optimiste') => {
     setSaveSuccess(null);
+    setActionError(null);
     const p = presetsState[presetKey];
     startTransition(async () => {
       try {
@@ -277,8 +284,7 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
         });
         setSaveSuccess(`Preset ${presetKey} sauvegardé avec succès !`);
       } catch (err) {
-        const error = err as Error;
-        alert(`Erreur de sauvegarde : ${error.message}`);
+        setActionError(err instanceof Error ? err.message : 'Erreur de sauvegarde du preset.');
       }
     });
   };
@@ -291,35 +297,49 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
     dateStart: string;
     insuranceMonthlyCents: number;
   }) => {
-    await startTransition(async () => {
-      try {
-        await saveCreditAction({
-          accountId: params.accountId,
-          capitalCents: params.capitalCents,
-          rateAnnual: params.rateAnnual,
-          durationMonths: params.durationMonths,
-          dateStart: params.dateStart,
-          insuranceMonthlyCents: params.insuranceMonthlyCents,
-        });
-        alert('Crédit sauvegardé !');
-      } catch (err) {
-        const error = err as Error;
-        alert(`Erreur de sauvegarde crédit : ${error.message}`);
-        throw error;
-      }
+    setSaveSuccess(null);
+    setActionError(null);
+    return new Promise<void>((resolve, reject) => {
+      startTransition(async () => {
+        try {
+          await saveCreditAction({
+            accountId: params.accountId,
+            capitalCents: params.capitalCents,
+            rateAnnual: params.rateAnnual,
+            durationMonths: params.durationMonths,
+            dateStart: params.dateStart,
+            insuranceMonthlyCents: params.insuranceMonthlyCents,
+          });
+          setSaveSuccess('Crédit sauvegardé avec succès.');
+          resolve();
+        } catch (err) {
+          const message = err instanceof Error ? err.message : 'Erreur de sauvegarde du crédit.';
+          setActionError(message);
+          reject(new Error(message));
+        }
+      });
     });
   };
 
-  const handleDeleteCredit = async (accountId: number) => {
-    if (!confirm('Voulez-vous supprimer ce contrat de crédit ?')) return;
-    await startTransition(async () => {
+  const handleRequestDeleteCredit = async (accountId: number) => {
+    const credit = initialData.credits.find((item) => item.account_id === accountId);
+    setCreditToDelete({
+      accountId,
+      label: credit?.account_name ?? `Compte #${accountId}`,
+    });
+  };
+
+  const handleConfirmDeleteCredit = () => {
+    if (!creditToDelete) return;
+    setSaveSuccess(null);
+    setActionError(null);
+    startTransition(async () => {
       try {
-        await deleteCreditAction(accountId);
-        alert('Contrat de crédit supprimé.');
+        await deleteCreditAction(creditToDelete.accountId);
+        setCreditToDelete(null);
+        setSaveSuccess('Contrat de crédit supprimé.');
       } catch (err) {
-        const error = err as Error;
-        alert(`Erreur : ${error.message}`);
-        throw error;
+        setActionError(err instanceof Error ? err.message : 'Erreur de suppression du crédit.');
       }
     });
   };
@@ -377,6 +397,17 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
           </div>
         </div>
       </header>
+
+      {saveSuccess && (
+        <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-800">
+          {saveSuccess}
+        </div>
+      )}
+      {actionError && (
+        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-800">
+          {actionError}
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="mb-6 border-b border-slate-200">
@@ -467,11 +498,21 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
             loanAccounts={loanAccounts}
             credits={initialData.credits}
             onSaveCredit={handleSaveCredit}
-            onDeleteCredit={handleDeleteCredit}
+            onDeleteCredit={handleRequestDeleteCredit}
             isPending={isPending}
           />
         </div>
       )}
+      <ConfirmDialog
+        confirmLabel="Supprimer"
+        description={`Supprimer le contrat de crédit "${creditToDelete?.label ?? ''}" ? La dette restera visible via le solde du compte, mais l'échéancier de projection sera retiré.`}
+        isOpen={creditToDelete !== null}
+        isPending={isPending}
+        onClose={() => setCreditToDelete(null)}
+        onConfirm={handleConfirmDeleteCredit}
+        title="Supprimer le contrat de crédit"
+        tone="danger"
+      />
     </div>
   );
 }

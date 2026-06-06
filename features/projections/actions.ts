@@ -28,10 +28,19 @@ const presetSchema = z.object({
 
 export type SavePresetInput = z.infer<typeof presetSchema>;
 
+function validationErrorMessage(error: z.ZodError): string {
+  const firstIssue = error.issues[0];
+  if (!firstIssue) {
+    return 'Les données envoyées sont invalides.';
+  }
+
+  return `Champ invalide (${firstIssue.path.join('.') || 'formulaire'}) : ${firstIssue.message}`;
+}
+
 export async function savePresetAction(input: SavePresetInput) {
   const result = presetSchema.safeParse(input);
   if (!result.success) {
-    throw new Error(`Validation failed: ${result.error.message}`);
+    throw new Error(validationErrorMessage(result.error));
   }
 
   const data = result.data;
@@ -129,7 +138,7 @@ export type SaveCreditInput = z.infer<typeof creditSchema>;
 export async function saveCreditAction(input: SaveCreditInput) {
   const result = creditSchema.safeParse(input);
   if (!result.success) {
-    throw new Error(`Validation failed: ${result.error.message}`);
+    throw new Error(validationErrorMessage(result.error));
   }
 
   const data = result.data;
