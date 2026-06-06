@@ -60,10 +60,14 @@ describe('portfolio queries', () => {
     expect(family.transactions.map((tx) => tx.assetSymbol)).toEqual(['AAPL', 'CW8']);
     expect(family.summary.positions).toHaveLength(2);
     expect(family.summary.totalValuationCents).toBe(38000);
+    expect(family.analytics.hasHistory).toBe(true);
+    expect(family.analytics.monthlyValuations).toBeDefined();
 
     expect(alice.accounts.map((account) => account.name)).toEqual(['PEA Alice']);
     expect(alice.transactions.map((tx) => tx.assetSymbol)).toEqual(['CW8']);
     expect(alice.summary.positions).toHaveLength(1);
     expect(alice.summary.totalValuationCents).toBe(20000);
+    expect(alice.analytics.hasHistory).toBe(true);
+    expect(alice.analytics.monthlyValuations).toBeDefined();
   });
 });
