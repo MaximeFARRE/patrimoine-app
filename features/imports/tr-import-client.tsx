@@ -15,6 +15,7 @@ import {
   Cookie,
   CheckCircle2,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useState, useEffect } from 'react';
 
 import { formatEuros } from '@/lib/domain/format';
@@ -40,6 +41,7 @@ type ImportResponse = PreviewResponse & {
   batchId: number;
   inserted: number;
   duplicates: number;
+  message?: string;
 };
 
 type AssetOption = {
@@ -48,7 +50,42 @@ type AssetOption = {
   name: string;
 };
 
+type TrApiPayload = {
+  success?: boolean;
+  reason?:
+    | 'credentials_required'
+    | 'session_expired'
+    | 'waf_required'
+    | 'two_factor_failed'
+    | 'pytr_missing'
+    | 'sync_failed'
+    | 'bridge_failed';
+  error?: string;
+};
+
+function getTrErrorMessage(payload: TrApiPayload, fallback: string): string {
+  switch (payload.reason) {
+    case 'credentials_required':
+      return 'Identifiants requis. Reconnectez votre compte Trade Republic.';
+    case 'session_expired':
+      return 'Session expirée. Reconnectez Trade Republic avant de relancer la synchronisation.';
+    case 'waf_required':
+      return 'Protection WAF détectée. Essayez le mode automatique ou collez un cookie WAF valide.';
+    case 'two_factor_failed':
+      return 'Code de vérification invalide ou expiré. Relancez la connexion.';
+    case 'pytr_missing':
+      return 'pytr est indisponible localement. Vérifiez l’environnement Python ou relancez la mise à jour.';
+    case 'sync_failed':
+      return 'Synchronisation impossible pour le moment. Réessayez après avoir vérifié la session.';
+    case 'bridge_failed':
+      return 'Le bridge local Trade Republic ne répond pas correctement.';
+    default:
+      return payload.error ?? fallback;
+  }
+}
+
 export function TrImportClient({ assets }: { assets: AssetOption[] }) {
+  const router = useRouter();
   const [tab, setTab] = useState<'sync' | 'manual'>('sync');
 
   // Manual File State
@@ -71,6 +108,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
   const [isStatusChecked, setIsStatusChecked] = useState(false);
   const [updatingPytr, setUpdatingPytr] = useState(false);
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
   // General workflow state
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
@@ -79,6 +117,12 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [mappings, setMappings] = useState<Record<string, number>>({});
+
+  const connectionLabel = !isStatusChecked
+    ? 'Vérification'
+    : isConnected
+      ? 'Connecté'
+      : 'Non connecté';
 
   // Check connection status on load
   useEffect(() => {
@@ -119,7 +163,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
       const payload = await response.json();
 
       if (!response.ok || !payload.success) {
-        setError(payload.error ?? 'Échec de la connexion.');
+        setError(getTrErrorMessage(payload, 'Échec de la connexion.'));
         return;
       }
 
@@ -152,7 +196,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
       const payload = await response.json();
 
       if (!response.ok || !payload.success) {
-        setError(payload.error ?? 'Code de vérification invalide.');
+        setError(getTrErrorMessage(payload, 'Code de vérification invalide.'));
         return;
       }
 
@@ -163,6 +207,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
       setPin('');
       setWafToken('');
       setIsConnected(true);
+      setSavedPhone(payload.phone_no ?? null);
       await checkConnectionStatus();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
@@ -187,10 +232,8 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
       if (!response.ok || !payload.success) {
         if (payload.reason === 'credentials_required') {
           setIsConnected(false);
-          setError('Session expirée ou invalide. Veuillez vous reconnecter.');
-        } else {
-          setError(payload.error ?? 'La synchronisation a échoué.');
         }
+        setError(getTrErrorMessage(payload, 'La synchronisation a échoué.'));
         return;
       }
 
@@ -204,7 +247,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
         setMappings(initialMappings);
       } else if (payload.status === 'imported') {
         setResult(payload);
-        window.location.reload();
+        router.refresh();
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
@@ -238,12 +281,12 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
       const payload = await response.json();
 
       if (!response.ok || !payload.success) {
-        setError(payload.error ?? "L'importation de la synchronisation a échoué.");
+        setError(getTrErrorMessage(payload, "L'importation de la synchronisation a échoué."));
         return;
       }
 
       setResult(payload);
-      window.location.reload();
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
     } finally {
@@ -264,8 +307,10 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
         setIsConnected(false);
         setSavedPhone(null);
         setLoginStep('idle');
+        setResetConfirmOpen(false);
+        setUpdateMessage('Session Trade Republic réinitialisée.');
       } else {
-        setError(payload.error ?? 'Erreur lors de la réinitialisation.');
+        setError(getTrErrorMessage(payload, 'Erreur lors de la réinitialisation.'));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
@@ -286,9 +331,9 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
 
       if (response.ok && payload.success) {
         setPytrVersion(payload.version);
-        setUpdateMessage('pytr a été mis à jour avec succès !');
+        setUpdateMessage('pytr a été mis à jour avec succès.');
       } else {
-        setError(payload.error ?? 'Erreur lors de la mise à jour.');
+        setError(getTrErrorMessage(payload, 'Erreur lors de la mise à jour.'));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
@@ -371,7 +416,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
       }
 
       setResult(payload);
-      window.location.reload();
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
     } finally {
@@ -405,7 +450,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
               <span
                 className={`size-1.5 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-slate-400'}`}
               />
-              {isConnected ? 'Connecté' : 'Non connecté'}
+              {connectionLabel}
             </span>
           </div>
         )}
@@ -467,6 +512,26 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
       {/* Synchronisation Automatique Tab */}
       {tab === 'sync' && (
         <div className="space-y-5">
+          <div className="grid gap-2 sm:grid-cols-5">
+            <SyncStep
+              active={!isConnected && loginStep === 'idle'}
+              done={isConnected}
+              label="Connexion"
+            />
+            <SyncStep active={loginStep === '2fa'} done={isConnected} label="2FA" />
+            <SyncStep
+              active={isConnected && !preview && !result}
+              done={!!preview || !!result}
+              label="Sync"
+            />
+            <SyncStep
+              active={!!preview && preview.unknownAssets.length > 0}
+              done={!!result}
+              label="Mapping"
+            />
+            <SyncStep active={!!result} done={!!result} label="Résultat" />
+          </div>
+
           {!isConnected ? (
             loginStep === 'idle' ? (
               <div className="space-y-4">
@@ -637,7 +702,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
                   <h4 className="text-sm font-semibold text-emerald-950">Accès sécurisé activé</h4>
                   <p className="text-xs text-emerald-700 mt-0.5">
                     Connecté avec le numéro :{' '}
-                    <strong className="font-mono">{savedPhone || phone}</strong>
+                    <strong className="font-mono">{savedPhone || 'numéro masqué'}</strong>
                   </p>
                 </div>
               </div>
@@ -654,13 +719,43 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
                 </button>
                 <button
                   className="flex items-center justify-center gap-2 rounded-md border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 transition"
-                  onClick={handleResetCredentials}
+                  onClick={() => setResetConfirmOpen(true)}
                   title="Déconnexion"
                   type="button"
                 >
                   <LogOut className="size-4" />
                 </button>
               </div>
+
+              {resetConfirmOpen && (
+                <div className="rounded-md border border-red-200 bg-red-50 p-4">
+                  <h4 className="text-sm font-semibold text-red-900">
+                    Réinitialiser la session Trade Republic ?
+                  </h4>
+                  <p className="mt-1 text-xs text-red-700">
+                    Cette action supprime les identifiants et cookies pytr stockés localement. Une
+                    nouvelle connexion 2FA sera nécessaire.
+                  </p>
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      className="rounded-md bg-red-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-red-800 disabled:opacity-50"
+                      disabled={isBusy}
+                      onClick={handleResetCredentials}
+                      type="button"
+                    >
+                      Réinitialiser
+                    </button>
+                    <button
+                      className="rounded-md border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50"
+                      disabled={isBusy}
+                      onClick={() => setResetConfirmOpen(false)}
+                      type="button"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -835,36 +930,56 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
 
       {/* pytr Library Management Panel */}
       <div className="mt-8 border-t border-slate-150 pt-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-lg bg-slate-50 p-4 border border-slate-100">
-          <div className="flex items-start gap-2.5">
-            <Settings className="size-5 text-slate-500 shrink-0 mt-0.5" />
-            <div>
-              <h4 className="text-sm font-semibold text-slate-900">Administration Pytr (CLI)</h4>
-              <p className="text-xs text-slate-500 mt-1">
-                Version installée localement :{' '}
-                <strong className="font-mono text-slate-700">
-                  {pytrVersion || 'Recherche...'}
-                </strong>
-              </p>
-              {updateMessage && (
-                <p className="text-[11px] font-medium text-emerald-700 mt-1 flex items-center gap-1">
-                  <CheckCircle2 className="size-3" />
-                  {updateMessage}
+        <details className="rounded-lg bg-slate-50 p-4 border border-slate-100">
+          <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-slate-900">
+            <Settings className="size-4 text-slate-500" />
+            Maintenance pytr
+          </summary>
+          <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <div>
+                <p className="text-xs text-slate-500 mt-1">
+                  Version installée localement :{' '}
+                  <strong className="font-mono text-slate-700">
+                    {pytrVersion || 'Recherche...'}
+                  </strong>
                 </p>
-              )}
+                {updateMessage && (
+                  <p className="text-[11px] font-medium text-emerald-700 mt-1 flex items-center gap-1">
+                    <CheckCircle2 className="size-3" />
+                    {updateMessage}
+                  </p>
+                )}
+              </div>
             </div>
+            <button
+              className="flex items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 shrink-0"
+              disabled={updatingPytr}
+              onClick={handleUpdatePytr}
+              type="button"
+            >
+              <RefreshCw className={`size-3 ${updatingPytr ? 'animate-spin' : ''}`} />
+              Mettre à jour pytr
+            </button>
           </div>
-          <button
-            className="flex items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 shrink-0"
-            disabled={updatingPytr}
-            onClick={handleUpdatePytr}
-            type="button"
-          >
-            <RefreshCw className={`size-3 ${updatingPytr ? 'animate-spin' : ''}`} />
-            Mettre à jour pytr
-          </button>
-        </div>
+        </details>
       </div>
+    </div>
+  );
+}
+
+function SyncStep({ active, done, label }: { active: boolean; done: boolean; label: string }) {
+  return (
+    <div
+      className={`rounded-md border px-3 py-2 text-center text-xs font-semibold ${
+        done
+          ? 'border-emerald-100 bg-emerald-50 text-emerald-700'
+          : active
+            ? 'border-slate-300 bg-white text-slate-950'
+            : 'border-slate-100 bg-slate-50 text-slate-400'
+      }`}
+    >
+      {label}
     </div>
   );
 }
