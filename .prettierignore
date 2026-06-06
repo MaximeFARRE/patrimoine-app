@@ -5,7 +5,7 @@ out
 dist
 *.db
 *.csv
+all_events.json
 .env*
 tsconfig.tsbuildinfo
 .venv
-
