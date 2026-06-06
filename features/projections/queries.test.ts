@@ -67,6 +67,20 @@ describe('projections queries', () => {
         (2, 'Scenario Famille', 'family', NULL, 0, 1.5, 6.0, 2.5, 8.0, 4.0, 2.0, 18.0, 6.0, 22.0, 18.0, 60.0, 2.5, 0.5, 1.5, 27.0, 0.9)
     `
     ).run();
+
+    // Seed private assets
+    db.prepare(
+      `
+      INSERT INTO private_assets (id, name, asset_type, currency)
+      VALUES (1, 'Maison Biarritz', 'real_estate', 'EUR')
+    `
+    ).run();
+    db.prepare(
+      'INSERT INTO private_asset_owners (asset_id, person_id, ownership_pct) VALUES (1, 1, 50), (1, 2, 50)'
+    ).run();
+    db.prepare(
+      "INSERT INTO private_asset_valuations (asset_id, valuation_date, value_cents) VALUES (1, '2026-06-01', 50000000)"
+    ).run(); // 500k €
   });
 
   it('initializes defaults for a scope and filters credits, goals, and scenarios by person', () => {
@@ -76,8 +90,10 @@ describe('projections queries', () => {
     expect(alice.credits.map((credit) => credit.account_name)).toEqual(['Credit Alice']);
     expect(alice.base.currentCash).toBe(3800);
     expect(alice.base.currentCredits).toBe(5000);
+    expect(alice.base.currentRealEstate).toBe(250000);
+    expect(alice.base.currentNetWorth).toBe(248800);
     expect(alice.base.currentSavingsPerYear).toBe(2800 * 12);
-    expect(alice.startMilestoneProgress.currentMilestone.level).toBe(0);
+    expect(alice.startMilestoneProgress.currentMilestone.level).toBe(5);
 
     // Goals check
     expect(alice.goals.map((g) => g.name)).toEqual(['Achat Voiture Alice']);
@@ -97,6 +113,8 @@ describe('projections queries', () => {
     ]);
     expect(family.base.currentCash).toBe(9800);
     expect(family.base.currentCredits).toBe(12000);
+    expect(family.base.currentRealEstate).toBe(500000);
+    expect(family.base.currentNetWorth).toBe(497800);
 
     // Goals check
     expect(family.goals.map((g) => g.name)).toEqual(['Projet Famille']);

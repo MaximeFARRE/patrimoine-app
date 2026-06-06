@@ -17,6 +17,7 @@ import {
 import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 import { FinancialGoal, GoalProgress, calculateGoalProgress } from '../../lib/domain/goals';
 import { getMilestoneProgress, type MilestoneProgress } from '../../lib/domain/milestones';
+import { getPrivateAssetsSumCents } from '../private-assets/queries';
 
 export interface SavedScenario {
   id: number;
@@ -218,6 +219,11 @@ export function getProjectionsPageData(
         break;
     }
   }
+
+  const privateAssets = getPrivateAssetsSumCents(scope);
+  currentRealEstate += privateAssets.realEstateCents / 100.0;
+  currentPE += privateAssets.privateEquityCents / 100.0;
+  currentBusiness += privateAssets.companyCents / 100.0;
 
   const currentNetWorth =
     currentCash +
