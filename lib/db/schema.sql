@@ -221,3 +221,11 @@ CREATE TABLE IF NOT EXISTS private_asset_valuations (
 CREATE INDEX IF NOT EXISTS idx_private_asset_owners_person ON private_asset_owners(person_id);
 CREATE INDEX IF NOT EXISTS idx_private_asset_valuations_asset ON private_asset_valuations(asset_id, valuation_date);
 
+CREATE TABLE IF NOT EXISTS asset_aliases (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  raw_identifier TEXT NOT NULL UNIQUE,
+  asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_asset_aliases_identifier ON asset_aliases(raw_identifier);
