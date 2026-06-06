@@ -42,4 +42,45 @@ export function migrateDatabase(): void {
   const schemaPath = join(process.cwd(), 'lib', 'db', 'schema.sql');
   const schema = readFileSync(schemaPath, 'utf8');
   db.exec(schema);
+
+  seedDefaultMarketData();
+}
+
+function seedDefaultMarketData(): void {
+  const db = getDb();
+  const defaults = [
+    ['US02079K3059', 'GOOGL'],
+    ['US0231351067', 'AMZN'],
+    ['US0846707026', 'BRK-B'],
+    ['US09247X1019', 'BLK'],
+    ['US09857L1089', 'BKNG'],
+    ['US11135F1012', 'AVGO'],
+    ['US19260Q1076', 'COIN'],
+    ['US2546871060', 'DIS'],
+    ['US30303M1027', 'META'],
+    ['US5949181045', 'MSFT'],
+    ['US67066G1040', 'NVDA'],
+    ['US88160R1014', 'TSLA'],
+    ['US8923561067', 'TSCO'],
+    ['US92826C8394', 'V'],
+    ['CNE100000296', '1211.HK'],
+    ['FR0000120644', 'BN.PA'],
+    ['FR0010221234', 'ETL.PA'],
+    ['FR0000121014', 'MC.PA'],
+    ['FR0011550193', 'MEUD.PA'],
+    ['FR0013412020', 'PAEEM.PA'],
+    ['FR001400U5Q4', 'WPEA.PA'],
+    ['IE00B5M1WJ87', 'EUDI.DE'],
+  ];
+
+  const insert = db.prepare(`
+    INSERT OR IGNORE INTO asset_market_data(asset_id, market_symbol, note)
+    SELECT id, ?, 'default'
+    FROM assets
+    WHERE symbol = ?
+  `);
+
+  for (const [symbol, marketSymbol] of defaults) {
+    insert.run(marketSymbol, symbol);
+  }
 }

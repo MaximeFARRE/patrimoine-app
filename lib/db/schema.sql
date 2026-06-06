@@ -229,3 +229,10 @@ CREATE TABLE IF NOT EXISTS asset_aliases (
 );
 
 CREATE INDEX IF NOT EXISTS idx_asset_aliases_identifier ON asset_aliases(raw_identifier);
+
+CREATE TABLE IF NOT EXISTS asset_market_data (
+  asset_id INTEGER PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+  market_symbol TEXT NOT NULL,
+  note TEXT,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

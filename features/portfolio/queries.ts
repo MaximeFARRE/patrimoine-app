@@ -16,7 +16,7 @@ import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 
 export type PortfolioPageData = {
   summary: PortfolioSummary;
-  assets: Asset[];
+  assets: (Asset & { marketSymbol: string | null })[];
   accounts: { id: number; name: string; currency: string }[];
   transactions: (PortfolioTransaction & {
     assetSymbol: string;
@@ -40,12 +40,19 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
   const assetRows = db
     .prepare(
       `
-    SELECT id, symbol, name, asset_type AS assetType, currency
+    SELECT
+      assets.id,
+      assets.symbol,
+      assets.name,
+      assets.asset_type AS assetType,
+      assets.currency,
+      asset_market_data.market_symbol AS marketSymbol
     FROM assets
+    LEFT JOIN asset_market_data ON asset_market_data.asset_id = assets.id
     ORDER BY symbol
   `
     )
-    .all() as Asset[];
+    .all() as (Asset & { marketSymbol: string | null })[];
 
   // 2. Fetch prices
   const priceRows = db
