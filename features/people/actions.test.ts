@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { getScopeSelectorData } from '../scope/queries';
 import { createPersonAction, deletePersonAction, renamePersonAction } from './actions';
 
 vi.mock('next/cache', () => ({
@@ -26,6 +27,15 @@ describe('people server actions', () => {
     const rows = db.prepare('SELECT display_name FROM persons').all();
 
     expect(rows).toEqual([{ display_name: 'Alice Martin' }]);
+  });
+
+  it('exposes created people as scope options', async () => {
+    await createPersonAction(formData({ displayName: 'Alice' }));
+
+    expect(getScopeSelectorData('person:1').options).toEqual([
+      { label: 'Famille complète', value: 'family' },
+      { label: 'Alice', value: 'person:1' },
+    ]);
   });
 
   it('rejects duplicate display names', async () => {
