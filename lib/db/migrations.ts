@@ -58,6 +58,23 @@ export function migrateDatabase(): void {
     }
   }
 
+  const accountsCheck = db
+    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='accounts'")
+    .get();
+  if (accountsCheck) {
+    const tableInfo = db.prepare('PRAGMA table_info(accounts)').all() as Array<{
+      name: string;
+    }>;
+    const columns = new Set(tableInfo.map((c) => c.name));
+
+    if (!columns.has('cash_balance_cents')) {
+      db.prepare('ALTER TABLE accounts ADD COLUMN cash_balance_cents INTEGER DEFAULT NULL').run();
+    }
+    if (!columns.has('interest_rate_annual')) {
+      db.prepare('ALTER TABLE accounts ADD COLUMN interest_rate_annual REAL DEFAULT NULL').run();
+    }
+  }
+
   const schemaPath = join(process.cwd(), 'lib', 'db', 'schema.sql');
   const schema = readFileSync(schemaPath, 'utf8');
   db.exec(schema);

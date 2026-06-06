@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS accounts (
   currency TEXT NOT NULL DEFAULT 'EUR',
   institution TEXT,
   opening_balance_cents INTEGER NOT NULL DEFAULT 0,
+  cash_balance_cents INTEGER DEFAULT NULL,
+  interest_rate_annual REAL DEFAULT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
