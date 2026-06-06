@@ -77,6 +77,7 @@ describe('projections queries', () => {
     expect(alice.base.currentCash).toBe(3800);
     expect(alice.base.currentCredits).toBe(5000);
     expect(alice.base.currentSavingsPerYear).toBe(2800 * 12);
+    expect(alice.startMilestoneProgress.currentMilestone.level).toBe(0);
 
     // Goals check
     expect(alice.goals.map((g) => g.name)).toEqual(['Achat Voiture Alice']);

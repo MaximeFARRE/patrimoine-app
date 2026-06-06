@@ -16,6 +16,7 @@ import {
 } from '../../lib/domain/projections';
 import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 import { FinancialGoal, GoalProgress, calculateGoalProgress } from '../../lib/domain/goals';
+import { getMilestoneProgress, type MilestoneProgress } from '../../lib/domain/milestones';
 
 export interface SavedScenario {
   id: number;
@@ -129,6 +130,7 @@ export interface ProjectionsPageData {
   activeMonth: string;
   goals: Array<FinancialGoal & { progress: GoalProgress }>;
   scenarios: SavedScenario[];
+  startMilestoneProgress: MilestoneProgress;
 }
 
 export function getProjectionsPageData(
@@ -411,6 +413,8 @@ export function getProjectionsPageData(
     createdAt: row.created_at,
   }));
 
+  const startMilestoneProgress = getMilestoneProgress(currentNetWorth * 100);
+
   return {
     personId,
     personName: scopeLabel,
@@ -422,6 +426,7 @@ export function getProjectionsPageData(
     activeMonth: cashflow.activeMonth,
     goals,
     scenarios,
+    startMilestoneProgress,
   };
 }
 
