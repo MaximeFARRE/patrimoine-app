@@ -26,11 +26,15 @@ describe('accounts server actions', () => {
     formData.append('institution', 'Test Bank');
     formData.append('openingBalance', '1500.50');
     formData.append('currency', 'EUR');
+    formData.append('cashBalance', '250');
+    formData.append('interestRateAnnual', '3.5');
 
     await createAccountAction(formData);
 
     const accounts = db
-      .prepare('SELECT name, account_type, institution, opening_balance_cents FROM accounts')
+      .prepare(
+        'SELECT name, account_type, institution, opening_balance_cents, cash_balance_cents, interest_rate_annual FROM accounts'
+      )
       .all();
     expect(accounts).toEqual([
       {
@@ -38,6 +42,8 @@ describe('accounts server actions', () => {
         account_type: 'savings',
         institution: 'Test Bank',
         opening_balance_cents: 150050,
+        cash_balance_cents: 25000,
+        interest_rate_annual: 3.5,
       },
     ]);
   });
@@ -47,8 +53,8 @@ describe('accounts server actions', () => {
     db.prepare("INSERT INTO persons (id, display_name) VALUES (1, 'Famille')").run();
     db.prepare(
       `
-      INSERT INTO accounts (id, person_id, name, account_type, currency, institution, opening_balance_cents)
-      VALUES (99, 1, 'Old Name', 'checking', 'EUR', 'Old Bank', 50000)
+      INSERT INTO accounts (id, person_id, name, account_type, currency, institution, opening_balance_cents, cash_balance_cents, interest_rate_annual)
+      VALUES (99, 1, 'Old Name', 'checking', 'EUR', 'Old Bank', 50000, NULL, NULL)
     `
     ).run();
 
@@ -58,12 +64,14 @@ describe('accounts server actions', () => {
     formData.append('institution', 'New Bank');
     formData.append('openingBalance', '600.75');
     formData.append('currency', 'USD');
+    formData.append('cashBalance', '100');
+    formData.append('interestRateAnnual', '2.25');
 
     await updateAccountAction(99, formData);
 
     const account = db
       .prepare(
-        'SELECT name, account_type, institution, opening_balance_cents, currency FROM accounts WHERE id = 99'
+        'SELECT name, account_type, institution, opening_balance_cents, currency, cash_balance_cents, interest_rate_annual FROM accounts WHERE id = 99'
       )
       .get() as {
       name: string;
@@ -71,6 +79,8 @@ describe('accounts server actions', () => {
       institution: string;
       opening_balance_cents: number;
       currency: string;
+      cash_balance_cents: number;
+      interest_rate_annual: number;
     };
 
     expect(account).toEqual({
@@ -79,6 +89,8 @@ describe('accounts server actions', () => {
       institution: 'New Bank',
       opening_balance_cents: 60075,
       currency: 'USD',
+      cash_balance_cents: 10000,
+      interest_rate_annual: 2.25,
     });
   });
 
