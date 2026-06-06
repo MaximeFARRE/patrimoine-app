@@ -117,3 +117,21 @@ Consequences:
 - Python remains allowed only behind explicit adapters.
 - Sync writes to the same SQLite database used by the app.
 - The UI can trigger sync without introducing FastAPI, hosted jobs, or another long-running runtime.
+
+## 2026-06-06 - Store manual backups locally beside the SQLite database
+
+Decision: create manual SQLite backups in `data/backups/` and restore only files validated from that directory.
+
+Reasons:
+
+- Patrimonial data is local and personal, so backup/restore must not require hosted services.
+- A visible local path makes the storage model auditable by the user.
+- Restoration is destructive and must require an explicit confirmation before replacing the active database.
+- CSV exports should be generated on demand and not stored automatically.
+
+Consequences:
+
+- `data/backups/` is ignored by Git.
+- Restore refuses path traversal and only accepts timestamped backup filenames.
+- The app closes the active SQLite connection before replacing `data/patrimoine.db`.
+- Account and transaction CSV exports are served by local API routes without including filesystem paths.
