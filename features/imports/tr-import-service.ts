@@ -101,20 +101,22 @@ export function previewTrCsvWithDb(db: Database.Database, csv: string): TRPrevie
 export function importTrCsv(
   csv: string,
   assetMappings: Record<string, number>,
-  filename: string | null = null
+  filename: string | null = null,
+  options: { personId?: number | null } = {}
 ): TRImportResult {
   migrateDatabase();
-  return importTrCsvWithDb(getDb(), csv, assetMappings, filename);
+  return importTrCsvWithDb(getDb(), csv, assetMappings, filename, options);
 }
 
 export function importTrCsvWithDb(
   db: Database.Database,
   csv: string,
   assetMappings: Record<string, number>,
-  filename: string | null = null
+  filename: string | null = null,
+  options: { personId?: number | null } = {}
 ): TRImportResult {
   const parsed = parseTrCsv(csv);
-  const personId = ensureDefaultPerson(db);
+  const personId = resolveImportPerson(db, options.personId);
   const existingFingerprints = getExistingFingerprints(db);
   const batchId = createImportBatch(db, filename, parsed.rows.length);
 
@@ -180,13 +182,14 @@ export function importTrCsvWithDb(
       const direction = row.type === 'ACHAT' ? 'outflow' : 'inflow';
 
       // Build a nice label
+      const assetLabel = resolved?.name || row.name;
       let label = '';
       if (row.type === 'ACHAT') {
-        label = `Achat ${row.quantity} ${resolved?.symbol || row.rawIdentifier} @ ${(row.unitPriceCents / 100).toFixed(2)} EUR`;
+        label = `Achat ${row.quantity} ${assetLabel} @ ${(row.unitPriceCents / 100).toFixed(2)} EUR`;
       } else if (row.type === 'VENTE') {
-        label = `Vente ${row.quantity} ${resolved?.symbol || row.rawIdentifier} @ ${(row.unitPriceCents / 100).toFixed(2)} EUR`;
+        label = `Vente ${row.quantity} ${assetLabel} @ ${(row.unitPriceCents / 100).toFixed(2)} EUR`;
       } else {
-        label = `Dividende ${resolved?.name || row.name}`;
+        label = `Dividende ${assetLabel}`;
       }
 
       // Cash amount of the transaction
@@ -356,7 +359,37 @@ function normalizeAssetName(name: string): string {
     .replace(/[^a-z0-9]/g, '');
 }
 
-function ensureDefaultPerson(db: Database.Database): number {
+function resolveImportPerson(db: Database.Database, requestedPersonId?: number | null): number {
+  if (requestedPersonId) {
+    const requested = db.prepare('SELECT id FROM persons WHERE id = ?').get(requestedPersonId) as
+      | { id: number }
+      | undefined;
+
+    if (requested) {
+      return requested.id;
+    }
+  }
+
+  const existingTradeRepublicAccount = db
+    .prepare(
+      "SELECT person_id AS personId FROM accounts WHERE name = 'Trade Republic' ORDER BY id LIMIT 1"
+    )
+    .get() as { personId: number } | undefined;
+
+  if (existingTradeRepublicAccount) {
+    return existingTradeRepublicAccount.personId;
+  }
+
+  const nonDemo = db
+    .prepare(
+      "SELECT id FROM persons WHERE lower(display_name) NOT LIKE '%demo%' ORDER BY display_name, id LIMIT 1"
+    )
+    .get() as { id: number } | undefined;
+
+  if (nonDemo) {
+    return nonDemo.id;
+  }
+
   const existing = db.prepare('SELECT id FROM persons ORDER BY id LIMIT 1').get() as
     | { id: number }
     | undefined;

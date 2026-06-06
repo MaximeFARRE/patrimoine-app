@@ -140,6 +140,26 @@ describe('Trade Republic CSV Import Service', () => {
     });
   });
 
+  it('imports Trade Republic transactions for the requested person scope', () => {
+    db.prepare("INSERT INTO persons (id, display_name) VALUES (2, 'Maxime')").run();
+    const pytrCsv = `Date;Type;Value;Note;ISIN;Shares;Fees;Taxes;ISIN2;Shares2
+2023-02-10T11:32:49;Buy;-55.97;Coinbase Global (A);US19260Q1076;1.0;-1.0;;;`;
+
+    const result = importTrCsvWithDb(db, pytrCsv, {}, 'pytr_export.csv', { personId: 2 });
+
+    expect(result.inserted).toBe(1);
+
+    const account = db.prepare("SELECT * FROM accounts WHERE name = 'Trade Republic'").get() as
+      | { person_id: number }
+      | undefined;
+    expect(account?.person_id).toBe(2);
+
+    const tx = db
+      .prepare("SELECT person_id FROM transactions WHERE source = 'trade_republic'")
+      .get() as { person_id: number } | undefined;
+    expect(tx?.person_id).toBe(2);
+  });
+
   it('rolls back Trade Republic import batch successfully', () => {
     const mappings = { US0378331005: 2 };
     const result = importTrCsvWithDb(db, csvContent, mappings, 'tr_export.csv');
