@@ -8,6 +8,7 @@ import {
 } from '@/lib/domain/dashboard';
 import { scopePersonWhere, type DataScope } from '@/lib/domain/scope';
 import { getMilestoneProgress, type MilestoneProgress } from '@/lib/domain/milestones';
+import { getPrivateAssetsSumCents } from '../private-assets/queries';
 
 type AccountRow = {
   id: number;
@@ -111,6 +112,35 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
     transactionRows.at(-1)?.booked_at.slice(0, 7) ?? new Date().toISOString().slice(0, 7);
 
   const summary = computeDashboardSummary(accounts, transactions, month);
+  const privateAssets = getPrivateAssetsSumCents(scope);
+
+  // Integrate private assets into dashboard aggregates
+  summary.investedAssetsCents += privateAssets.totalCents;
+  summary.netWorthCents += privateAssets.totalCents;
+
+  const totalAlloc =
+    Math.max(summary.liquidAssetsCents, 0) +
+    Math.max(summary.investedAssetsCents, 0) +
+    Math.max(summary.debtCents, 0);
+
+  summary.allocation = [
+    {
+      label: 'Liquidites',
+      valueCents: Math.max(summary.liquidAssetsCents, 0),
+      share: totalAlloc > 0 ? Math.max(summary.liquidAssetsCents, 0) / totalAlloc : 0,
+    },
+    {
+      label: 'Investi',
+      valueCents: Math.max(summary.investedAssetsCents, 0),
+      share: totalAlloc > 0 ? Math.max(summary.investedAssetsCents, 0) / totalAlloc : 0,
+    },
+    {
+      label: 'Dette',
+      valueCents: Math.max(summary.debtCents, 0),
+      share: totalAlloc > 0 ? Math.max(summary.debtCents, 0) / totalAlloc : 0,
+    },
+  ];
+
   const milestoneProgress = getMilestoneProgress(summary.netWorthCents);
 
   return {
