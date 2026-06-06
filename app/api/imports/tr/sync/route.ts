@@ -15,7 +15,10 @@ export async function POST() {
           error: res.error || 'Identifiants requis ou expirés',
         });
       }
-      return NextResponse.json({ success: false, error: res.error }, { status: 400 });
+      return NextResponse.json(
+        { success: false, reason: res.reason, error: res.error },
+        { status: 400 }
+      );
     }
 
     const csv = res.csv || '';
@@ -54,6 +57,7 @@ export async function POST() {
     return NextResponse.json(
       {
         success: false,
+        reason: 'sync_failed',
         error: error instanceof Error ? error.message : 'Erreur de synchronisation',
       },
       { status: 500 }

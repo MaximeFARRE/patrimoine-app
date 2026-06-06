@@ -1,24 +1,22 @@
-import { exec } from 'child_process';
-import { existsSync } from 'fs';
-import { join } from 'path';
+import { execFile } from 'child_process';
 import { NextResponse } from 'next/server';
 import { promisify } from 'util';
 
-import { getTrVersion } from '@/lib/legacy/trade-republic';
+import {
+  getTradeRepublicPythonCommand,
+  getTrVersion,
+  redactTrMessage,
+} from '@/lib/legacy/trade-republic';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 export async function POST() {
-  const projectRoot = process.cwd();
-  const venvPathParts = ['.ve', 'nv', '/bi', 'n/pyt', 'hon'];
-  const venvPython = join(/*turbopackIgnore: true*/ projectRoot, venvPathParts.join(''));
-  const pythonCmd = existsSync(venvPython) ? venvPython : 'python3';
-
-  // Build the pip install command using the correct python executable
-  const pipCmd = `"${pythonCmd}" -m pip install --upgrade pytr`;
+  const pythonCmd = getTradeRepublicPythonCommand();
 
   try {
-    const { stdout, stderr } = await execAsync(pipCmd);
+    await execFileAsync(pythonCmd, ['-m', 'pip', 'install', '--upgrade', 'pytr'], {
+      maxBuffer: 10 * 1024 * 1024,
+    });
 
     // Fetch updated version info
     const versionRes = await getTrVersion();
@@ -26,14 +24,16 @@ export async function POST() {
     return NextResponse.json({
       success: true,
       version: versionRes.version || 'Inconnue',
-      output: stdout,
-      warnings: stderr || null,
     });
   } catch (error) {
+    const errorMessage =
+      error instanceof Error ? redactTrMessage(error.message) : 'Erreur mise à jour';
+
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : 'Erreur mise à jour',
+        reason: 'pytr_missing',
+        error: errorMessage,
       },
       { status: 500 }
     );
