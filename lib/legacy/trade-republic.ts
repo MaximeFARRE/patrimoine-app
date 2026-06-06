@@ -98,6 +98,32 @@ function inferTrReason(error?: string, fallback: TrAuthReason = 'bridge_failed')
   return fallback;
 }
 
+function normalizeTrReason(
+  reason: unknown,
+  error?: string,
+  success = false
+): TrAuthReason | undefined {
+  const knownReasons = new Set<TrAuthReason>([
+    'credentials_required',
+    'session_expired',
+    'waf_required',
+    'two_factor_failed',
+    'pytr_missing',
+    'sync_failed',
+    'bridge_failed',
+  ]);
+
+  if (typeof reason === 'string' && knownReasons.has(reason as TrAuthReason)) {
+    return reason as TrAuthReason;
+  }
+
+  if (typeof reason === 'string' && reason.length > 0) {
+    return inferTrReason(reason, success ? 'credentials_required' : 'bridge_failed');
+  }
+
+  return success ? undefined : inferTrReason(error);
+}
+
 function sensitiveValuesFromArgs(args: string[]): string[] {
   const sensitiveFlags = new Set(['--phone', '--pin', '--waf-token', '--process-id', '--code']);
 
@@ -110,7 +136,7 @@ function sanitizeTrResult(result: TrAuthResult, sensitiveValues: string[]): TrAu
   return {
     ...result,
     phone_no: maskTrPhone(result.phone_no),
-    reason: result.success ? result.reason : (result.reason ?? inferTrReason(error)),
+    reason: normalizeTrReason(result.reason, error, result.success),
     error,
   };
 }
