@@ -1,0 +1,125 @@
+import Database from 'better-sqlite3';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { previewTrCsvWithDb, importTrCsvWithDb } from './tr-import-service';
+import { rollbackImportBatchWithDb } from './bankin-import-service';
+
+describe('Trade Republic CSV Import Service', () => {
+  let db: Database.Database;
+
+  beforeEach(() => {
+    db = new Database(':memory:');
+    const schema = readFileSync(join(process.cwd(), 'lib', 'db', 'schema.sql'), 'utf8');
+    db.exec(schema);
+
+    // Seed test person and assets
+    db.prepare("INSERT INTO persons (id, display_name) VALUES (1, 'Alice')").run();
+    db.prepare(
+      `
+      INSERT INTO assets (id, symbol, name, asset_type, currency)
+      VALUES
+        (1, 'CW8', 'Amundi MSCI World', 'etf', 'EUR'),
+        (2, 'AAPL', 'Apple Inc.', 'action', 'USD')
+    `
+    ).run();
+  });
+
+  const csvContent = `Date,Type,ISIN,Name,Shares,Price,Amount,Fees,Currency
+2026-06-01,Achat,CW8,Amundi MSCI World,10,400.00,4000.00,1.00,EUR
+2026-06-02,Achat,US0378331005,Apple Inc. (ISIN),5,150.00,750.00,1.00,USD
+2026-06-03,Dividende,CW8,Amundi MSCI World,,,50.00,,EUR`;
+
+  it('previews Trade Republic CSV and identifies unknown assets', () => {
+    const preview = previewTrCsvWithDb(db, csvContent);
+
+    expect(preview.parsed).toBe(3);
+    expect(preview.skipped).toBe(0);
+
+    // CW8 matches by symbol directly, US0378331005 is unknown
+    expect(preview.unknownAssets).toEqual([
+      { rawIdentifier: 'US0378331005', name: 'Apple Inc. (ISIN)' },
+    ]);
+
+    expect(preview.sample[0].resolvedAssetSymbol).toBe('CW8');
+    expect(preview.sample[0].resolvedAssetId).toBe(1);
+    expect(preview.sample[1].resolvedAssetSymbol).toBeNull();
+    expect(preview.sample[1].resolvedAssetId).toBeNull();
+  });
+
+  it('imports Trade Republic CSV with asset mappings and ignores duplicates', () => {
+    // AAPL is asset ID 2. Map US0378331005 to 2.
+    const mappings = { US0378331005: 2 };
+
+    const result = importTrCsvWithDb(db, csvContent, mappings, 'tr_export.csv');
+
+    expect(result.inserted).toBe(3);
+    expect(result.duplicates).toBe(0);
+
+    // Verify account is created
+    const account = db.prepare("SELECT * FROM accounts WHERE name = 'Trade Republic'").get() as
+      | {
+          id: number;
+          account_type: string;
+          institution: string;
+        }
+      | undefined;
+    expect(account).toBeDefined();
+    expect(account?.account_type).toBe('brokerage');
+    expect(account?.institution).toBe('Trade Republic');
+
+    // Verify transactions are inserted
+    const txs = db
+      .prepare('SELECT * FROM transactions WHERE account_id = ? ORDER BY booked_at')
+      .all(account!.id) as Array<{
+      transaction_type: string;
+      asset_id: number;
+      quantity: number;
+      amount_cents: number;
+    }>;
+    expect(txs).toHaveLength(3);
+
+    // Achat CW8
+    expect(txs[0].transaction_type).toBe('ACHAT');
+    expect(txs[0].asset_id).toBe(1);
+    expect(txs[0].quantity).toBe(10);
+    // cashAmount = qty * unitPrice + fees = 10 * 40000 + 100 = 400100 cents
+    expect(txs[0].amount_cents).toBe(400100);
+
+    // Achat AAPL
+    expect(txs[1].transaction_type).toBe('ACHAT');
+    expect(txs[1].asset_id).toBe(2); // Resolved via provided mapping
+    expect(txs[1].quantity).toBe(5);
+
+    // Try importing the same file again. It should be fully deduped
+    const secondResult = importTrCsvWithDb(db, csvContent, mappings, 'tr_export.csv');
+    expect(secondResult.inserted).toBe(0);
+    expect(secondResult.duplicates).toBe(3);
+  });
+
+  it('rolls back Trade Republic import batch successfully', () => {
+    const mappings = { US0378331005: 2 };
+    const result = importTrCsvWithDb(db, csvContent, mappings, 'tr_export.csv');
+
+    // Verify transactions exist
+    let count = db
+      .prepare('SELECT count(*) as cnt FROM transactions WHERE import_batch_id = ?')
+      .get(result.batchId) as { cnt: number };
+    expect(count.cnt).toBe(3);
+
+    // Rollback batch
+    const rollback = rollbackImportBatchWithDb(db, result.batchId);
+    expect(rollback.deletedTransactions).toBe(3);
+
+    // Verify transactions are deleted
+    count = db
+      .prepare('SELECT count(*) as cnt FROM transactions WHERE import_batch_id = ?')
+      .get(result.batchId) as { cnt: number };
+    expect(count.cnt).toBe(0);
+
+    const batch = db
+      .prepare('SELECT status FROM import_batches WHERE id = ?')
+      .get(result.batchId) as { status: string };
+    expect(batch.status).toBe('rolled_back');
+  });
+});

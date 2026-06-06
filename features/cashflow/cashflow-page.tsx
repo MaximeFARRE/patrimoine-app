@@ -1,7 +1,8 @@
 'use client';
 
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Landmark, Percent } from 'lucide-react';
-import React, { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import React from 'react';
 import {
   Area,
   AreaChart,
@@ -26,8 +27,9 @@ type PageProps = {
 };
 
 export function CashflowPage({ dataQuality, initialData }: PageProps) {
-  const [monthsCount, setMonthsCount] = useState<12 | 24>(12);
+  const searchParams = useSearchParams();
   const data = initialData;
+  const monthsCount = data.monthsCount;
 
   const { averages12m, expensesBreakdown, incomesBreakdown, uncategorizedCount } = data;
   const cashflowIssues = dataQuality.issues.filter(
@@ -54,8 +56,8 @@ export function CashflowPage({ dataQuality, initialData }: PageProps) {
         <div className="flex items-center gap-3">
           <label className="text-sm text-slate-500 font-medium">Historique :</label>
           <div className="inline-flex rounded-md shadow-sm">
-            <button
-              onClick={() => setMonthsCount(12)}
+            <a
+              href={periodHref(searchParams, 12)}
               className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border ${
                 monthsCount === 12
                   ? 'bg-slate-950 text-white border-slate-950'
@@ -63,9 +65,9 @@ export function CashflowPage({ dataQuality, initialData }: PageProps) {
               }`}
             >
               12 mois
-            </button>
-            <button
-              onClick={() => setMonthsCount(24)}
+            </a>
+            <a
+              href={periodHref(searchParams, 24)}
               className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border-y border-r ${
                 monthsCount === 24
                   ? 'bg-slate-950 text-white border-slate-950'
@@ -73,7 +75,7 @@ export function CashflowPage({ dataQuality, initialData }: PageProps) {
               }`}
             >
               24 mois
-            </button>
+            </a>
           </div>
         </div>
       </header>
@@ -296,6 +298,12 @@ export function CashflowPage({ dataQuality, initialData }: PageProps) {
       </section>
     </div>
   );
+}
+
+function periodHref(searchParams: URLSearchParams, monthsCount: 12 | 24): string {
+  const params = new URLSearchParams(searchParams.toString());
+  params.set('months', String(monthsCount));
+  return `?${params.toString()}`;
 }
 
 function KpiCard({

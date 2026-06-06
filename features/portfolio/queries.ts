@@ -8,6 +8,10 @@ import {
   type PortfolioTransaction,
   type PortfolioSummary,
 } from '../../lib/domain/portfolio';
+import {
+  computePortfolioAnalytics,
+  type PortfolioAnalytics,
+} from '../../lib/domain/portfolio-analytics';
 import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 
 export type PortfolioPageData = {
@@ -17,6 +21,7 @@ export type PortfolioPageData = {
   transactions: (PortfolioTransaction & { assetSymbol: string; accountName: string })[];
   prices: (Price & { assetSymbol: string })[];
   fxRates: FxRate[];
+  analytics: PortfolioAnalytics;
 };
 
 export function getPortfolioPageData(scope: DataScope = { type: 'family' }): PortfolioPageData {
@@ -136,6 +141,19 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
     'EUR'
   );
 
+  const analytics = computePortfolioAnalytics(
+    domainTransactions,
+    assetRows,
+    priceRows.map((p) => ({
+      assetId: p.assetId,
+      date: p.date,
+      priceCents: p.priceCents,
+      currency: p.currency,
+    })),
+    fxRows,
+    'EUR'
+  );
+
   return {
     summary,
     assets: assetRows,
@@ -143,5 +161,6 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
     transactions: txRows,
     prices: priceRows,
     fxRates: fxRows,
+    analytics,
   };
 }

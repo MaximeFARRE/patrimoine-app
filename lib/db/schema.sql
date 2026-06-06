@@ -143,3 +143,89 @@ CREATE TABLE IF NOT EXISTS fx_rates (
 CREATE INDEX IF NOT EXISTS idx_prices_asset_date ON prices(asset_id, date);
 CREATE INDEX IF NOT EXISTS idx_fx_pair_date ON fx_rates(base_ccy, quote_ccy, asof);
 CREATE INDEX IF NOT EXISTS idx_transactions_asset ON transactions(asset_id);
+
+CREATE TABLE IF NOT EXISTS financial_goals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  scope_type TEXT NOT NULL CHECK(scope_type IN ('family', 'person')),
+  scope_id INTEGER REFERENCES persons(id) ON DELETE CASCADE,
+  category TEXT NOT NULL,
+  target_amount_cents INTEGER NOT NULL CHECK(target_amount_cents >= 0),
+  current_amount_cents INTEGER NOT NULL DEFAULT 0 CHECK(current_amount_cents >= 0),
+  target_date TEXT NOT NULL, -- YYYY-MM
+  priority TEXT NOT NULL DEFAULT 'medium' CHECK(priority IN ('high', 'medium', 'low')),
+  status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'achieved', 'paused', 'archived')),
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_financial_goals_scope ON financial_goals(scope_type, scope_id);
+
+CREATE TABLE IF NOT EXISTS projection_scenarios (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  scope_type TEXT NOT NULL CHECK(scope_type IN ('family', 'person')),
+  scope_id INTEGER REFERENCES persons(id) ON DELETE CASCADE,
+  is_default INTEGER NOT NULL DEFAULT 0 CHECK(is_default IN (0, 1)),
+  return_liquidites_pct REAL NOT NULL,
+  return_bourse_pct REAL NOT NULL,
+  return_immobilier_pct REAL NOT NULL,
+  return_pe_pct REAL NOT NULL,
+  return_entreprises_pct REAL NOT NULL,
+  vol_liquidites_pct REAL NOT NULL,
+  vol_bourse_pct REAL NOT NULL,
+  vol_immobilier_pct REAL NOT NULL,
+  vol_pe_pct REAL NOT NULL,
+  vol_entreprises_pct REAL NOT NULL,
+  vol_crypto_pct REAL NOT NULL,
+  inflation_pct REAL NOT NULL,
+  income_growth_pct REAL NOT NULL,
+  expense_growth_pct REAL NOT NULL,
+  fire_multiple REAL NOT NULL,
+  savings_factor REAL NOT NULL,
+  override_savings REAL,
+  override_goal REAL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_projection_scenarios_scope ON projection_scenarios(scope_type, scope_id);
+
+CREATE TABLE IF NOT EXISTS private_assets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  asset_type TEXT NOT NULL CHECK(asset_type IN ('real_estate', 'company', 'private_equity')),
+  currency TEXT NOT NULL DEFAULT 'EUR',
+  owner_note TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS private_asset_owners (
+  asset_id INTEGER NOT NULL REFERENCES private_assets(id) ON DELETE CASCADE,
+  person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+  ownership_pct REAL NOT NULL CHECK(ownership_pct >= 0 AND ownership_pct <= 100),
+  PRIMARY KEY (asset_id, person_id)
+);
+
+CREATE TABLE IF NOT EXISTS private_asset_valuations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  asset_id INTEGER NOT NULL REFERENCES private_assets(id) ON DELETE CASCADE,
+  valuation_date TEXT NOT NULL,
+  value_cents INTEGER NOT NULL CHECK(value_cents >= 0),
+  source TEXT NOT NULL DEFAULT 'manual',
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_private_asset_owners_person ON private_asset_owners(person_id);
+CREATE INDEX IF NOT EXISTS idx_private_asset_valuations_asset ON private_asset_valuations(asset_id, valuation_date);
+
+CREATE TABLE IF NOT EXISTS asset_aliases (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  raw_identifier TEXT NOT NULL UNIQUE,
+  asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_asset_aliases_identifier ON asset_aliases(raw_identifier);

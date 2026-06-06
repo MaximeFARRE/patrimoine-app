@@ -1,0 +1,326 @@
+import type Database from 'better-sqlite3';
+
+import { getDb } from '../../lib/db/client';
+import { migrateDatabase } from '../../lib/db/migrations';
+import { parseTrCsv } from './tr-parser';
+
+export type TRPreviewRow = {
+  date: string;
+  type: 'ACHAT' | 'VENTE' | 'DIVIDENDE';
+  rawIdentifier: string;
+  name: string;
+  quantity: number;
+  unitPriceCents: number;
+  amountCents: number;
+  feesCents: number;
+  resolvedAssetSymbol: string | null;
+  resolvedAssetId: number | null;
+};
+
+export type TRPreview = {
+  parsed: number;
+  skipped: number;
+  unknownAssets: Array<{ rawIdentifier: string; name: string }>;
+  sample: TRPreviewRow[];
+};
+
+export type TRImportResult = TRPreview & {
+  batchId: number;
+  inserted: number;
+  duplicates: number;
+};
+
+export function previewTrCsv(csv: string): TRPreview {
+  migrateDatabase();
+  return previewTrCsvWithDb(getDb(), csv);
+}
+
+export function previewTrCsvWithDb(db: Database.Database, csv: string): TRPreview {
+  const parsed = parseTrCsv(csv);
+  const assets = getExistingAssets(db);
+  const aliases = getStoredAliases(db);
+
+  const sample: TRPreviewRow[] = [];
+  const unknownAssetsMap = new Map<string, string>();
+
+  for (const row of parsed.rows) {
+    const resolved = resolveAsset(row.rawIdentifier, assets, aliases);
+
+    const previewRow: TRPreviewRow = {
+      date: row.date,
+      type: row.type,
+      rawIdentifier: row.rawIdentifier,
+      name: row.name,
+      quantity: row.quantity,
+      unitPriceCents: row.unitPriceCents,
+      amountCents: row.amountCents,
+      feesCents: row.feesCents,
+      resolvedAssetSymbol: resolved ? resolved.symbol : null,
+      resolvedAssetId: resolved ? resolved.id : null,
+    };
+
+    if (sample.length < 10) {
+      sample.push(previewRow);
+    }
+
+    if (!resolved) {
+      unknownAssetsMap.set(row.rawIdentifier, row.name);
+    }
+  }
+
+  const unknownAssets = [...unknownAssetsMap.entries()].map(([rawIdentifier, name]) => ({
+    rawIdentifier,
+    name,
+  }));
+
+  return {
+    parsed: parsed.rows.length,
+    skipped: parsed.skippedRows,
+    unknownAssets,
+    sample,
+  };
+}
+
+export function importTrCsv(
+  csv: string,
+  assetMappings: Record<string, number>,
+  filename: string | null = null
+): TRImportResult {
+  migrateDatabase();
+  return importTrCsvWithDb(getDb(), csv, assetMappings, filename);
+}
+
+export function importTrCsvWithDb(
+  db: Database.Database,
+  csv: string,
+  assetMappings: Record<string, number>,
+  filename: string | null = null
+): TRImportResult {
+  const parsed = parseTrCsv(csv);
+  const personId = ensureDefaultPerson(db);
+  const existingFingerprints = getExistingFingerprints(db);
+  const batchId = createImportBatch(db, filename, parsed.rows.length);
+
+  // 1. Insert new mappings in a transaction
+  const insertMappings = db.transaction(() => {
+    const insertAlias = db.prepare(`
+      INSERT OR IGNORE INTO asset_aliases(raw_identifier, asset_id)
+      VALUES (?, ?)
+    `);
+    for (const [rawIdentifier, assetId] of Object.entries(assetMappings)) {
+      if (assetId) {
+        insertAlias.run(rawIdentifier.toUpperCase(), assetId);
+      }
+    }
+  });
+  insertMappings();
+
+  // Reload assets and aliases
+  const assets = getExistingAssets(db);
+  const aliases = getStoredAliases(db);
+
+  let insertedCount = 0;
+  let duplicateCount = 0;
+
+  const insert = db.transaction(() => {
+    const insertImportRow = db.prepare(`
+      INSERT INTO import_rows(import_batch_id, row_index, normalized_hash, raw_json, transaction_id)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    const insertTransaction = db.prepare(`
+      INSERT INTO transactions(
+        account_id, person_id, booked_at, label, category, direction, amount_cents,
+        transaction_type, asset_id, quantity, unit_price_cents, fees_cents, source, import_batch_id
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'trade_republic', ?)
+    `);
+
+    parsed.rows.forEach((row, index) => {
+      // Resolve asset ID
+      const resolved = resolveAsset(row.rawIdentifier, assets, aliases);
+      const assetId = resolved ? resolved.id : assetMappings[row.rawIdentifier];
+
+      if (!assetId) {
+        // Can't import without resolved asset
+        duplicateCount += 1;
+        return;
+      }
+
+      if (existingFingerprints.has(row.fingerprint)) {
+        duplicateCount += 1;
+        return;
+      }
+
+      const accountId = ensureTrAccount(db, personId);
+      const direction = row.type === 'ACHAT' ? 'outflow' : 'inflow';
+
+      // Build a nice label
+      let label = '';
+      if (row.type === 'ACHAT') {
+        label = `Achat ${row.quantity} ${resolved?.symbol || row.rawIdentifier} @ ${(row.unitPriceCents / 100).toFixed(2)} EUR`;
+      } else if (row.type === 'VENTE') {
+        label = `Vente ${row.quantity} ${resolved?.symbol || row.rawIdentifier} @ ${(row.unitPriceCents / 100).toFixed(2)} EUR`;
+      } else {
+        label = `Dividende ${resolved?.name || row.name}`;
+      }
+
+      // Cash amount of the transaction
+      // For ACHAT: cash outflow from account = total cost (unitPrice * qty + fees)
+      // For VENTE: cash inflow to account = net revenue (unitPrice * qty - fees)
+      // For DIVIDENDE: cash inflow = amountCents
+      let cashAmountCents = row.amountCents;
+      if (row.type === 'ACHAT') {
+        cashAmountCents = Math.round(row.quantity * row.unitPriceCents + row.feesCents);
+      } else if (row.type === 'VENTE') {
+        cashAmountCents = Math.max(
+          0,
+          Math.round(row.quantity * row.unitPriceCents - row.feesCents)
+        );
+      }
+
+      const transaction = insertTransaction.run(
+        accountId,
+        personId,
+        row.date,
+        label,
+        'Investissement',
+        direction,
+        cashAmountCents,
+        row.type,
+        assetId,
+        row.quantity,
+        row.unitPriceCents,
+        row.feesCents,
+        batchId
+      );
+
+      insertImportRow.run(
+        batchId,
+        index,
+        row.fingerprint,
+        JSON.stringify(row.raw),
+        Number(transaction.lastInsertRowid)
+      );
+
+      insertedCount += 1;
+    });
+
+    db.prepare('UPDATE import_batches SET row_count = ? WHERE id = ?').run(insertedCount, batchId);
+  });
+
+  insert();
+
+  // Generate preview of what we parsed
+  const preview = previewTrCsvWithDb(db, csv);
+
+  return {
+    ...preview,
+    batchId,
+    inserted: insertedCount,
+    duplicates: duplicateCount,
+  };
+}
+
+function resolveAsset(
+  rawIdentifier: string,
+  assets: Array<{ id: number; symbol: string; name: string }>,
+  aliases: Map<string, number>
+): { id: number; symbol: string; name: string } | null {
+  const cleanId = rawIdentifier.toUpperCase().trim();
+
+  // 1. Direct match by symbol
+  const direct = assets.find((a) => a.symbol.toUpperCase() === cleanId);
+  if (direct) return direct;
+
+  // 2. Alias match
+  const aliasAssetId = aliases.get(cleanId);
+  if (aliasAssetId) {
+    const aliasAsset = assets.find((a) => a.id === aliasAssetId);
+    if (aliasAsset) return aliasAsset;
+  }
+
+  return null;
+}
+
+function ensureDefaultPerson(db: Database.Database): number {
+  const existing = db.prepare('SELECT id FROM persons ORDER BY id LIMIT 1').get() as
+    | { id: number }
+    | undefined;
+
+  if (existing) {
+    return existing.id;
+  }
+
+  const created = db.prepare("INSERT INTO persons(display_name) VALUES ('Famille')").run();
+  return Number(created.lastInsertRowid);
+}
+
+function ensureTrAccount(db: Database.Database, personId: number): number {
+  const existing = db
+    .prepare("SELECT id FROM accounts WHERE person_id = ? AND name = 'Trade Republic'")
+    .get(personId) as { id: number } | undefined;
+
+  if (existing) {
+    return existing.id;
+  }
+
+  const created = db
+    .prepare(
+      `
+      INSERT INTO accounts(person_id, name, account_type, currency, institution)
+      VALUES (?, 'Trade Republic', 'brokerage', 'EUR', 'Trade Republic')
+    `
+    )
+    .run(personId);
+
+  return Number(created.lastInsertRowid);
+}
+
+function createImportBatch(
+  db: Database.Database,
+  filename: string | null,
+  parsedRows: number
+): number {
+  const batch = db
+    .prepare(
+      "INSERT INTO import_batches(source, original_filename, row_count, status) VALUES ('trade_republic', ?, ?, 'committed')"
+    )
+    .run(filename, parsedRows);
+
+  return Number(batch.lastInsertRowid);
+}
+
+function getExistingFingerprints(db: Database.Database): Set<string> {
+  const rows = db
+    .prepare(
+      `
+      SELECT import_rows.normalized_hash
+      FROM import_rows
+      JOIN import_batches ON import_batches.id = import_rows.import_batch_id
+      WHERE import_batches.status != 'rolled_back'
+    `
+    )
+    .all() as Array<{
+    normalized_hash: string;
+  }>;
+  return new Set(rows.map((row) => row.normalized_hash));
+}
+
+function getExistingAssets(
+  db: Database.Database
+): Array<{ id: number; symbol: string; name: string }> {
+  return db.prepare('SELECT id, symbol, name FROM assets ORDER BY symbol').all() as Array<{
+    id: number;
+    symbol: string;
+    name: string;
+  }>;
+}
+
+function getStoredAliases(db: Database.Database): Map<string, number> {
+  const rows = db.prepare('SELECT raw_identifier, asset_id FROM asset_aliases').all() as Array<{
+    raw_identifier: string;
+    asset_id: number;
+  }>;
+
+  return new Map(rows.map((row) => [row.raw_identifier.toUpperCase(), row.asset_id]));
+}

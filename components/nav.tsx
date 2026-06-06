@@ -1,12 +1,23 @@
-import { BarChart3, Database, Landmark, LineChart, PieChart, Wallet } from 'lucide-react';
+import {
+  BarChart3,
+  Building2,
+  Database,
+  Landmark,
+  LineChart,
+  PieChart,
+  Users,
+  Wallet,
+} from 'lucide-react';
 import Link from 'next/link';
 
 const items = [
   { label: "Vue d'ensemble", icon: BarChart3, href: '/' },
+  { label: 'Personnes', icon: Users, href: '/personnes' },
   { label: 'Comptes', icon: Wallet, href: '/comptes' },
   { label: 'Transactions', icon: PieChart, href: '/transactions' },
   { label: 'Flux', icon: PieChart, href: '/flux' },
   { label: 'Portefeuille', icon: Landmark, href: '/portefeuille' },
+  { label: 'Actifs privés', icon: Building2, href: '/patrimoine' },
   { label: 'Projections', icon: LineChart, href: '/projections' },
   { label: 'Données', icon: Database, href: '/donnees' },
 ];

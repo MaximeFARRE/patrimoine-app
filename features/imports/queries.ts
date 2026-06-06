@@ -203,3 +203,12 @@ function mappingKey(sourceParentCategory: string, sourceCategory: string): strin
 function cleanText(value: string | undefined): string {
   return String(value ?? '').trim();
 }
+
+export function getExistingAssets(): Array<{ id: number; symbol: string; name: string }> {
+  migrateDatabase();
+  return getDb().prepare('SELECT id, symbol, name FROM assets ORDER BY symbol').all() as Array<{
+    id: number;
+    symbol: string;
+    name: string;
+  }>;
+}

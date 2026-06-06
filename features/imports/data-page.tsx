@@ -1,15 +1,19 @@
 import { AlertTriangle, CheckCircle2, CircleAlert, ShieldCheck } from 'lucide-react';
 
+import { BackupPanel } from '@/features/backups/backup-panel';
+import { getBackupsPageData } from '@/features/backups/queries';
 import { getDataQualityData } from '@/features/data-quality/queries';
 import {
   rollbackImportBatchAction,
   saveBankinCategoryMappingAction,
 } from '@/features/imports/actions';
 import { BankinImportClient } from '@/features/imports/bankin-import-client';
+import { TrImportClient } from '@/features/imports/tr-import-client';
 import { SyncMarketButton } from './sync-market-button';
 import {
   getBankinCategoryMappings,
   getRecentImportBatches,
+  getExistingAssets,
   type BankinCategoryMappingItem,
 } from '@/features/imports/queries';
 import type { DataQualityIssue, DataQualitySeverity } from '@/lib/domain/data-quality';
@@ -32,7 +36,9 @@ const dateOnlyFormatter = new Intl.DateTimeFormat('fr-FR', {
 export function DataPage({ scope }: { scope: DataScope }) {
   const batches = getRecentImportBatches();
   const categoryMappings = getBankinCategoryMappings();
+  const backups = getBackupsPageData();
   const dataQuality = getDataQualityData(scope);
+  const assets = getExistingAssets();
   const { summary } = dataQuality;
 
   return (
@@ -61,6 +67,8 @@ export function DataPage({ scope }: { scope: DataScope }) {
         <SyncMarketButton />
       </div>
 
+      <BackupPanel overview={backups} />
+
       <section className="mt-6 rounded-lg border border-slate-200 bg-white">
         <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-4 md:flex-row md:items-center md:justify-between">
           <div>
@@ -88,6 +96,10 @@ export function DataPage({ scope }: { scope: DataScope }) {
 
       <div className="mt-6">
         <BankinImportClient />
+      </div>
+
+      <div className="mt-6">
+        <TrImportClient assets={assets} />
       </div>
 
       <section className="mt-6 rounded-lg border border-slate-200 bg-white">

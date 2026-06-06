@@ -1,0 +1,414 @@
+import {
+  computePortfolioPositions,
+  getFxRate,
+  type Asset,
+  type Price,
+  type FxRate,
+  type PortfolioTransaction,
+} from './portfolio';
+
+export interface MonthlyValuation {
+  date: string;
+  valuationCents: number | null;
+  netCashFlowCents: number;
+  dividendsCents: number;
+  returnPercent: number | null;
+  benchmarkReturnPercent: number | null;
+  portfolioIndex: number | null; // Base 100
+  benchmarkIndex: number | null; // Base 100
+}
+
+export interface PortfolioAnalytics {
+  hasHistory: boolean;
+  benchmarkSymbol: string | null;
+  perfFromOrigin: number | null;
+  perf12Months: number | null;
+  annualizedVolatility: number | null;
+  maxDrawdown: number | null;
+  sharpeRatio: number | null;
+  benchmarkPerfFromOrigin: number | null;
+  benchmarkPerf12Months: number | null;
+  monthlyValuations: MonthlyValuation[];
+}
+
+/**
+ * Helper to generate end-of-month dates starting from the end of the month
+ * before the first transaction up to the current date.
+ */
+export function getMonthlyDates(firstTxDate: string, currentDate: string): string[] {
+  const dates: string[] = [];
+  const start = new Date(firstTxDate);
+  const end = new Date(currentDate);
+
+  // Day 0 of start month is the last day of the previous month
+  const prevMonthEnd = new Date(start.getFullYear(), start.getMonth(), 0);
+
+  const formatDate = (d: Date) => {
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  };
+
+  dates.push(formatDate(prevMonthEnd));
+
+  let current = new Date(start.getFullYear(), start.getMonth() + 1, 0); // Last day of firstTxDate's month
+  const endYear = end.getFullYear();
+  const endMonth = end.getMonth();
+
+  while (
+    current.getFullYear() < endYear ||
+    (current.getFullYear() === endYear && current.getMonth() < endMonth)
+  ) {
+    dates.push(formatDate(current));
+    // Move to last day of next month
+    current = new Date(current.getFullYear(), current.getMonth() + 2, 0);
+  }
+
+  // Add the current date if it is after the last date and not duplicate
+  const lastAdded = dates[dates.length - 1];
+  const currentDateStr = formatDate(end);
+  if (currentDateStr > lastAdded) {
+    dates.push(currentDateStr);
+  }
+
+  return dates;
+}
+
+/**
+ * Computes portfolio valuation at a specific date.
+ */
+export function computePortfolioValueAtDate(
+  date: string,
+  transactions: PortfolioTransaction[],
+  assets: Asset[],
+  prices: Price[],
+  fxRates: FxRate[],
+  targetCurrency: string = 'EUR'
+): { valuationCents: number | null; isCalculable: boolean } {
+  const filteredTxs = transactions.filter((tx) => tx.bookedAt <= date);
+  const filteredPrices = prices.filter((p) => p.date <= date);
+  const filteredFx = fxRates.filter((r) => r.asof <= date);
+
+  const summary = computePortfolioPositions(
+    filteredTxs,
+    assets,
+    filteredPrices,
+    filteredFx,
+    targetCurrency
+  );
+
+  const activePositions = summary.positions.filter((p) => p.quantity > 0);
+  const hasIncalculable = activePositions.some((p) => !p.isValuationCalculable);
+
+  if (hasIncalculable) {
+    return { valuationCents: null, isCalculable: false };
+  }
+
+  return { valuationCents: summary.totalValuationCents, isCalculable: true };
+}
+
+/**
+ * Computes cash flows and dividends for a portfolio over a month interval.
+ */
+export function computeMonthlyFlows(
+  startDate: string,
+  endDate: string,
+  transactions: PortfolioTransaction[],
+  assets: Asset[],
+  fxRates: FxRate[],
+  targetCurrency: string = 'EUR'
+): { netCashFlowCents: number; dividendsCents: number } {
+  const assetMap = new Map(assets.map((a) => [a.id, a]));
+  let netCashFlowCents = 0;
+  let dividendsCents = 0;
+
+  const txs = transactions.filter((tx) => tx.bookedAt > startDate && tx.bookedAt <= endDate);
+
+  for (const tx of txs) {
+    if (tx.assetId === null || tx.transactionType === null) continue;
+    const asset = assetMap.get(tx.assetId);
+    if (!asset) continue;
+
+    const qty = tx.quantity || 0;
+    const unitPrice = tx.unitPriceCents || 0;
+    const fees = tx.feesCents || 0;
+    const rate = getFxRate(fxRates, asset.currency, targetCurrency, tx.bookedAt);
+
+    if (tx.transactionType === 'ACHAT') {
+      const costNative = qty * unitPrice + fees;
+      const costTarget = Math.round(costNative * rate);
+      netCashFlowCents += costTarget;
+    } else if (tx.transactionType === 'VENTE') {
+      const revenueNative = qty * unitPrice - fees;
+      const revenueTarget = Math.round(revenueNative * rate);
+      netCashFlowCents -= revenueTarget;
+    } else if (tx.transactionType === 'DIVIDENDE') {
+      dividendsCents += tx.amountCents;
+    }
+  }
+
+  return { netCashFlowCents, dividendsCents };
+}
+
+/**
+ * Finds a suitable benchmark asset.
+ */
+export function findBenchmarkAsset(assets: Asset[]): Asset | null {
+  const cw8 = assets.find((a) => a.symbol.toUpperCase() === 'CW8');
+  if (cw8) return cw8;
+
+  const iwda = assets.find((a) => a.symbol.toUpperCase() === 'IWDA');
+  if (iwda) return iwda;
+
+  const firstEtf = assets.find((a) => a.assetType === 'etf');
+  if (firstEtf) return firstEtf;
+
+  if (assets.length > 0) return assets[0];
+  return null;
+}
+
+/**
+ * Computes benchmark price/value in target currency at a specific date.
+ */
+export function computeBenchmarkValueAtDate(
+  date: string,
+  benchmark: Asset,
+  prices: Price[],
+  fxRates: FxRate[],
+  targetCurrency: string = 'EUR'
+): number | null {
+  const assetPrices = prices.filter((p) => p.assetId === benchmark.id && p.date <= date);
+  if (assetPrices.length === 0) return null;
+
+  // Find closest price on or before date
+  const sortedPrices = [...assetPrices].sort((a, b) => b.date.localeCompare(a.date));
+  const latestPrice = sortedPrices[0].priceCents;
+
+  const rate = getFxRate(fxRates, benchmark.currency, targetCurrency, date);
+  return Math.round(latestPrice * rate);
+}
+
+/**
+ * Main function to compute performance analytics.
+ */
+export function computePortfolioAnalytics(
+  transactions: PortfolioTransaction[],
+  assets: Asset[],
+  prices: Price[],
+  fxRates: FxRate[],
+  targetCurrency: string = 'EUR',
+  currentDateStr?: string
+): PortfolioAnalytics {
+  const filteredTxs = transactions.filter(
+    (tx) => tx.assetId !== null && tx.transactionType !== null
+  );
+
+  if (filteredTxs.length === 0) {
+    return {
+      hasHistory: false,
+      benchmarkSymbol: null,
+      perfFromOrigin: null,
+      perf12Months: null,
+      annualizedVolatility: null,
+      maxDrawdown: null,
+      sharpeRatio: null,
+      benchmarkPerfFromOrigin: null,
+      benchmarkPerf12Months: null,
+      monthlyValuations: [],
+    };
+  }
+
+  const sortedTxs = [...filteredTxs].sort((a, b) => a.bookedAt.localeCompare(b.bookedAt));
+  const inceptionDate = sortedTxs[0].bookedAt;
+  const today = currentDateStr || new Date().toISOString().slice(0, 10);
+
+  const dates = getMonthlyDates(inceptionDate, today);
+
+  const benchmark = findBenchmarkAsset(assets);
+
+  // 1. Calculate monthly valuations, flows, returns, indexes
+  const monthlyValuations: MonthlyValuation[] = [];
+
+  // Initial step (D0)
+  const d0 = dates[0];
+  const d0Val = computePortfolioValueAtDate(
+    d0,
+    transactions,
+    assets,
+    prices,
+    fxRates,
+    targetCurrency
+  );
+
+  monthlyValuations.push({
+    date: d0,
+    valuationCents: d0Val.isCalculable ? d0Val.valuationCents : null,
+    netCashFlowCents: 0,
+    dividendsCents: 0,
+    returnPercent: 0,
+    benchmarkReturnPercent: 0,
+    portfolioIndex: 100,
+    benchmarkIndex: 100,
+  });
+
+  for (let j = 1; j < dates.length; j++) {
+    const dPrev = dates[j - 1];
+    const dCurr = dates[j];
+
+    const vPrev = monthlyValuations[j - 1].valuationCents;
+    const vCurrVal = computePortfolioValueAtDate(
+      dCurr,
+      transactions,
+      assets,
+      prices,
+      fxRates,
+      targetCurrency
+    );
+    const vCurr = vCurrVal.isCalculable ? vCurrVal.valuationCents : null;
+
+    const { netCashFlowCents, dividendsCents } = computeMonthlyFlows(
+      dPrev,
+      dCurr,
+      transactions,
+      assets,
+      fxRates,
+      targetCurrency
+    );
+
+    // Portfolio return calculation
+    let returnPercent: number | null = null;
+    if (vPrev !== null && vCurr !== null) {
+      if (vPrev > 0) {
+        returnPercent = (vCurr - vPrev - netCashFlowCents + dividendsCents) / vPrev;
+      } else if (vPrev === 0) {
+        if (netCashFlowCents > 0) {
+          returnPercent = (vCurr - netCashFlowCents + dividendsCents) / netCashFlowCents;
+        } else {
+          returnPercent = 0;
+        }
+      }
+    }
+
+    // Benchmark return calculation
+    let benchmarkReturnPercent: number | null = null;
+    if (benchmark) {
+      const bPrev = computeBenchmarkValueAtDate(dPrev, benchmark, prices, fxRates, targetCurrency);
+      const bCurr = computeBenchmarkValueAtDate(dCurr, benchmark, prices, fxRates, targetCurrency);
+      if (bPrev !== null && bCurr !== null && bPrev > 0) {
+        benchmarkReturnPercent = (bCurr - bPrev) / bPrev;
+      }
+    }
+
+    // Portfolio base 100 Index
+    let portfolioIndex: number | null = null;
+    const prevPortIndex = monthlyValuations[j - 1].portfolioIndex;
+    if (prevPortIndex !== null && returnPercent !== null) {
+      portfolioIndex = prevPortIndex * (1 + returnPercent);
+    }
+
+    // Benchmark base 100 Index
+    let benchmarkIndex: number | null = null;
+    const prevBenchIndex = monthlyValuations[j - 1].benchmarkIndex;
+    if (prevBenchIndex !== null && benchmarkReturnPercent !== null) {
+      benchmarkIndex = prevBenchIndex * (1 + benchmarkReturnPercent);
+    } else if (prevBenchIndex !== null && benchmarkReturnPercent === null) {
+      // Keep previous index if return is null
+      benchmarkIndex = prevBenchIndex;
+    }
+
+    monthlyValuations.push({
+      date: dCurr,
+      valuationCents: vCurr,
+      netCashFlowCents,
+      dividendsCents,
+      returnPercent,
+      benchmarkReturnPercent,
+      portfolioIndex,
+      benchmarkIndex,
+    });
+  }
+
+  // 2. Compute performance metrics from return series
+  const returns = monthlyValuations.map((v) => v.returnPercent).slice(1);
+  const benchReturns = monthlyValuations.map((v) => v.benchmarkReturnPercent).slice(1);
+  const k = returns.length; // Number of periods
+
+  // A. Performance from origin
+  let perfFromOrigin: number | null = null;
+  if (k > 0 && returns.every((r) => r !== null)) {
+    perfFromOrigin = returns.reduce((acc: number, r) => acc * (1 + r!), 1) - 1;
+  }
+
+  let benchmarkPerfFromOrigin: number | null = null;
+  if (k > 0 && benchmark && benchReturns.every((r) => r !== null)) {
+    benchmarkPerfFromOrigin = benchReturns.reduce((acc: number, r) => acc * (1 + r!), 1) - 1;
+  }
+
+  // B. Performance 12 Months
+  let perf12Months: number | null = null;
+  let benchmarkPerf12Months: number | null = null;
+  if (k >= 12) {
+    const last12Returns = returns.slice(k - 12);
+    if (last12Returns.every((r) => r !== null)) {
+      perf12Months = last12Returns.reduce((acc: number, r) => acc * (1 + r!), 1) - 1;
+    }
+
+    const last12BenchReturns = benchReturns.slice(k - 12);
+    if (benchmark && last12BenchReturns.every((r) => r !== null)) {
+      benchmarkPerf12Months = last12BenchReturns.reduce((acc: number, r) => acc * (1 + r!), 1) - 1;
+    }
+  }
+
+  // C. Annualized Volatility
+  let annualizedVolatility: number | null = null;
+  if (k >= 2 && returns.every((r) => r !== null)) {
+    const validReturns = returns as number[];
+    const avg = validReturns.reduce((a, b) => a + b, 0) / k;
+    const variance = validReturns.reduce((acc, r) => acc + Math.pow(r - avg, 2), 0) / (k - 1);
+    const monthlyVol = Math.sqrt(variance);
+    annualizedVolatility = monthlyVol * Math.sqrt(12);
+  }
+
+  // D. Max Drawdown
+  let maxDrawdown: number | null = null;
+  const indexes = monthlyValuations.map((v) => v.portfolioIndex);
+  if (indexes.every((idx) => idx !== null)) {
+    const validIndexes = indexes as number[];
+    let peak = validIndexes[0];
+    let maxDd = 0;
+    for (const val of validIndexes) {
+      if (val > peak) peak = val;
+      const dd = peak > 0 ? (peak - val) / peak : 0;
+      if (dd > maxDd) maxDd = dd;
+    }
+    maxDrawdown = maxDd;
+  }
+
+  // E. Sharpe Ratio
+  let sharpeRatio: number | null = null;
+  // Requires at least 6 periods of history
+  if (
+    k >= 6 &&
+    perfFromOrigin !== null &&
+    annualizedVolatility !== null &&
+    annualizedVolatility > 0
+  ) {
+    // Annualize return over the history length
+    const annualizedReturn = Math.pow(1 + perfFromOrigin, 12 / k) - 1;
+    sharpeRatio = (annualizedReturn - 0.02) / annualizedVolatility;
+  }
+
+  return {
+    hasHistory: true,
+    benchmarkSymbol: benchmark ? benchmark.symbol : null,
+    perfFromOrigin,
+    perf12Months,
+    annualizedVolatility,
+    maxDrawdown,
+    sharpeRatio,
+    benchmarkPerfFromOrigin,
+    benchmarkPerf12Months,
+    monthlyValuations,
+  };
+}

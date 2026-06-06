@@ -39,6 +39,7 @@ data/*.sqlite
 data/*.sqlite3
 data/*.db-wal
 data/*.db-shm
+data/backups/
 data/imports/
 
 # vercel
@@ -52,4 +53,3 @@ next-env.d.ts
 .venv/
 venv/
 venv-env/
-

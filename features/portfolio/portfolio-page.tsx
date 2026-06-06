@@ -7,6 +7,8 @@ import {
   Cell,
   BarChart,
   Bar,
+  LineChart,
+  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -26,8 +28,11 @@ import {
   Sparkles,
   PieChartIcon,
   Percent,
+  Activity,
+  Calendar,
 } from 'lucide-react';
 import { ChartFrame, StableResponsiveContainer } from '@/components/chart-frame';
+import { ConfirmDialog } from '@/components/dialog';
 import { formatEuros, formatPercent, formatSignedEuros } from '../../lib/domain/format';
 import type { DataQualitySummary } from '../../lib/domain/data-quality';
 import {
@@ -76,13 +81,17 @@ export function PortfolioPage({
   // Alert state
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [transactionToDelete, setTransactionToDelete] = useState<{
+    id: number;
+    label: string;
+  } | null>(null);
 
   useEffect(() => {
     const handle = setTimeout(() => setIsMounted(true), 0);
     return () => clearTimeout(handle);
   }, []);
 
-  const { summary, assets, accounts, transactions, prices, fxRates } = initialData;
+  const { summary, assets, accounts, transactions, prices, fxRates, analytics } = initialData;
 
   const portfolioQualityIssues = dataQuality.issues.filter((issue) => issue.scope === 'portfolio');
 
@@ -108,15 +117,15 @@ export function PortfolioPage({
     };
   };
 
-  const handleDeleteTransaction = async (id: number) => {
-    if (!confirm('Voulez-vous vraiment supprimer cette opération ?')) return;
-
+  const handleDeleteTransaction = async () => {
+    if (!transactionToDelete) return;
     setErrorMessage(null);
     setSuccessMessage(null);
 
     startTransition(async () => {
       try {
-        await deletePortfolioTransactionAction(id);
+        await deletePortfolioTransactionAction(transactionToDelete.id);
+        setTransactionToDelete(null);
         setSuccessMessage('Opération supprimée avec succès.');
       } catch (err) {
         setErrorMessage(
@@ -388,6 +397,238 @@ export function PortfolioPage({
                 )}
               </ChartFrame>
             </div>
+          </div>
+
+          {/* Section: Analyses de Performance */}
+          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h3 className="mb-4 text-base font-semibold text-slate-950 flex items-center gap-2">
+              <Activity className="size-4" />
+              Analyses de Performance
+            </h3>
+
+            {!analytics.hasHistory ? (
+              <div className="flex flex-col items-center justify-center py-8 text-center text-sm text-slate-400">
+                <Calendar className="mb-2 size-8 text-slate-300" />
+                <p>Historique insuffisant pour calculer les analyses de performance.</p>
+                <p className="text-xs text-slate-400 mt-1">
+                  Enregistrez des transactions d&apos;achat et des prix d&apos;actifs pour alimenter
+                  l&apos;historique.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {/* Analytics Metrics Grid */}
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                  {/* Metric 1: Rendement Origine */}
+                  <div className="rounded-lg border border-slate-100 bg-slate-50/50 p-4">
+                    <span className="text-xs font-medium text-slate-400">
+                      Performance Inception
+                    </span>
+                    <div className="mt-1 flex items-baseline gap-2">
+                      <span
+                        className={`text-lg font-bold ${
+                          analytics.perfFromOrigin !== null
+                            ? analytics.perfFromOrigin >= 0
+                              ? 'text-emerald-600'
+                              : 'text-rose-600'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {analytics.perfFromOrigin !== null
+                          ? `${analytics.perfFromOrigin >= 0 ? '+' : ''}${formatPercent(analytics.perfFromOrigin)}`
+                          : '—'}
+                      </span>
+                    </div>
+                    {analytics.benchmarkSymbol && (
+                      <span className="text-[10px] text-slate-500 block mt-0.5">
+                        Benchmark ({analytics.benchmarkSymbol}) :{' '}
+                        <span
+                          className={
+                            analytics.benchmarkPerfFromOrigin !== null &&
+                            analytics.benchmarkPerfFromOrigin >= 0
+                              ? 'text-emerald-600 font-medium'
+                              : 'text-rose-600 font-medium'
+                          }
+                        >
+                          {analytics.benchmarkPerfFromOrigin !== null
+                            ? `${analytics.benchmarkPerfFromOrigin >= 0 ? '+' : ''}${formatPercent(analytics.benchmarkPerfFromOrigin)}`
+                            : '—'}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Metric 2: Rendement 12m */}
+                  <div className="rounded-lg border border-slate-100 bg-slate-50/50 p-4">
+                    <span className="text-xs font-medium text-slate-400">Performance 12 mois</span>
+                    <div className="mt-1 flex items-baseline gap-2">
+                      <span
+                        className={`text-lg font-bold ${
+                          analytics.perf12Months !== null
+                            ? analytics.perf12Months >= 0
+                              ? 'text-emerald-600'
+                              : 'text-rose-600'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {analytics.perf12Months !== null
+                          ? `${analytics.perf12Months >= 0 ? '+' : ''}${formatPercent(analytics.perf12Months)}`
+                          : '—'}
+                      </span>
+                    </div>
+                    {analytics.benchmarkSymbol && (
+                      <span className="text-[10px] text-slate-500 block mt-0.5">
+                        Benchmark :{' '}
+                        <span
+                          className={
+                            analytics.benchmarkPerf12Months !== null &&
+                            analytics.benchmarkPerf12Months >= 0
+                              ? 'text-emerald-600 font-medium'
+                              : 'text-rose-600 font-medium'
+                          }
+                        >
+                          {analytics.benchmarkPerf12Months !== null
+                            ? `${analytics.benchmarkPerf12Months >= 0 ? '+' : ''}${formatPercent(analytics.benchmarkPerf12Months)}`
+                            : '—'}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Metric 3: Volatilité */}
+                  <div className="rounded-lg border border-slate-100 bg-slate-50/50 p-4">
+                    <span className="text-xs font-medium text-slate-400">
+                      Volatilité Annualisée
+                    </span>
+                    <div className="mt-1 flex items-baseline gap-2">
+                      <span className="text-lg font-bold text-slate-900">
+                        {analytics.annualizedVolatility !== null
+                          ? formatPercent(analytics.annualizedVolatility)
+                          : '—'}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-500 block mt-0.5">
+                      Fluctuation des rendements
+                    </span>
+                  </div>
+
+                  {/* Metric 4: Max Drawdown */}
+                  <div className="rounded-lg border border-slate-100 bg-slate-50/50 p-4">
+                    <span className="text-xs font-medium text-slate-400">
+                      Baisse Max (Drawdown)
+                    </span>
+                    <div className="mt-1 flex items-baseline gap-2">
+                      <span className="text-lg font-bold text-rose-600">
+                        {analytics.maxDrawdown !== null
+                          ? `-${formatPercent(analytics.maxDrawdown)}`
+                          : '—'}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-500 block mt-0.5">
+                      Perte crête-à-creux maximale
+                    </span>
+                  </div>
+
+                  {/* Metric 5: Sharpe Ratio */}
+                  <div className="rounded-lg border border-slate-100 bg-slate-50/50 p-4">
+                    <span className="text-xs font-medium text-slate-400">Ratio de Sharpe</span>
+                    <div className="mt-1 flex items-baseline gap-2">
+                      <span className="text-lg font-bold text-slate-900">
+                        {analytics.sharpeRatio !== null ? analytics.sharpeRatio.toFixed(2) : '—'}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-500 block mt-0.5">
+                      Rendement/Risque (Rf: 2%)
+                    </span>
+                  </div>
+                </div>
+
+                {/* Performance index chart */}
+                <div className="mt-6 border-t border-slate-100 pt-6">
+                  <h4 className="mb-4 text-sm font-semibold text-slate-900">
+                    Évolution de l&apos;indice de performance (Base 100)
+                  </h4>
+                  <ChartFrame className="h-[300px] w-full">
+                    {isMounted && analytics.monthlyValuations.length > 0 ? (
+                      <StableResponsiveContainer>
+                        <LineChart
+                          data={analytics.monthlyValuations
+                            .filter((v) => v.portfolioIndex !== null)
+                            .map((v) => {
+                              // Helper to format date
+                              const parts = v.date.split('-');
+                              let formattedDate = v.date;
+                              if (parts.length >= 2) {
+                                const year = parts[0].slice(-2);
+                                const monthIdx = parseInt(parts[1], 10) - 1;
+                                const months = [
+                                  'Jan',
+                                  'Fév',
+                                  'Mar',
+                                  'Avr',
+                                  'Mai',
+                                  'Juin',
+                                  'Juil',
+                                  'Aoû',
+                                  'Sep',
+                                  'Oct',
+                                  'Nov',
+                                  'Déc',
+                                ];
+                                formattedDate = `${months[monthIdx]} ${year}`;
+                              }
+                              return {
+                                date: formattedDate,
+                                Portefeuille: v.portfolioIndex
+                                  ? Math.round(v.portfolioIndex * 100) / 100
+                                  : 100,
+                                Benchmark: v.benchmarkIndex
+                                  ? Math.round(v.benchmarkIndex * 100) / 100
+                                  : 100,
+                              };
+                            })}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                          <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} />
+                          <YAxis stroke="#94a3b8" fontSize={11} domain={['auto', 'auto']} />
+                          <Tooltip
+                            contentStyle={{
+                              backgroundColor: '#ffffff',
+                              borderRadius: '8px',
+                              border: '1px solid #e2e8f0',
+                            }}
+                            labelStyle={{ fontWeight: '600', color: '#0f172a' }}
+                          />
+                          <Legend />
+                          <Line
+                            type="monotone"
+                            dataKey="Portefeuille"
+                            stroke="#6366f1"
+                            strokeWidth={2}
+                            dot={{ r: 4, strokeWidth: 1 }}
+                            activeDot={{ r: 6 }}
+                          />
+                          {analytics.benchmarkSymbol && (
+                            <Line
+                              type="monotone"
+                              dataKey="Benchmark"
+                              stroke="#94a3b8"
+                              strokeWidth={2}
+                              strokeDasharray="4 4"
+                              dot={{ r: 3 }}
+                            />
+                          )}
+                        </LineChart>
+                      </StableResponsiveContainer>
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-sm text-slate-400">
+                        Chargement du graphique...
+                      </div>
+                    )}
+                  </ChartFrame>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -842,8 +1083,9 @@ export function PortfolioPage({
                       </td>
                       <td className="px-5 py-3 text-right">
                         <button
-                          onClick={() => handleDeleteTransaction(tx.id)}
+                          onClick={() => setTransactionToDelete({ id: tx.id, label: tx.label })}
                           className="text-slate-400 hover:text-rose-600 transition p-1"
+                          type="button"
                         >
                           <Trash2 className="size-4" />
                         </button>
@@ -863,6 +1105,17 @@ export function PortfolioPage({
           </section>
         </div>
       )}
+
+      <ConfirmDialog
+        confirmLabel="Supprimer"
+        description={`Supprimer l'opération "${transactionToDelete?.label ?? ''}" ? Cette action est definitive.`}
+        isOpen={transactionToDelete !== null}
+        isPending={isPending}
+        onClose={() => setTransactionToDelete(null)}
+        onConfirm={handleDeleteTransaction}
+        title="Supprimer l'opération"
+        tone="danger"
+      />
 
       {/* Tab 4: DEVISES & COURS */}
       {activeTab === 'devises' && (

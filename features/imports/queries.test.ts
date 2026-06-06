@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { getBankinCategoryMappings } from './queries';
+import { getBankinCategoryMappings, getExistingAssets } from './queries';
 
 describe('imports queries', () => {
   let db: Database.Database;
@@ -13,6 +13,16 @@ describe('imports queries', () => {
     const schema = readFileSync(join(process.cwd(), 'lib', 'db', 'schema.sql'), 'utf8');
     db.exec(schema);
     globalThis.patrimoineDb = db;
+  });
+
+  it('lists existing assets sorted by symbol', () => {
+    db.prepare(
+      "INSERT INTO assets (id, symbol, name, asset_type, currency) VALUES (1, 'CW8', 'Amundi World', 'etf', 'EUR'), (2, 'AAPL', 'Apple', 'action', 'USD')"
+    ).run();
+    expect(getExistingAssets()).toEqual([
+      { id: 2, symbol: 'AAPL', name: 'Apple' },
+      { id: 1, symbol: 'CW8', name: 'Amundi World' },
+    ]);
   });
 
   it('lists detected Bankin categories with automatic fallbacks', () => {

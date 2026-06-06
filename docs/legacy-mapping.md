@@ -1,42 +1,67 @@
 # Legacy Mapping
 
-This document tracks how the PyQt legacy project maps to the new Next.js app.
+Derniere mise a jour: 2026-05-31
 
-Legacy project:
+Ce document suit la correspondance entre l'ancien projet PyQt/Python et la nouvelle app Next.js.
+
+Projet legacy:
 
 ```text
 /Users/macbook/Documents/Projet perso/portfolio-tracker
 ```
 
-## Status Values
+## Valeurs de statut
 
-- `planned`: not started
-- `typescript`: ported to TypeScript
-- `legacy-python`: temporarily called through an adapter
-- `deferred`: intentionally postponed
-- `dropped`: intentionally removed
+- `typescript`: porte ou reconstruit en TypeScript.
+- `legacy-python`: appele temporairement via un adaptateur explicite.
+- `reference`: conserve comme reference de comparaison, sans appel runtime.
+- `deferred`: volontairement reporte.
+- `dropped`: abandonne dans la V2.
 
-## Domains
+## Domaines
 
-| Legacy area                      | New area                          |     Status | Notes                                                          |
-| -------------------------------- | --------------------------------- | ---------: | -------------------------------------------------------------- |
-| `services/cashflow.py`           | `lib/domain/cashflow`             |    planned | Port standard monthly metrics first.                           |
-| `services/snapshots*.py`         | `features/dashboard`              | typescript | Dashboard MVP is built with metric calculations.               |
-| `services/imports.py`            | `features/imports`                | typescript | Bankin CSV preview/import/rollback is fully implemented.       |
-| `services/repositories.py`       | `lib/db`                          | typescript | SQLite foundation, schema, and query functions are active.     |
-| `services/projections.py`        | `features/projections/trajectory` |   deferred | Product name: Trajectoire.                                     |
-| `services/prevision*.py`         | `features/projections/simulation` |   deferred | Product name: Simulation. May stay in Python initially.        |
-| `services/bourse_analytics.py`   | `features/portfolio`              |   deferred | Keep advanced analytics after the dashboard/import foundation. |
-| `services/efficient_frontier.py` | `features/portfolio`              |   deferred | Candidate for legacy Python adapter.                           |
-| PyQt pages and panels            | `app/` and `features/*`           |    dropped | Use as UX reference only when useful.                          |
+| Zone legacy                      | Zone V2                         | Statut          | Notes                                                               |
+| -------------------------------- | ------------------------------- | --------------- | ------------------------------------------------------------------- |
+| `services/cashflow.py`           | `lib/domain/cashflow.ts`        | `typescript`    | Revenus, depenses, epargne, categories et series mensuelles.        |
+| `services/snapshots*.py`         | `lib/domain/dashboard.ts`       | `typescript`    | Patrimoine net, liquidites, dette, actifs investis et allocation.   |
+| `services/imports.py`            | `features/imports`              | `typescript`    | Bankin CSV, preview, dedoublonnage, rollback et mapping categories. |
+| `services/repositories.py`       | `lib/db` + `features/*/queries` | `typescript`    | SQLite local, migrations, schema et requetes par domaine.           |
+| `services/projections.py`        | `lib/domain/projections.ts`     | `typescript`    | Trajectoire deterministe, inflation, buckets et dettes.             |
+| `services/prevision*.py`         | `lib/domain/projections.ts`     | `typescript`    | Monte Carlo, stress tests, percentiles et scenarios.                |
+| `services/credits.py`            | `lib/domain/credits.ts`         | `typescript`    | Echeancier d'amortissement et capital restant du.                   |
+| `services/bourse_analytics.py`   | `lib/domain/portfolio.ts`       | `typescript`    | Positions, valorisation, dividendes, PnL marche et FX.              |
+| `services/efficient_frontier.py` | Non porte                       | `deferred`      | Analyse avancee reportee apres stabilisation MVP.                   |
+| Sync marche `yfinance`           | `scripts/sync_market_data.py`   | `legacy-python` | Lance via `lib/legacy/sync-market-data.ts`.                         |
+| PyQt pages and panels            | `app/` et `features/*`          | `dropped`       | Les ecrans PyQt servent seulement de reference UX/metier.           |
 
-## Metrics To Verify First
+## Metriques principales
 
-| Metric           | Legacy source                | New source        |     Status |
-| ---------------- | ---------------------------- | ----------------- | ---------: |
-| Net worth        | snapshots services           | dashboard metrics | typescript |
-| Liquid assets    | `liquidites.py` / snapshots  | dashboard metrics | typescript |
-| Monthly income   | `cashflow.py`                | cashflow metrics  | typescript |
-| Monthly expenses | `cashflow.py`                | cashflow metrics  | typescript |
-| 12-month savings | `cashflow.py`                | cashflow metrics  | typescript |
-| Allocation       | snapshots and asset mappings | dashboard metrics | typescript |
+| Metrique                  | Source legacy               | Source V2                                             | Statut       |
+| ------------------------- | --------------------------- | ----------------------------------------------------- | ------------ |
+| Patrimoine net            | snapshots services          | `lib/domain/dashboard.ts`                             | `typescript` |
+| Liquidites                | `liquidites.py` / snapshots | `lib/domain/dashboard.ts`                             | `typescript` |
+| Dette restante            | `services/credits.py`       | `lib/domain/dashboard.ts` + `lib/domain/credits.ts`   | `typescript` |
+| Revenus mensuels          | `services/cashflow.py`      | `lib/domain/cashflow.ts`                              | `typescript` |
+| Depenses mensuelles       | `services/cashflow.py`      | `lib/domain/cashflow.ts`                              | `typescript` |
+| Taux d'epargne            | `services/cashflow.py`      | `lib/domain/cashflow.ts`                              | `typescript` |
+| Revenus passifs           | cashflow + portefeuille     | `lib/domain/cashflow.ts` + `lib/domain/portfolio.ts`  | `typescript` |
+| Allocation                | snapshots et asset mappings | `lib/domain/dashboard.ts` + `lib/domain/portfolio.ts` | `typescript` |
+| Valorisation portefeuille | portfolio legacy            | `lib/domain/portfolio.ts`                             | `typescript` |
+| PnL marche / FX           | portfolio legacy            | `lib/domain/portfolio.ts`                             | `typescript` |
+| Projection deterministe   | `services/projections.py`   | `lib/domain/projections.ts`                           | `typescript` |
+| Monte Carlo / stress      | `services/prevision*.py`    | `lib/domain/projections.ts`                           | `typescript` |
+
+## Ecarts assumes
+
+- La V2 calcule les montants en centimes quand les metriques financieres s'y pretent.
+- La V2 privilegie la transaction unique comme source des flux au lieu de tables separees revenus/depenses.
+- Le dashboard V2 lit la dette depuis le solde reel des comptes `loan`; les projections utilisent l'echeancier theorique.
+- La V2 signale explicitement les prix ou FX manquants au lieu de produire une valorisation silencieusement fausse.
+- Les vues PyQt ne sont pas portees telles quelles; elles servent de reference fonctionnelle uniquement.
+
+## Zones encore ouvertes
+
+- Strategie d'analyse avancee type efficient frontier.
+- Import Trade Republic complet.
+- Documentation precise des formats d'import externes.
+- Packaging desktop final si le wrapper local ne suffit plus.

@@ -5,6 +5,7 @@ import { ChartFrame, StableResponsiveContainer } from '@/components/chart-frame'
 import { formatEuros } from '../../../lib/domain/format';
 import { KpiCard } from './kpi-card';
 import type { ProjectionBase, DeterministicResult } from '../../../lib/domain/projections';
+import type { MilestoneProgress } from '../../../lib/domain/milestones';
 
 export interface TrajectoryTabProps {
   base: ProjectionBase;
@@ -12,6 +13,8 @@ export interface TrajectoryTabProps {
   monthlyContribution: number;
   fireMultiple: number;
   isMounted: boolean;
+  startMilestoneProgress: MilestoneProgress;
+  finalMilestoneProgress: MilestoneProgress;
 }
 
 export function TrajectoryTab({
@@ -20,6 +23,8 @@ export function TrajectoryTab({
   monthlyContribution,
   fireMultiple,
   isMounted,
+  startMilestoneProgress,
+  finalMilestoneProgress,
 }: TrajectoryTabProps) {
   return (
     <div className="space-y-6">
@@ -28,13 +33,31 @@ export function TrajectoryTab({
         <KpiCard
           label="Patrimoine initial"
           value={formatEuros(base.currentNetWorth * 100)}
-          sub={`Actifs bruts : ${formatEuros((base.currentNetWorth + base.currentCredits) * 100)}`}
+          sub={
+            <div className="space-y-1">
+              <div>
+                Actifs bruts : {formatEuros((base.currentNetWorth + base.currentCredits) * 100)}
+              </div>
+              <div className="mt-1 text-[11px] font-semibold text-indigo-600">
+                Niveau {startMilestoneProgress.currentMilestone.level} ·{' '}
+                {startMilestoneProgress.currentMilestone.label}
+              </div>
+            </div>
+          }
           icon={<TrendingUp className="size-5 text-slate-500" />}
         />
         <KpiCard
           label="Patrimoine final estimé"
           value={formatEuros(deterministic.finalNetWorth * 100)}
-          sub={`Épargne mensuelle effective : ${formatEuros(monthlyContribution * 100)}`}
+          sub={
+            <div className="space-y-1">
+              <div>Épargne mensuelle effective : {formatEuros(monthlyContribution * 100)}</div>
+              <div className="mt-1 text-[11px] font-semibold text-indigo-600">
+                Niveau {finalMilestoneProgress.currentMilestone.level} ·{' '}
+                {finalMilestoneProgress.currentMilestone.label}
+              </div>
+            </div>
+          }
           icon={<Sparkles className="size-5 text-violet-500" />}
         />
         <KpiCard
@@ -63,9 +86,15 @@ export function TrajectoryTab({
           <h3 className="text-base font-semibold text-slate-950">
             Trajectoire patrimoniale déterministe
           </h3>
-          <p className="text-sm text-slate-500">
-            Calcul basé sur l’évolution géométrique des classes d’actifs hors aléas de marché.
-          </p>
+          <div className="text-sm text-slate-500 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <span>
+              Calcul basé sur l’évolution géométrique des classes d’actifs hors aléas de marché.
+            </span>
+            <div className="inline-flex items-center self-start sm:self-auto rounded-md bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-700/10">
+              Progression : Niveau {startMilestoneProgress.currentMilestone.level} → Niveau{' '}
+              {finalMilestoneProgress.currentMilestone.level}
+            </div>
+          </div>
         </div>
         <ChartFrame className="h-[400px] w-full">
           {isMounted ? (

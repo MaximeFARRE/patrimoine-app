@@ -1,0 +1,220 @@
+import { describe, expect, it } from 'vitest';
+import {
+  getMonthlyDates,
+  computeMonthlyFlows,
+  computePortfolioAnalytics,
+  findBenchmarkAsset,
+} from './portfolio-analytics';
+import type { Asset, Price, FxRate, PortfolioTransaction } from './portfolio';
+
+describe('portfolio performance analytics domain module', () => {
+  describe('getMonthlyDates', () => {
+    it('generates end-of-month dates correctly across years', () => {
+      const dates = getMonthlyDates('2025-11-15', '2026-02-10');
+      // Should include:
+      // - End of Oct 2025: 2025-10-31
+      // - End of Nov 2025: 2025-11-30
+      // - End of Dec 2025: 2025-12-31
+      // - End of Jan 2026: 2026-01-31
+      // - Current date: 2026-02-10
+      expect(dates).toEqual(['2025-10-31', '2025-11-30', '2025-12-31', '2026-01-31', '2026-02-10']);
+    });
+
+    it('works correctly when dates are in the same month', () => {
+      const dates = getMonthlyDates('2026-06-02', '2026-06-06');
+      expect(dates).toEqual(['2026-05-31', '2026-06-06']);
+    });
+
+    it('does not duplicate end-of-month if current date is end-of-month', () => {
+      const dates = getMonthlyDates('2026-01-05', '2026-03-31');
+      expect(dates).toEqual(['2025-12-31', '2026-01-31', '2026-02-28', '2026-03-31']);
+    });
+  });
+
+  describe('findBenchmarkAsset', () => {
+    const assets: Asset[] = [
+      { id: 1, symbol: 'AAPL', name: 'Apple Inc.', assetType: 'action', currency: 'USD' },
+      { id: 2, symbol: 'CW8', name: 'Amundi MSCI World', assetType: 'etf', currency: 'EUR' },
+      { id: 3, symbol: 'IWDA', name: 'iShares Core MSCI World', assetType: 'etf', currency: 'EUR' },
+    ];
+
+    it('finds CW8 first', () => {
+      expect(findBenchmarkAsset(assets)?.symbol).toBe('CW8');
+    });
+
+    it('finds IWDA if CW8 is not present', () => {
+      const subAssets = [assets[0], assets[2]];
+      expect(findBenchmarkAsset(subAssets)?.symbol).toBe('IWDA');
+    });
+
+    it('finds first etf if neither is present', () => {
+      const subAssets = [
+        assets[0],
+        { id: 4, symbol: 'VUSA', name: 'Vanguard S&P 500', assetType: 'etf', currency: 'USD' },
+      ];
+      expect(findBenchmarkAsset(subAssets)?.symbol).toBe('VUSA');
+    });
+  });
+
+  describe('computeMonthlyFlows', () => {
+    const assets: Asset[] = [
+      { id: 1, symbol: 'AAPL', name: 'Apple Inc.', assetType: 'action', currency: 'USD' },
+      { id: 2, symbol: 'CW8', name: 'Amundi MSCI World', assetType: 'etf', currency: 'EUR' },
+    ];
+
+    const fxRates: FxRate[] = [
+      { baseCcy: 'USD', quoteCcy: 'EUR', asof: '2026-01-01', rate: 0.9 }, // 1 USD = 0.9 EUR
+    ];
+
+    const transactions: PortfolioTransaction[] = [
+      {
+        id: 1,
+        accountId: 1,
+        personId: 1,
+        bookedAt: '2026-01-02',
+        label: 'Achat AAPL',
+        category: 'Investissement',
+        direction: 'outflow',
+        amountCents: 9000,
+        transactionType: 'ACHAT',
+        assetId: 1,
+        quantity: 10,
+        unitPriceCents: 1000, // 1000 USD cents = 10 USD
+        feesCents: 0,
+      },
+      {
+        id: 2,
+        accountId: 1,
+        personId: 1,
+        bookedAt: '2026-01-15',
+        label: 'Vente AAPL',
+        category: 'Investissement',
+        direction: 'inflow',
+        amountCents: 4500,
+        transactionType: 'VENTE',
+        assetId: 1,
+        quantity: 5,
+        unitPriceCents: 1100, // 5500 USD cents * 0.9 = 4950 EUR cents
+        feesCents: 0,
+      },
+      {
+        id: 3,
+        accountId: 1,
+        personId: 1,
+        bookedAt: '2026-01-20',
+        label: 'Dividende AAPL',
+        category: 'Revenus',
+        direction: 'inflow',
+        amountCents: 500, // 500 EUR cents (5 EUR)
+        transactionType: 'DIVIDENDE',
+        assetId: 1,
+        quantity: 0,
+        unitPriceCents: 0,
+        feesCents: 0,
+      },
+    ];
+
+    it('calculates cash flows and dividends in target currency correctly', () => {
+      // For ACHAT: 10 * 1000 = 10000 USD cents. * 0.9 = 9000 EUR cents.
+      // For VENTE: 5 * 1100 = 5500 USD cents. * 0.9 = 4950 EUR cents.
+      // Net Cash Flow = 9000 - 4950 = 4050 EUR cents.
+      // Dividends = 500 EUR cents.
+      const flows = computeMonthlyFlows(
+        '2026-01-01',
+        '2026-01-31',
+        transactions,
+        assets,
+        fxRates,
+        'EUR'
+      );
+      expect(flows.netCashFlowCents).toBe(4050);
+      expect(flows.dividendsCents).toBe(500);
+    });
+  });
+
+  describe('computePortfolioAnalytics', () => {
+    const assets: Asset[] = [
+      { id: 1, symbol: 'CW8', name: 'Amundi MSCI World', assetType: 'etf', currency: 'EUR' },
+    ];
+
+    const fxRates: FxRate[] = [];
+
+    it('returns empty states if no transactions', () => {
+      const res = computePortfolioAnalytics([], assets, [], [], 'EUR');
+      expect(res.hasHistory).toBe(false);
+      expect(res.perfFromOrigin).toBeNull();
+    });
+
+    it('computes correct returns, volatility, drawdown and benchmark returns with history', () => {
+      // 3 months of transactions: Jan, Feb, Mar 2026
+      const transactions: PortfolioTransaction[] = [
+        {
+          id: 1,
+          accountId: 1,
+          personId: 1,
+          bookedAt: '2026-01-15',
+          label: 'Achat CW8',
+          category: 'Investissement',
+          direction: 'outflow',
+          amountCents: 100000,
+          transactionType: 'ACHAT',
+          assetId: 1,
+          quantity: 10,
+          unitPriceCents: 10000, // 100.00 EUR
+          feesCents: 0,
+        },
+      ];
+
+      const prices: Price[] = [
+        { assetId: 1, date: '2025-12-31', priceCents: 9000, currency: 'EUR' },
+        { assetId: 1, date: '2026-01-31', priceCents: 10000, currency: 'EUR' }, // Val: 100000. Inflow: 100000. Return = (100000-100000)/100000 = 0%
+        { assetId: 1, date: '2026-02-28', priceCents: 11000, currency: 'EUR' }, // Val: 110000. Return = (110000-100000)/100000 = 10%
+        { assetId: 1, date: '2026-03-31', priceCents: 9900, currency: 'EUR' }, // Val: 99000. Return = (99000-110000)/110000 = -10%
+      ];
+
+      // We calculate analytics up to 2026-03-31
+      const res = computePortfolioAnalytics(
+        transactions,
+        assets,
+        prices,
+        fxRates,
+        'EUR',
+        '2026-03-31'
+      );
+
+      expect(res.hasHistory).toBe(true);
+      expect(res.benchmarkSymbol).toBe('CW8');
+
+      // Returns series:
+      // Month 1 (Jan 2026): R_1 = 0%
+      // Month 2 (Feb 2026): R_2 = 10%
+      // Month 3 (Mar 2026): R_3 = -10%
+      // Compounded performance from origin: (1 + 0) * (1 + 0.10) * (1 - 0.10) - 1 = 1 * 1.1 * 0.9 - 1 = 0.99 - 1 = -1%
+      expect(res.perfFromOrigin).toBeCloseTo(-0.01, 5);
+
+      // Volatility (monthly):
+      // returns = [0, 0.1, -0.1]
+      // mean = 0
+      // diffs^2 = [0, 0.01, 0.01] -> sum = 0.02
+      // variance = 0.02 / (3 - 1) = 0.01
+      // monthly vol = sqrt(0.01) = 0.1 (10%)
+      // annualized vol = 0.1 * sqrt(12) = 0.34641 (34.64%)
+      expect(res.annualizedVolatility).toBeCloseTo(0.1 * Math.sqrt(12), 5);
+
+      // Drawdown:
+      // Indexes: Dec 31: 100, Jan 31: 100, Feb 28: 110, Mar 31: 99
+      // Peak at Jan 31: 100 -> DD = 0
+      // Peak at Feb 28: 110 -> DD = 0
+      // Peak at Mar 31: 110 -> DD = (110 - 99)/110 = 11 / 110 = 10%
+      // Max Drawdown should be 10% (0.10)
+      expect(res.maxDrawdown).toBeCloseTo(0.1, 5);
+
+      // Sharpe Ratio requires at least 6 periods. Here k = 3, so it should be null.
+      expect(res.sharpeRatio).toBeNull();
+
+      // Benchmark returns should match CW8 returns since CW8 is both portfolio and benchmark.
+      // CW8 price went from 9000 (Dec 31) to 9900 (Mar 31) which is a 10% return.
+      expect(res.benchmarkPerfFromOrigin).toBeCloseTo(0.1, 5);
+    });
+  });
+});

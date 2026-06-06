@@ -49,3 +49,89 @@ Consequences:
 - The local server starts and stops automatically when the desktop window launcher is invoked/terminated.
 - Zero changes are needed to the Next.js database and application layers, preserving the codebase structure.
 - Basic Tauri boilerplate config (`src-tauri`) is provided in the repository to support a full native packaging phase later if needed.
+
+## 2026-05-31 - Keep Bankin import reversible and local
+
+Decision: model each Bankin import as a local batch with raw rows, normalized fingerprints, inserted transaction links, and rollback support.
+
+Reasons:
+
+- A local finance app must make imports reversible without manual database edits.
+- Deduplication must ignore batches that were rolled back.
+- Keeping raw normalized rows helps debug parsing and mapping decisions later.
+- Category mappings should be editable without changing the parser code.
+
+Consequences:
+
+- `import_batches` and `import_rows` are first-class tables.
+- Imported transactions keep `source = 'bankin'` and an `import_batch_id`.
+- Rollback deletes the imported transactions and marks the batch as `rolled_back`.
+- Category mapping lives in `category_mappings` and is applied during preview/import.
+
+## 2026-05-31 - Use scoped views instead of separate family/person apps
+
+Decision: use a single app shell with a `scope` URL parameter to switch between the family view and person-level views.
+
+Reasons:
+
+- The family view remains the default cockpit.
+- Person-level analysis is useful without duplicating routes or components.
+- Queries can filter by `person_id` while keeping shared UI and domain calculations.
+
+Consequences:
+
+- `persons` is part of the core schema.
+- `components/scope-switcher.tsx` owns the visible selector.
+- `lib/domain/scope.ts` parses and serializes scope values.
+- Feature queries accept a `DataScope` where relevant.
+
+## 2026-05-31 - Port core financial calculations to TypeScript
+
+Decision: keep dashboard, cashflow, portfolio, credits, projections and data-quality calculations in TypeScript domain modules.
+
+Reasons:
+
+- Calculations can be unit-tested in the same toolchain as the UI.
+- Next.js server components and server actions can call domain code directly.
+- Removing Python from the core calculation path simplifies local installation and runtime behavior.
+- The app can keep Python only where external data libraries still provide leverage.
+
+Consequences:
+
+- `lib/domain/` is the primary home for business calculations.
+- Legacy Python is not called for dashboard, cashflow, portfolio or projection calculations.
+- Parity differences with the legacy app must be documented in `legacy-parity-checklist.md`.
+
+## 2026-05-31 - Keep market sync behind a legacy adapter
+
+Decision: keep market price and FX synchronization behind `lib/legacy/sync-market-data.ts`, which runs `scripts/sync_market_data.py`.
+
+Reasons:
+
+- Market data scraping/fetching can depend on Python libraries that are not worth porting immediately.
+- The app should still expose a simple local action from `/donnees`.
+- The rest of the product should not know how the sync script is implemented.
+
+Consequences:
+
+- Python remains allowed only behind explicit adapters.
+- Sync writes to the same SQLite database used by the app.
+- The UI can trigger sync without introducing FastAPI, hosted jobs, or another long-running runtime.
+
+## 2026-06-06 - Store manual backups locally beside the SQLite database
+
+Decision: create manual SQLite backups in `data/backups/` and restore only files validated from that directory.
+
+Reasons:
+
+- Patrimonial data is local and personal, so backup/restore must not require hosted services.
+- A visible local path makes the storage model auditable by the user.
+- Restoration is destructive and must require an explicit confirmation before replacing the active database.
+- CSV exports should be generated on demand and not stored automatically.
+
+Consequences:
+
+- `data/backups/` is ignored by Git.
+- Restore refuses path traversal and only accepts timestamped backup filenames.
+- The app closes the active SQLite connection before replacing `data/patrimoine.db`.
+- Account and transaction CSV exports are served by local API routes without including filesystem paths.

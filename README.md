@@ -1,77 +1,116 @@
 # Patrimoine App
 
-Local-first Next.js app for family wealth tracking.
+Application locale Next.js pour piloter un patrimoine familial: comptes, transactions, flux, portefeuille, projections et qualite des donnees.
 
-This repo is the clean rewrite of the previous PyQt project. The legacy app remains the calculation reference while the new product experience is rebuilt progressively.
+Le projet est une reecriture propre de l'ancienne application PyQt/Python. Le code legacy reste une reference metier, mais l'experience principale est maintenant une app Next.js locale avec SQLite.
 
 ## Stack
 
-- Next.js 16
-- React 19
+- Next.js 16.2.6 avec App Router
+- React 19.2
 - TypeScript
 - SQLite via `better-sqlite3`
-- Tailwind CSS
+- Tailwind CSS 4
+- Recharts
 - Vitest
+- ESLint, Prettier, Knip, Husky et Commitlint
 
-## Getting Started
+## Demarrage
 
-Install dependencies:
+Installer les dependances:
 
 ```bash
 npm install
 ```
 
-Create the local SQLite database:
+Creer ou mettre a jour la base SQLite locale:
 
 ```bash
 npm run db:migrate
 ```
 
-Seed demo data:
+Charger les donnees de demonstration:
 
 ```bash
 npm run db:seed
 ```
 
-Run the app:
+Lancer l'app:
 
 ```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Ouvrir [http://localhost:3000](http://localhost:3000).
 
-## Checks
+## Experience actuelle
 
-```bash
-npm run lint
-npm run test -- --run
-npm run build
-```
+Les routes principales sont:
 
-## Local Data
+- `/`: vue d'ensemble avec indicateurs patrimoniaux, allocation et alertes de qualite.
+- `/comptes`: liste des comptes, creation, edition, suppression et totaux par type.
+- `/comptes/[id]`: detail d'un compte avec solde, transactions recentes et navigation transactionnelle.
+- `/transactions`: liste filtrable des transactions, creation, edition et suppression.
+- `/flux`: analyse revenus, depenses, epargne, reste a vivre et categories sur 12 mois.
+- `/portefeuille`: actifs, operations, prix, FX, valorisation, PnL et diagnostics de valorisation.
+- `/projections`: trajectoire deterministe, simulation Monte Carlo, stress tests, presets et credits.
+- `/donnees`: imports Bankin, rollback, mapping de categories, sync marche et score qualite.
 
-The app writes local data to:
+Chaque ecran passe par le selecteur de scope `Famille` / personne. Les routes Next.js restent dynamiques pour lire la base locale a chaque affichage.
+
+## Donnees Locales
+
+La base locale par defaut est:
 
 ```text
 data/patrimoine.db
 ```
 
-SQLite databases, imports, exports, and environment files are ignored by Git.
+Les bases SQLite, imports, exports, fichiers d'environnement et donnees financieres personnelles ne doivent pas etre commits.
 
-## Current Scope
+## Architecture
 
-Implemented foundation:
+Le sens de dependance attendu est:
 
-- local Next.js app
-- centralized SQLite access
-- demo seed
-- dashboard metrics
-- first dashboard shell
+```text
+app/ and components/ -> features/ -> lib/domain/ -> lib/db/
+```
 
-Next priorities:
+- `app/` ne fait que le routage Next.js et l'assemblage de shell.
+- `components/` contient les composants UI transverses.
+- `features/*` regroupe les pages, requetes serveur et server actions par domaine produit.
+- `lib/domain/` contient les calculs metier testes.
+- `lib/db/` centralise l'acces SQLite et les migrations.
+- `lib/legacy/` contient les adaptateurs explicites vers Python quand ils sont encore necessaires.
 
-- harden the dashboard data model
-- add Bankin CSV preview/import
-- add account and transaction screens
-- map legacy metrics one by one
+## Imports et Sync Marche
+
+L'import Bankin sait previsualiser, dedoublonner, inserer, historiser et annuler un batch. Les categories Bankin peuvent etre mappees vers des categories internes via `/donnees`.
+
+La synchronisation de marche passe par `lib/legacy/sync-market-data.ts`, qui execute `scripts/sync_market_data.py` contre la base locale. Cette integration reste volontairement derriere un adaptateur legacy.
+
+## Checks
+
+Les checks projet attendus avant de declarer un travail termine sont:
+
+```bash
+npm run format:check
+npm run lint
+npm run knip
+npm run test
+npm run build
+```
+
+Pour TypeScript pur:
+
+```bash
+npx tsc --noEmit
+```
+
+## Documentation
+
+- [docs/PATRIMOINE_PLAN_GLOBAL.md](docs/PATRIMOINE_PLAN_GLOBAL.md): vision produit et architecture courante.
+- [docs/PATRIMOINE_PLAN_FINALISATION.md](docs/PATRIMOINE_PLAN_FINALISATION.md): etat des phases et prochaines finitions.
+- [docs/legacy-mapping.md](docs/legacy-mapping.md): correspondance legacy PyQt/Python vers V2.
+- [docs/legacy-parity-checklist.md](docs/legacy-parity-checklist.md): parite des metriques metier.
+- [docs/decisions.md](docs/decisions.md): decisions d'architecture.
