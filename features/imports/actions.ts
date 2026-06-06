@@ -18,7 +18,7 @@ export async function rollbackImportBatchAction(formData: FormData) {
 
   revalidatePath('/');
   revalidatePath('/comptes');
-  revalidatePath('/donnees');
+  revalidatePath('/parametres');
   revalidatePath('/flux');
   revalidatePath('/portefeuille');
   revalidatePath('/projections');
@@ -50,7 +50,7 @@ export async function saveBankinCategoryMappingAction(formData: FormData) {
     )
     .run(sourceCategory, sourceParentCategory, targetCategory);
 
-  revalidatePath('/donnees');
+  revalidatePath('/parametres');
 }
 
 export async function syncMarketDataAction() {
@@ -60,7 +60,7 @@ export async function syncMarketDataAction() {
     throw new Error(result.error || 'Erreur lors de la synchronisation.');
   }
 
-  revalidatePath('/donnees');
+  revalidatePath('/parametres');
   revalidatePath('/portefeuille');
   revalidatePath('/');
   revalidatePath('/projections');

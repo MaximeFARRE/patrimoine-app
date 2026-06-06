@@ -90,7 +90,7 @@ function assertUniqueDisplayName(displayName: string, ignoredPersonId?: number) 
 }
 
 function revalidatePeopleViews() {
-  revalidatePath('/personnes');
+  revalidatePath('/parametres');
   revalidatePath('/comptes');
   revalidatePath('/transactions');
   revalidatePath('/flux');

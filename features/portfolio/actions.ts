@@ -297,5 +297,5 @@ export async function updateAssetMarketDataAction(formData: FormData) {
   ).run(assetId, marketSymbol);
 
   revalidatePath('/portefeuille');
-  revalidatePath('/donnees');
+  revalidatePath('/parametres');
 }
