@@ -51,6 +51,7 @@ def cmd_initiate(args):
         countdown = tr.initiate_weblogin()
         
         # Save temporary session cookies containing WAF token
+        BASE_DIR.mkdir(parents=True, exist_ok=True)
         tr.save_websession()
         
         print(json.dumps({
