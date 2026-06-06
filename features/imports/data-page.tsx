@@ -99,7 +99,7 @@ export function DataPage({ scope }: { scope: DataScope }) {
       </div>
 
       <div className="mt-6">
-        <TrImportClient assets={assets} />
+        <TrImportClient assets={assets} scope={scope} />
       </div>
 
       <section className="mt-6 rounded-lg border border-slate-200 bg-white">

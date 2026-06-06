@@ -23,7 +23,11 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json(importTrCsv(csv, mappings, file.name));
+    const personIdValue = formData.get('personId');
+    const personId =
+      typeof personIdValue === 'string' && personIdValue.length > 0 ? Number(personIdValue) : null;
+
+    return NextResponse.json(importTrCsv(csv, mappings, file.name, { personId }));
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Import impossible' },

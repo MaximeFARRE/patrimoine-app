@@ -3,8 +3,16 @@ import { NextResponse } from 'next/server';
 import { previewTrCsv, importTrCsv } from '@/features/imports/tr-import-service';
 import { syncTrData } from '@/lib/legacy/trade-republic';
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
+    let personId: number | null = null;
+    try {
+      const payload = (await request.json()) as { personId?: number | null };
+      personId = payload.personId ?? null;
+    } catch {
+      personId = null;
+    }
+
     const res = await syncTrData();
 
     if (!res.success) {
@@ -46,7 +54,7 @@ export async function POST() {
     }
 
     // Otherwise, we can directly commit the import
-    const importResult = importTrCsv(csv, {}, 'sync_automatique.csv');
+    const importResult = importTrCsv(csv, {}, 'sync_automatique.csv', { personId });
     return NextResponse.json({
       success: true,
       status: 'imported',

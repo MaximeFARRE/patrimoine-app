@@ -19,6 +19,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useEffect } from 'react';
 
 import { formatEuros } from '@/lib/domain/format';
+import type { DataScope } from '@/lib/domain/scope';
 
 type PreviewResponse = {
   parsed: number;
@@ -87,7 +88,7 @@ function getTrErrorMessage(payload: TrApiPayload, fallback: string): string {
   }
 }
 
-export function TrImportClient({ assets }: { assets: AssetOption[] }) {
+export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope: DataScope }) {
   const router = useRouter();
   const [tab, setTab] = useState<'sync' | 'manual'>('sync');
 
@@ -126,6 +127,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
     : isConnected
       ? 'Connecté'
       : 'Non connecté';
+  const scopedPersonId = scope.type === 'person' ? scope.personId : null;
 
   // Check connection status on load
   useEffect(() => {
@@ -229,7 +231,11 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
     setIsBusy(true);
 
     try {
-      const response = await fetch('/api/imports/tr/sync', { method: 'POST' });
+      const response = await fetch('/api/imports/tr/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ personId: scopedPersonId }),
+      });
       const payload = await response.json();
 
       if (!response.ok || !payload.success) {
@@ -279,6 +285,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
         body: JSON.stringify({
           csv: syncCsv,
           mappings,
+          personId: scopedPersonId,
         }),
       });
       const payload = await response.json();
@@ -405,6 +412,9 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('mappings', JSON.stringify(mappings));
+    if (scopedPersonId) {
+      formData.append('personId', String(scopedPersonId));
+    }
 
     try {
       const response = await fetch('/api/imports/tr/commit', {
