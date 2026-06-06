@@ -1,5 +1,6 @@
 import { Nav } from './nav';
 import { ScopeSwitcher } from './scope-switcher';
+import { GlobalSearchForm } from './global-search-form';
 import type { ScopeSelectorData } from '@/lib/domain/scope';
 
 export function AppShell({
@@ -18,6 +19,7 @@ export function AppShell({
           <div className="mb-6">
             <p className="text-xs font-semibold uppercase text-slate-500">Patrimoine</p>
             <h1 className="mt-1 text-xl font-semibold">Pilotage familial</h1>
+            <GlobalSearchForm scopeValue={scopeData.activeValue} />
           </div>
           <Nav activeHref={activeHref} scopeValue={scopeData.activeValue} />
           <ScopeSwitcher activeHref={activeHref} scopeData={scopeData} />
