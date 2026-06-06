@@ -20,6 +20,7 @@ import {
   TrendingDown,
   Landmark,
   Plus,
+  Pencil,
   Trash2,
   DollarSign,
   Wallet,
@@ -39,9 +40,11 @@ import { getAssetDisplayLabel } from '../../lib/domain/portfolio';
 import {
   createAssetAction,
   createPortfolioTransactionAction,
+  updatePortfolioTransactionAction,
   deletePortfolioTransactionAction,
   createPriceAction,
   createFxRateAction,
+  updateAssetMarketDataAction,
 } from './actions';
 import { type PortfolioPageData } from './queries';
 
@@ -86,6 +89,9 @@ export function PortfolioPage({
     id: number;
     label: string;
   } | null>(null);
+  const [transactionToEdit, setTransactionToEdit] = useState<
+    PortfolioPageData['transactions'][number] | null
+  >(null);
 
   useEffect(() => {
     const handle = setTimeout(() => setIsMounted(true), 0);
@@ -132,6 +138,24 @@ export function PortfolioPage({
         setErrorMessage(
           err instanceof Error ? err.message : "Impossible de supprimer l'opération."
         );
+      }
+    });
+  };
+
+  const handleEditTransactionSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    const formData = new FormData(e.currentTarget);
+
+    startTransition(async () => {
+      try {
+        await updatePortfolioTransactionAction(formData);
+        setTransactionToEdit(null);
+        setSuccessMessage('Opération corrigée avec succès.');
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : "Impossible de corriger l'opération.");
       }
     });
   };
@@ -1055,6 +1079,167 @@ export function PortfolioPage({
             <h3 className="bg-slate-50 px-5 py-3.5 text-sm font-semibold border-b border-slate-100 text-slate-950">
               Historique des Opérations
             </h3>
+            {transactionToEdit && (
+              <form
+                key={transactionToEdit.id}
+                onSubmit={handleEditTransactionSubmit}
+                className="border-b border-slate-100 bg-white p-5"
+              >
+                <input type="hidden" name="transactionId" value={transactionToEdit.id} />
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <h4 className="flex items-center gap-2 text-sm font-semibold text-slate-950">
+                    <Pencil className="size-4" />
+                    Corriger l&apos;opération
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => setTransactionToEdit(null)}
+                    className="h-8 rounded-md border border-slate-200 px-3 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
+                  >
+                    Annuler
+                  </button>
+                </div>
+                <div className="grid gap-3 md:grid-cols-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Compte
+                    </label>
+                    <select
+                      name="accountId"
+                      required
+                      defaultValue={transactionToEdit.accountId}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    >
+                      {accounts.map((ac) => (
+                        <option key={ac.id} value={ac.id}>
+                          {ac.name} ({ac.currency})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Date
+                    </label>
+                    <input
+                      type="date"
+                      name="bookedAt"
+                      required
+                      defaultValue={transactionToEdit.bookedAt}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Type
+                    </label>
+                    <select
+                      name="transactionType"
+                      required
+                      defaultValue={transactionToEdit.transactionType ?? ''}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    >
+                      <option value="ACHAT">ACHAT</option>
+                      <option value="VENTE">VENTE</option>
+                      <option value="DIVIDENDE">DIVIDENDE</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Actif
+                    </label>
+                    <select
+                      name="assetId"
+                      required
+                      defaultValue={transactionToEdit.assetId ?? ''}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    >
+                      {assets.map((as) => (
+                        <option key={as.id} value={as.id}>
+                          {formatAssetOptionLabel(as)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="mt-3 grid gap-3 md:grid-cols-5">
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Libellé
+                    </label>
+                    <input
+                      type="text"
+                      name="label"
+                      required
+                      defaultValue={transactionToEdit.label}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Quantité
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      name="quantity"
+                      defaultValue={transactionToEdit.quantity ?? ''}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Prix Unit.
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      name="unitPrice"
+                      defaultValue={
+                        transactionToEdit.unitPriceCents
+                          ? transactionToEdit.unitPriceCents / 100
+                          : ''
+                      }
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Frais
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      name="fees"
+                      defaultValue={transactionToEdit.feesCents / 100}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="mt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Montant Cash (EUR)
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      name="amount"
+                      required
+                      defaultValue={transactionToEdit.amountCents / 100}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={isPending}
+                    className="h-9 rounded-md bg-slate-950 px-4 text-sm font-medium text-white transition hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {isPending ? 'Correction...' : 'Enregistrer'}
+                  </button>
+                </div>
+              </form>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
@@ -1112,13 +1297,24 @@ export function PortfolioPage({
                         {formatEuros(tx.amountCents)}
                       </td>
                       <td className="px-5 py-3 text-right">
-                        <button
-                          onClick={() => setTransactionToDelete({ id: tx.id, label: tx.label })}
-                          className="text-slate-400 hover:text-rose-600 transition p-1"
-                          type="button"
-                        >
-                          <Trash2 className="size-4" />
-                        </button>
+                        <div className="flex justify-end gap-1">
+                          <button
+                            onClick={() => setTransactionToEdit(tx)}
+                            className="text-slate-400 hover:text-slate-900 transition p-1"
+                            type="button"
+                            title="Corriger"
+                          >
+                            <Pencil className="size-4" />
+                          </button>
+                          <button
+                            onClick={() => setTransactionToDelete({ id: tx.id, label: tx.label })}
+                            className="text-slate-400 hover:text-rose-600 transition p-1"
+                            type="button"
+                            title="Supprimer"
+                          >
+                            <Trash2 className="size-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1210,6 +1406,60 @@ export function PortfolioPage({
                   className="w-full h-9 mt-2 rounded-md bg-slate-950 text-white font-medium text-sm transition hover:bg-slate-800 disabled:opacity-50"
                 >
                   {isPending ? 'Mise à jour...' : 'Renseigner le cours'}
+                </button>
+              </form>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="mb-4 text-base font-semibold text-slate-950 flex items-center gap-2">
+                <Activity className="size-4" />
+                Corriger le ticker Yahoo
+              </h3>
+              <form
+                onSubmit={handleFormSubmit(
+                  updateAssetMarketDataAction,
+                  'Ticker de marché mis à jour.'
+                )}
+                className="space-y-3"
+              >
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase">
+                    Actif financier
+                  </label>
+                  <select
+                    name="assetId"
+                    required
+                    className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                  >
+                    {assets.map((as) => (
+                      <option key={as.id} value={as.id}>
+                        {formatAssetOptionLabel(as)}
+                        {as.marketSymbol ? ` · ${as.marketSymbol}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase">
+                    Ticker Yahoo
+                  </label>
+                  <input
+                    type="text"
+                    name="marketSymbol"
+                    required
+                    placeholder="Ex: GOOGL, 1211.HK, MC.PA"
+                    className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                  />
+                  <p className="mt-1 text-[10px] text-slate-400">
+                    Utilisé par la synchronisation automatique des cours.
+                  </p>
+                </div>
+                <button
+                  type="submit"
+                  disabled={isPending}
+                  className="w-full h-9 mt-2 rounded-md bg-slate-950 text-white font-medium text-sm transition hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {isPending ? 'Mise à jour...' : 'Enregistrer le ticker'}
                 </button>
               </form>
             </div>

@@ -3,6 +3,27 @@
 import { revalidatePath } from 'next/cache';
 import { getDb } from '../../lib/db/client';
 
+type PortfolioTransactionType = 'ACHAT' | 'VENTE' | 'DIVIDENDE';
+
+function getPortfolioAccountingFields(transactionType: PortfolioTransactionType) {
+  if (transactionType === 'VENTE') {
+    return { category: 'Flux financiers', direction: 'inflow' as const };
+  }
+
+  if (transactionType === 'DIVIDENDE') {
+    return { category: 'Revenus passifs', direction: 'inflow' as const };
+  }
+
+  return { category: 'Epargne', direction: 'outflow' as const };
+}
+
+function revalidatePortfolioPaths() {
+  revalidatePath('/portefeuille');
+  revalidatePath('/transactions');
+  revalidatePath('/comptes');
+  revalidatePath('/');
+}
+
 // Action to create a new asset
 export async function createAssetAction(formData: FormData) {
   const symbol = (formData.get('symbol') as string)?.trim().toUpperCase();
@@ -30,7 +51,7 @@ export async function createPortfolioTransactionAction(formData: FormData) {
   const accountId = Number(formData.get('accountId'));
   const bookedAt = (formData.get('bookedAt') as string)?.trim();
   const label = (formData.get('label') as string)?.trim();
-  const transactionType = formData.get('transactionType') as 'ACHAT' | 'VENTE' | 'DIVIDENDE';
+  const transactionType = formData.get('transactionType') as PortfolioTransactionType;
   const assetId = Number(formData.get('assetId'));
   const quantity = Number(formData.get('quantity') || 0);
 
@@ -63,20 +84,7 @@ export async function createPortfolioTransactionAction(formData: FormData) {
     throw new Error('Compte introuvable.');
   }
 
-  // Set standard categories & directions
-  let category = 'Epargne';
-  let direction: 'inflow' | 'outflow' = 'outflow';
-
-  if (transactionType === 'ACHAT') {
-    category = 'Epargne';
-    direction = 'outflow';
-  } else if (transactionType === 'VENTE') {
-    category = 'Flux financiers';
-    direction = 'inflow';
-  } else if (transactionType === 'DIVIDENDE') {
-    category = 'Revenus passifs';
-    direction = 'inflow';
-  }
+  const { category, direction } = getPortfolioAccountingFields(transactionType);
 
   const amountCents = Math.round(amount * 100);
   const unitPriceCents = Math.round(unitPrice * 100);
@@ -105,10 +113,96 @@ export async function createPortfolioTransactionAction(formData: FormData) {
     feesCents
   );
 
-  revalidatePath('/portefeuille');
-  revalidatePath('/transactions');
-  revalidatePath('/comptes');
-  revalidatePath('/');
+  revalidatePortfolioPaths();
+}
+
+// Action to correct an existing portfolio transaction
+export async function updatePortfolioTransactionAction(formData: FormData) {
+  const transactionId = Number(formData.get('transactionId'));
+  const accountId = Number(formData.get('accountId'));
+  const bookedAt = (formData.get('bookedAt') as string)?.trim();
+  const label = (formData.get('label') as string)?.trim();
+  const transactionType = formData.get('transactionType') as PortfolioTransactionType;
+  const assetId = Number(formData.get('assetId'));
+  const quantity = Number(formData.get('quantity') || 0);
+  const unitPrice = Number(formData.get('unitPrice') || 0);
+  const fees = Number(formData.get('fees') || 0);
+  const amount = Number(formData.get('amount') || 0);
+
+  if (!transactionId || !accountId || !bookedAt || !label || !transactionType || !assetId) {
+    throw new Error('Opération, compte, date, libellé, type et actif sont obligatoires.');
+  }
+
+  if (transactionType !== 'DIVIDENDE' && quantity <= 0) {
+    throw new Error('La quantité doit être supérieure à 0 pour un achat ou une vente.');
+  }
+
+  if (amount < 0) {
+    throw new Error('Le montant de trésorerie net ne peut pas être négatif.');
+  }
+
+  const db = getDb();
+  const existing = db.prepare('SELECT id FROM transactions WHERE id = ?').get(transactionId) as
+    | { id: number }
+    | undefined;
+  if (!existing) {
+    throw new Error('Opération introuvable.');
+  }
+
+  const account = db.prepare('SELECT person_id FROM accounts WHERE id = ?').get(accountId) as
+    | { person_id: number }
+    | undefined;
+  if (!account) {
+    throw new Error('Compte introuvable.');
+  }
+
+  const asset = db.prepare('SELECT id FROM assets WHERE id = ?').get(assetId) as
+    | { id: number }
+    | undefined;
+  if (!asset) {
+    throw new Error('Actif introuvable.');
+  }
+
+  const { category, direction } = getPortfolioAccountingFields(transactionType);
+  const amountCents = Math.round(amount * 100);
+  const unitPriceCents = Math.round(unitPrice * 100);
+  const feesCents = Math.round(fees * 100);
+
+  db.prepare(
+    `
+    UPDATE transactions
+    SET
+      account_id = ?,
+      person_id = ?,
+      booked_at = ?,
+      label = ?,
+      category = ?,
+      direction = ?,
+      amount_cents = ?,
+      transaction_type = ?,
+      asset_id = ?,
+      quantity = ?,
+      unit_price_cents = ?,
+      fees_cents = ?
+    WHERE id = ?
+    `
+  ).run(
+    accountId,
+    account.person_id,
+    bookedAt,
+    label,
+    category,
+    direction,
+    amountCents,
+    transactionType,
+    assetId,
+    transactionType === 'DIVIDENDE' ? null : quantity,
+    transactionType === 'DIVIDENDE' ? null : unitPriceCents,
+    feesCents,
+    transactionId
+  );
+
+  revalidatePortfolioPaths();
 }
 
 // Action to delete a portfolio transaction
@@ -116,10 +210,7 @@ export async function deletePortfolioTransactionAction(transactionId: number) {
   const db = getDb();
   db.prepare('DELETE FROM transactions WHERE id = ?').run(transactionId);
 
-  revalidatePath('/portefeuille');
-  revalidatePath('/transactions');
-  revalidatePath('/comptes');
-  revalidatePath('/');
+  revalidatePortfolioPaths();
 }
 
 // Action to add an asset price
@@ -178,4 +269,33 @@ export async function createFxRateAction(formData: FormData) {
   ).run(baseCcy, quoteCcy, asof, rate);
 
   revalidatePath('/portefeuille');
+}
+
+export async function updateAssetMarketDataAction(formData: FormData) {
+  const assetId = Number(formData.get('assetId'));
+  const marketSymbol = (formData.get('marketSymbol') as string)?.trim().toUpperCase();
+
+  if (!assetId || !marketSymbol) {
+    throw new Error("L'actif et le ticker de marché sont obligatoires.");
+  }
+
+  const db = getDb();
+  const asset = db.prepare('SELECT id FROM assets WHERE id = ?').get(assetId) as
+    | { id: number }
+    | undefined;
+  if (!asset) {
+    throw new Error('Actif introuvable.');
+  }
+
+  db.prepare(
+    `
+    INSERT INTO asset_market_data(asset_id, market_symbol, note, updated_at)
+    VALUES (?, ?, 'manual', CURRENT_TIMESTAMP)
+    ON CONFLICT(asset_id)
+    DO UPDATE SET market_symbol = excluded.market_symbol, note = 'manual', updated_at = CURRENT_TIMESTAMP
+    `
+  ).run(assetId, marketSymbol);
+
+  revalidatePath('/portefeuille');
+  revalidatePath('/donnees');
 }
