@@ -15,6 +15,34 @@ import {
   generateMonthlyDates,
 } from '../../lib/domain/projections';
 import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
+import { FinancialGoal, GoalProgress, calculateGoalProgress } from '../../lib/domain/goals';
+
+export interface SavedScenario {
+  id: number;
+  name: string;
+  scopeType: 'family' | 'person';
+  scopeId: number | null;
+  isDefault: boolean;
+  returnLiquiditesPct: number;
+  returnBoursePct: number;
+  returnImmobilierPct: number;
+  returnPePct: number;
+  returnEntreprisesPct: number;
+  volLiquiditesPct: number;
+  volBoursePct: number;
+  volImmobilierPct: number;
+  volPePct: number;
+  volEntreprisesPct: number;
+  volCryptoPct: number;
+  inflationPct: number;
+  incomeGrowthPct: number;
+  expenseGrowthPct: number;
+  fireMultiple: number;
+  savingsFactor: number;
+  overrideSavings: number | null;
+  overrideGoal: number | null;
+  createdAt: string;
+}
 
 export interface PresetRow {
   preset: 'pessimiste' | 'realiste' | 'optimiste';
@@ -46,6 +74,50 @@ export interface CreditRow {
   account_name: string;
 }
 
+interface GoalDbRow {
+  id: number;
+  name: string;
+  scope_type: 'family' | 'person';
+  scope_id: number | null;
+  category: string;
+  target_amount_cents: number;
+  current_amount_cents: number;
+  target_date: string;
+  priority: 'high' | 'medium' | 'low';
+  status: 'active' | 'achieved' | 'paused' | 'archived';
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface ScenarioDbRow {
+  id: number;
+  name: string;
+  scope_type: 'family' | 'person';
+  scope_id: number | null;
+  is_default: number;
+  return_liquidites_pct: number;
+  return_bourse_pct: number;
+  return_immobilier_pct: number;
+  return_pe_pct: number;
+  return_entreprises_pct: number;
+  vol_liquidites_pct: number;
+  vol_bourse_pct: number;
+  vol_immobilier_pct: number;
+  vol_pe_pct: number;
+  vol_entreprises_pct: number;
+  vol_crypto_pct: number;
+  inflation_pct: number;
+  income_growth_pct: number;
+  expense_growth_pct: number;
+  fire_multiple: number;
+  savings_factor: number;
+  override_savings: number | null;
+  override_goal: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ProjectionsPageData {
   personId: number;
   personName: string;
@@ -55,6 +127,8 @@ export interface ProjectionsPageData {
   presets: Record<string, ProjectionPreset>;
   credits: CreditRow[];
   activeMonth: string;
+  goals: Array<FinancialGoal & { progress: GoalProgress }>;
+  scenarios: SavedScenario[];
 }
 
 export function getProjectionsPageData(
@@ -262,6 +336,81 @@ export function getProjectionsPageData(
     )
     .all(...(scope.type === 'person' ? [scope.personId] : [])) as CreditRow[];
 
+  // 7. Fetch goals
+  const goalRows = db
+    .prepare(
+      `
+      SELECT * FROM financial_goals
+      WHERE scope_type = ? AND ${scopeId === null ? 'scope_id IS NULL' : 'scope_id = ?'}
+      ORDER BY 
+        CASE priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
+        target_date ASC
+    `
+    )
+    .all(...(scopeId === null ? [scopeType] : [scopeType, scopeId])) as GoalDbRow[];
+
+  const goals = goalRows.map((row) => {
+    const goal: FinancialGoal = {
+      id: row.id,
+      name: row.name,
+      scopeType: row.scope_type,
+      scopeId: row.scope_id,
+      category: row.category,
+      targetAmountCents: row.target_amount_cents,
+      currentAmountCents: row.current_amount_cents,
+      targetDate: row.target_date,
+      priority: row.priority,
+      status: row.status,
+      notes: row.notes || undefined,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+    const monthlySavingsCents = Math.round((base.currentSavingsPerYear / 12.0) * 100);
+    const progress = calculateGoalProgress(goal, cashflow.activeMonth, monthlySavingsCents);
+    return {
+      ...goal,
+      progress,
+    };
+  });
+
+  // 8. Fetch scenarios
+  const scenarioRows = db
+    .prepare(
+      `
+      SELECT * FROM projection_scenarios
+      WHERE scope_type = ? AND ${scopeId === null ? 'scope_id IS NULL' : 'scope_id = ?'}
+      ORDER BY is_default DESC, name ASC
+    `
+    )
+    .all(...(scopeId === null ? [scopeType] : [scopeType, scopeId])) as ScenarioDbRow[];
+
+  const scenarios: SavedScenario[] = scenarioRows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    scopeType: row.scope_type,
+    scopeId: row.scope_id,
+    isDefault: row.is_default === 1,
+    returnLiquiditesPct: row.return_liquidites_pct,
+    returnBoursePct: row.return_bourse_pct,
+    returnImmobilierPct: row.return_immobilier_pct,
+    returnPePct: row.return_pe_pct,
+    returnEntreprisesPct: row.return_entreprises_pct,
+    volLiquiditesPct: row.vol_liquidites_pct,
+    volBoursePct: row.vol_bourse_pct,
+    volImmobilierPct: row.vol_immobilier_pct,
+    volPePct: row.vol_pe_pct,
+    volEntreprisesPct: row.vol_entreprises_pct,
+    volCryptoPct: row.vol_crypto_pct,
+    inflationPct: row.inflation_pct,
+    incomeGrowthPct: row.income_growth_pct,
+    expenseGrowthPct: row.expense_growth_pct,
+    fireMultiple: row.fire_multiple,
+    savingsFactor: row.savings_factor,
+    overrideSavings: row.override_savings,
+    overrideGoal: row.override_goal,
+    createdAt: row.created_at,
+  }));
+
   return {
     personId,
     personName: scopeLabel,
@@ -271,6 +420,8 @@ export function getProjectionsPageData(
     presets,
     credits,
     activeMonth: cashflow.activeMonth,
+    goals,
+    scenarios,
   };
 }
 

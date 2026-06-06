@@ -42,9 +42,34 @@ describe('projections queries', () => {
         (4, 2, 700000, 3.0, 180, '2026-01-01', 1500)
     `
     ).run();
+
+    db.prepare(
+      `
+      INSERT INTO financial_goals (
+        id, name, scope_type, scope_id, category, target_amount_cents, current_amount_cents, target_date, priority, status
+      )
+      VALUES
+        (1, 'Achat Voiture Alice', 'person', 1, 'Achat', 1000000, 200000, '2027-06', 'high', 'active'),
+        (2, 'Projet Famille', 'family', NULL, 'Projet', 5000000, 1000000, '2028-12', 'medium', 'active'),
+        (3, 'Achat Bob', 'person', 2, 'Achat', 1500000, 500000, '2029-01', 'low', 'active')
+    `
+    ).run();
+
+    db.prepare(
+      `
+      INSERT INTO projection_scenarios (
+        id, name, scope_type, scope_id, is_default, return_liquidites_pct, return_bourse_pct, return_immobilier_pct, return_pe_pct, return_entreprises_pct,
+        vol_liquidites_pct, vol_bourse_pct, vol_immobilier_pct, vol_pe_pct, vol_entreprises_pct, vol_crypto_pct,
+        inflation_pct, income_growth_pct, expense_growth_pct, fire_multiple, savings_factor
+      )
+      VALUES
+        (1, 'Scenario Alice', 'person', 1, 1, 2.0, 7.0, 3.0, 10.0, 5.0, 1.0, 15.0, 5.0, 20.0, 15.0, 50.0, 2.0, 1.0, 1.0, 25.0, 1.0),
+        (2, 'Scenario Famille', 'family', NULL, 0, 1.5, 6.0, 2.5, 8.0, 4.0, 2.0, 18.0, 6.0, 22.0, 18.0, 60.0, 2.5, 0.5, 1.5, 27.0, 0.9)
+    `
+    ).run();
   });
 
-  it('initializes defaults for a scope and filters credits by person', () => {
+  it('initializes defaults for a scope and filters credits, goals, and scenarios by person', () => {
     const alice = getProjectionsPageData({ type: 'person', personId: 1 }, 'Alice');
 
     expect(Object.keys(alice.presets).sort()).toEqual(['optimiste', 'pessimiste', 'realiste']);
@@ -52,9 +77,17 @@ describe('projections queries', () => {
     expect(alice.base.currentCash).toBe(3800);
     expect(alice.base.currentCredits).toBe(5000);
     expect(alice.base.currentSavingsPerYear).toBe(2800 * 12);
+
+    // Goals check
+    expect(alice.goals.map((g) => g.name)).toEqual(['Achat Voiture Alice']);
+    expect(alice.goals[0].progress.remainingCents).toBe(800000);
+
+    // Scenarios check
+    expect(alice.scenarios.map((s) => s.name)).toEqual(['Scenario Alice']);
+    expect(alice.scenarios[0].isDefault).toBe(true);
   });
 
-  it('aggregates family account balances and credits', () => {
+  it('aggregates family account balances, credits, goals, and scenarios', () => {
     const family = getProjectionsPageData({ type: 'family' }, 'Famille complete');
 
     expect(family.credits.map((credit) => credit.account_name).sort()).toEqual([
@@ -63,5 +96,11 @@ describe('projections queries', () => {
     ]);
     expect(family.base.currentCash).toBe(9800);
     expect(family.base.currentCredits).toBe(12000);
+
+    // Goals check
+    expect(family.goals.map((g) => g.name)).toEqual(['Projet Famille']);
+
+    // Scenarios check
+    expect(family.scenarios.map((s) => s.name)).toEqual(['Scenario Famille']);
   });
 });
