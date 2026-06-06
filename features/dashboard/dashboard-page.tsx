@@ -6,6 +6,7 @@ import {
   CircleDollarSign,
   Clock3,
   ShieldCheck,
+  Award,
 } from 'lucide-react';
 
 import { getDataQualityData } from '@/features/data-quality/queries';
@@ -136,32 +137,84 @@ export function DashboardPage({ scope }: { scope: DataScope }) {
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-white p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <ShieldCheck aria-hidden="true" className="size-5 text-emerald-700" />
-            <h3 className="text-lg font-semibold">Qualité des données</h3>
+        <div className="space-y-6">
+          {/* Jalon Patrimonial */}
+          <div className="rounded-lg border border-slate-200 bg-white p-5">
+            <div className="mb-4 flex items-center gap-2">
+              <Award aria-hidden="true" className="size-5 text-indigo-600" />
+              <h3 className="text-lg font-semibold">Jalon patrimonial</h3>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex justify-between items-baseline">
+                <span className="text-xs font-bold text-slate-500 uppercase">Niveau actuel</span>
+                <span className="text-sm font-semibold text-slate-900">
+                  Niveau {data.milestoneProgress.currentMilestone.level} ·{' '}
+                  {data.milestoneProgress.currentMilestone.label}
+                </span>
+              </div>
+
+              <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-indigo-600 transition-all duration-500"
+                  style={{ width: `${Math.round(data.milestoneProgress.progressPct)}%` }}
+                />
+              </div>
+
+              <div className="flex justify-between items-center text-[11px] text-slate-500">
+                <span>Progression : {Math.round(data.milestoneProgress.progressPct)}%</span>
+                {data.milestoneProgress.nextMilestone ? (
+                  <span>
+                    Prochain seuil :{' '}
+                    {formatEuros(data.milestoneProgress.nextMilestone.thresholdCents)}
+                  </span>
+                ) : (
+                  <span className="text-indigo-600 font-semibold">Niveau maximum atteint !</span>
+                )}
+              </div>
+
+              {data.milestoneProgress.nextMilestone && (
+                <p className="text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded p-2 mt-1">
+                  Encore <strong>{formatEuros(data.milestoneProgress.centsToNext)}</strong> pour
+                  atteindre le niveau suivant :{' '}
+                  <strong>
+                    Niveau {data.milestoneProgress.nextMilestone.level} -{' '}
+                    {data.milestoneProgress.nextMilestone.label}
+                  </strong>
+                  .
+                </p>
+              )}
+            </div>
           </div>
-          <div className="space-y-3 text-sm">
-            <StatusLine label="Score qualite" value={`${qualitySummary.score}/100`} />
-            <StatusLine
-              icon={
-                qualitySummary.highCount > 0 ? (
-                  <AlertTriangle aria-hidden="true" className="size-4 text-red-600" />
-                ) : undefined
-              }
-              label="Alertes fortes"
-              value={String(qualitySummary.highCount)}
-            />
-            <StatusLine
-              icon={<Clock3 aria-hidden="true" className="size-4" />}
-              label="Dernière opération"
-              value={latestTransactionLabel}
-            />
-            <StatusLine
-              label="Couverture cashflow"
-              value={`${summary.cashflowCoverageMonths} mois sur 12`}
-            />
-            <StatusLine label="Source actuelle" value="SQLite local demo" />
+
+          {/* Qualité des données */}
+          <div className="rounded-lg border border-slate-200 bg-white p-5">
+            <div className="mb-4 flex items-center gap-2">
+              <ShieldCheck aria-hidden="true" className="size-5 text-emerald-700" />
+              <h3 className="text-lg font-semibold">Qualité des données</h3>
+            </div>
+            <div className="space-y-3 text-sm">
+              <StatusLine label="Score qualite" value={`${qualitySummary.score}/100`} />
+              <StatusLine
+                icon={
+                  qualitySummary.highCount > 0 ? (
+                    <AlertTriangle aria-hidden="true" className="size-4 text-red-600" />
+                  ) : undefined
+                }
+                label="Alertes fortes"
+                value={String(qualitySummary.highCount)}
+              />
+              <StatusLine
+                icon={<Clock3 aria-hidden="true" className="size-4" />}
+                label="Dernière opération"
+                value={latestTransactionLabel}
+              />
+              <StatusLine
+                label="Couverture cashflow"
+                value={`${summary.cashflowCoverageMonths} mois sur 12`}
+              />
+              <StatusLine label="Source actuelle" value="SQLite local demo" />
+            </div>
           </div>
         </div>
       </section>

@@ -7,6 +7,7 @@ import {
   type DashboardTransaction,
 } from '@/lib/domain/dashboard';
 import { scopePersonWhere, type DataScope } from '@/lib/domain/scope';
+import { getMilestoneProgress, type MilestoneProgress } from '@/lib/domain/milestones';
 
 type AccountRow = {
   id: number;
@@ -42,6 +43,7 @@ export type DashboardData = {
     direction: 'inflow' | 'outflow';
     amountCents: number;
   }>;
+  milestoneProgress: MilestoneProgress;
 };
 
 export function getDashboardData(scope: DataScope, scopeLabel: string): DashboardData {
@@ -108,10 +110,13 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
   const month =
     transactionRows.at(-1)?.booked_at.slice(0, 7) ?? new Date().toISOString().slice(0, 7);
 
+  const summary = computeDashboardSummary(accounts, transactions, month);
+  const milestoneProgress = getMilestoneProgress(summary.netWorthCents);
+
   return {
     personName: scopeLabel,
     month,
-    summary: computeDashboardSummary(accounts, transactions, month),
+    summary,
     recentTransactions: recentRows.map((row) => ({
       label: row.label,
       category: row.category ?? 'Non classe',
@@ -119,6 +124,7 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
       direction: row.direction,
       amountCents: row.amount_cents,
     })),
+    milestoneProgress,
   };
 }
 
@@ -147,5 +153,6 @@ function emptyDashboardData(): DashboardData {
       ],
     },
     recentTransactions: [],
+    milestoneProgress: getMilestoneProgress(0),
   };
 }
