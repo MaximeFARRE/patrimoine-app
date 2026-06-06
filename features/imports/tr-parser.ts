@@ -10,6 +10,7 @@ export type TRTransaction = {
   amountCents: number;
   feesCents: number;
   currency: string;
+  accountName: string | null;
   autoCreatableAsset: boolean;
   fingerprint: string;
   raw: Record<string, string>;
@@ -89,6 +90,7 @@ function normalizeTrRecord(record: Record<string, string>): {
   const feesKey = findKey(record, ['fees', 'frais', 'commission']);
   const taxesKey = findKey(record, ['taxes', 'tax', 'impôts']);
   const ccyKey = findKey(record, ['currency', 'devise']);
+  const accountKey = findKey(record, ['account', 'portfolio', 'compte']);
 
   if (!dateKey || !idKey || !typeKey) {
     return { row: null, reason: 'missing_required_columns' };
@@ -172,12 +174,24 @@ function normalizeTrRecord(record: Record<string, string>): {
       amountCents,
       feesCents,
       currency,
+      accountName: normalizeAccountName(accountKey ? record[accountKey] : null, name),
       autoCreatableAsset: isLikelyIsin(rawIdentifier),
       fingerprint: [date, type, rawIdentifier, quantity, amountCents].join('|'),
       raw: record,
     },
     reason: '',
   };
+}
+
+function normalizeAccountName(value: string | null | undefined, assetName: string): string | null {
+  const text = cleanText(value ?? undefined);
+  if (text.length > 0) {
+    if (/pea/i.test(text)) return 'Trade Republic PEA';
+    if (/brokerage|cto|titre/i.test(text)) return 'Trade Republic CTO';
+    return `Trade Republic ${text}`;
+  }
+
+  return /(^|\b)pea\b/i.test(assetName) ? 'Trade Republic PEA' : null;
 }
 
 function isLikelyIsin(value: string): boolean {

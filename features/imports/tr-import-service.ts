@@ -178,7 +178,7 @@ export function importTrCsvWithDb(
         return;
       }
 
-      const accountId = ensureTrAccount(db, personId);
+      const accountId = ensureTrAccount(db, personId, row.accountName);
       const direction = row.type === 'ACHAT' ? 'outflow' : 'inflow';
 
       // Build a nice label
@@ -372,7 +372,13 @@ function resolveImportPerson(db: Database.Database, requestedPersonId?: number |
 
   const existingTradeRepublicAccount = db
     .prepare(
-      "SELECT person_id AS personId FROM accounts WHERE name = 'Trade Republic' ORDER BY id LIMIT 1"
+      `
+      SELECT person_id AS personId
+      FROM accounts
+      WHERE institution = 'Trade Republic' OR name LIKE 'Trade Republic%'
+      ORDER BY id
+      LIMIT 1
+      `
     )
     .get() as { personId: number } | undefined;
 
@@ -402,10 +408,15 @@ function resolveImportPerson(db: Database.Database, requestedPersonId?: number |
   return Number(created.lastInsertRowid);
 }
 
-function ensureTrAccount(db: Database.Database, personId: number): number {
+function ensureTrAccount(
+  db: Database.Database,
+  personId: number,
+  accountName: string | null = null
+): number {
+  const name = accountName ?? 'Trade Republic CTO';
   const existing = db
-    .prepare("SELECT id FROM accounts WHERE person_id = ? AND name = 'Trade Republic'")
-    .get(personId) as { id: number } | undefined;
+    .prepare('SELECT id FROM accounts WHERE person_id = ? AND name = ?')
+    .get(personId, name) as { id: number } | undefined;
 
   if (existing) {
     return existing.id;
@@ -415,10 +426,10 @@ function ensureTrAccount(db: Database.Database, personId: number): number {
     .prepare(
       `
       INSERT INTO accounts(person_id, name, account_type, currency, institution)
-      VALUES (?, 'Trade Republic', 'brokerage', 'EUR', 'Trade Republic')
+      VALUES (?, ?, 'brokerage', 'EUR', 'Trade Republic')
     `
     )
-    .run(personId);
+    .run(personId, name);
 
   return Number(created.lastInsertRowid);
 }

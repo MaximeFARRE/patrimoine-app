@@ -23,6 +23,7 @@ describe('Trade Republic CSV parser', () => {
     expect(buy.unitPriceCents).toBe(15050);
     expect(buy.amountCents).toBe(150500);
     expect(buy.feesCents).toBe(100);
+    expect(buy.accountName).toBeNull();
 
     const sell = result.rows[1];
     expect(sell.type).toBe('VENTE');
@@ -52,11 +53,11 @@ describe('Trade Republic CSV parser', () => {
   });
 
   it('parses pytr transaction exporter CSV with signed values', () => {
-    const csv = `Date;Type;Value;Note;ISIN;Shares;Fees;Taxes;ISIN2;Shares2
-2023-02-10T11:32:49;Buy;-55.97;Coinbase Global (A);US19260Q1076;1.0;-1.0;;;
-2023-02-10T17:16:23;Buy;-14.86;Eutelsat;FR0010221234;2.0;-1.0;-0.04;;
-2023-04-26T23:05:03;Dividend;0.38;LVMH Moët Hennessy;FR0000121014;0.073106;;;
-2023-03-01T11:13:51;Interest;1.87;Zinsen;;;;;`;
+    const csv = `Date;Type;Value;Note;ISIN;Shares;Fees;Taxes;ISIN2;Shares2;Account
+2023-02-10T11:32:49;Buy;-55.97;Coinbase Global (A);US19260Q1076;1.0;-1.0;;;;CTO
+2023-02-10T17:16:23;Buy;-14.86;Eutelsat;FR0010221234;2.0;-1.0;-0.04;;;PEA
+2023-04-26T23:05:03;Dividend;0.38;LVMH Moët Hennessy;FR0000121014;0.073106;;;;PEA
+2023-03-01T11:13:51;Interest;1.87;Zinsen;;;;;;`;
 
     const result = parseTrCsv(csv);
 
@@ -74,9 +75,11 @@ describe('Trade Republic CSV parser', () => {
       amountCents: 5597,
       feesCents: 100,
       currency: 'EUR',
+      accountName: 'Trade Republic CTO',
       autoCreatableAsset: true,
     });
 
+    expect(result.rows[1].accountName).toBe('Trade Republic PEA');
     expect(result.rows[1].unitPriceCents).toBe(691);
     expect(result.rows[1].feesCents).toBe(104);
     expect(result.rows[2].type).toBe('DIVIDENDE');

@@ -56,7 +56,7 @@ describe('Trade Republic CSV Import Service', () => {
     expect(result.duplicates).toBe(0);
 
     // Verify account is created
-    const account = db.prepare("SELECT * FROM accounts WHERE name = 'Trade Republic'").get() as
+    const account = db.prepare("SELECT * FROM accounts WHERE name = 'Trade Republic CTO'").get() as
       | {
           id: number;
           account_type: string;
@@ -94,6 +94,34 @@ describe('Trade Republic CSV Import Service', () => {
     const secondResult = importTrCsvWithDb(db, csvContent, mappings, 'tr_export.csv');
     expect(secondResult.inserted).toBe(0);
     expect(secondResult.duplicates).toBe(3);
+  });
+
+  it('splits Trade Republic transactions by exported account name', () => {
+    const csv = `Date,Type,ISIN,Name,Shares,Price,Amount,Fees,Currency,Account
+2026-06-01,Achat,CW8,Amundi MSCI World,10,400.00,4000.00,1.00,EUR,PEA
+2026-06-02,Achat,US0378331005,Apple Inc. (ISIN),5,150.00,750.00,1.00,USD,CTO`;
+
+    const result = importTrCsvWithDb(db, csv, { US0378331005: 2 }, 'tr_export.csv');
+
+    expect(result.inserted).toBe(2);
+
+    const accounts = db
+      .prepare(
+        `
+        SELECT accounts.name, COUNT(transactions.id) AS txCount
+        FROM accounts
+        LEFT JOIN transactions ON transactions.account_id = accounts.id
+        WHERE accounts.institution = 'Trade Republic'
+        GROUP BY accounts.id
+        ORDER BY accounts.name
+        `
+      )
+      .all() as Array<{ name: string; txCount: number }>;
+
+    expect(accounts).toEqual([
+      { name: 'Trade Republic CTO', txCount: 1 },
+      { name: 'Trade Republic PEA', txCount: 1 },
+    ]);
   });
 
   it('auto-creates missing ISIN assets during import', () => {
@@ -149,7 +177,7 @@ describe('Trade Republic CSV Import Service', () => {
 
     expect(result.inserted).toBe(1);
 
-    const account = db.prepare("SELECT * FROM accounts WHERE name = 'Trade Republic'").get() as
+    const account = db.prepare("SELECT * FROM accounts WHERE name = 'Trade Republic CTO'").get() as
       | { person_id: number }
       | undefined;
     expect(account?.person_id).toBe(2);
