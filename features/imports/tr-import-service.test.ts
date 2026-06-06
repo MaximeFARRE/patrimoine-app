@@ -124,6 +124,65 @@ describe('Trade Republic CSV Import Service', () => {
     ]);
   });
 
+  it('imports cash movements without assigning them to assets', () => {
+    const csv = `Date;Type;Value;Note;ISIN;Shares;Fees;Taxes;ISIN2;Shares2;Account
+2023-02-06T15:00:06;Deposit;200.00;Maxime;;;;;;CTO
+2023-02-10T11:32:49;Buy;-55.97;Coinbase Global (A);US19260Q1076;1.0;-1.0;;;;CTO
+2023-03-01T11:13:51;Interest;1.87;Zinsen;;;;;;CTO
+2023-04-01T08:00:00;Removal;-5.99;Card Payment;;;;;;CTO`;
+
+    const result = importTrCsvWithDb(db, csv, {}, 'pytr_export.csv');
+
+    expect(result.inserted).toBe(4);
+    expect(result.duplicates).toBe(0);
+
+    const cashTransactions = db
+      .prepare(
+        `
+        SELECT label, direction, amount_cents, asset_id, transaction_type
+        FROM transactions
+        WHERE asset_id IS NULL
+        ORDER BY booked_at
+        `
+      )
+      .all() as Array<{
+      label: string;
+      direction: string;
+      amount_cents: number;
+      asset_id: number | null;
+      transaction_type: string | null;
+    }>;
+
+    expect(cashTransactions).toEqual([
+      {
+        label: 'Entrée espèces Trade Republic - Maxime',
+        direction: 'inflow',
+        amount_cents: 20000,
+        asset_id: null,
+        transaction_type: null,
+      },
+      {
+        label: 'Intérêts Trade Republic - Zinsen',
+        direction: 'inflow',
+        amount_cents: 187,
+        asset_id: null,
+        transaction_type: null,
+      },
+      {
+        label: 'Sortie espèces Trade Republic - Card Payment',
+        direction: 'outflow',
+        amount_cents: 599,
+        asset_id: null,
+        transaction_type: null,
+      },
+    ]);
+
+    const account = db
+      .prepare("SELECT cash_balance_cents FROM accounts WHERE name = 'Trade Republic CTO'")
+      .get() as { cash_balance_cents: number } | undefined;
+    expect(account?.cash_balance_cents).toBe(13991);
+  });
+
   it('auto-creates missing ISIN assets during import', () => {
     const pytrCsv = `Date;Type;Value;Note;ISIN;Shares;Fees;Taxes;ISIN2;Shares2
 2023-02-10T11:32:49;Buy;-55.97;Coinbase Global (A);US19260Q1076;1.0;-1.0;;;`;
