@@ -2,7 +2,16 @@
 
 import React, { useState, useMemo, useTransition, useEffect } from 'react';
 import { ConfirmDialog } from '@/components/dialog';
-import { savePresetAction, saveCreditAction, deleteCreditAction } from './actions';
+import {
+  savePresetAction,
+  saveCreditAction,
+  deleteCreditAction,
+  saveGoalAction,
+  deleteGoalAction,
+  saveScenarioAction,
+  deleteScenarioAction,
+  setDefaultScenarioAction,
+} from './actions';
 import {
   runDeterministicProjection,
   runMonteCarloSimulation,
@@ -19,6 +28,10 @@ import { SimulationTab } from './components/simulation-tab';
 import { StressTab } from './components/stress-tab';
 import { ParametersTab } from './components/parameters-tab';
 import { CreditForm } from './components/credit-form';
+import { GoalsTab } from './components/goals-tab';
+import { ScenarioSelector } from './components/scenario-selector';
+import { FinancialGoal, GoalProgress } from '@/lib/domain/goals';
+import { SavedScenario } from './queries';
 
 type PageProps = {
   initialData: {
@@ -38,26 +51,63 @@ type PageProps = {
       account_name: string;
     }>;
     activeMonth: string;
+    goals: Array<FinancialGoal & { progress: GoalProgress }>;
+    scenarios: SavedScenario[];
   };
   loanAccounts: Array<{ id: number; name: string }>;
 };
 
 export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
-  const [activeTab, setActiveTab] = useState<'trajectory' | 'simulation' | 'stress' | 'parameters'>(
-    'trajectory'
-  );
+  const [activeTab, setActiveTab] = useState<
+    'trajectory' | 'simulation' | 'stress' | 'goals' | 'parameters'
+  >('trajectory');
   const [selectedPresetKey, setSelectedPresetKey] = useState<
     'pessimiste' | 'realiste' | 'optimiste'
   >('realiste');
 
+  // Find default scenario on mount
+  const defaultSc = useMemo(() => {
+    return initialData.scenarios.find((s) => s.isDefault);
+  }, [initialData.scenarios]);
+
   // Real-time overrides in the client state
-  const [overrideSavings, setOverrideSavings] = useState<string>('');
-  const [overrideGoal, setOverrideGoal] = useState<string>('');
+  const [overrideSavings, setOverrideSavings] = useState<string>(() => {
+    return defaultSc && defaultSc.overrideSavings !== null
+      ? defaultSc.overrideSavings.toString()
+      : '';
+  });
+  const [overrideGoal, setOverrideGoal] = useState<string>(() => {
+    return defaultSc && defaultSc.overrideGoal !== null ? defaultSc.overrideGoal.toString() : '';
+  });
 
   // Edit states for preset parameters
-  const [presetsState, setPresetsState] = useState<Record<string, ProjectionPreset>>(
-    initialData.presets
-  );
+  const [presetsState, setPresetsState] = useState<Record<string, ProjectionPreset>>(() => {
+    if (defaultSc) {
+      return {
+        ...initialData.presets,
+        realiste: {
+          preset: 'realiste',
+          returnLiquiditesPct: defaultSc.returnLiquiditesPct,
+          returnBoursePct: defaultSc.returnBoursePct,
+          returnImmobilierPct: defaultSc.returnImmobilierPct,
+          returnPePct: defaultSc.returnPePct,
+          returnEntreprisesPct: defaultSc.returnEntreprisesPct,
+          volLiquiditesPct: defaultSc.volLiquiditesPct,
+          volBoursePct: defaultSc.volBoursePct,
+          volImmobilierPct: defaultSc.volImmobilierPct,
+          volPePct: defaultSc.volPePct,
+          volEntreprisesPct: defaultSc.volEntreprisesPct,
+          volCryptoPct: defaultSc.volCryptoPct,
+          inflationPct: defaultSc.inflationPct,
+          incomeGrowthPct: defaultSc.incomeGrowthPct,
+          expenseGrowthPct: defaultSc.expenseGrowthPct,
+          fireMultiple: defaultSc.fireMultiple,
+          savingsFactor: defaultSc.savingsFactor,
+        },
+      };
+    }
+    return initialData.presets;
+  });
 
   // Loading/Pending states for actions
   const [isPending, startTransition] = useTransition();
@@ -344,6 +394,134 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
     });
   };
 
+  const handleSaveGoal = async (params: Parameters<typeof saveGoalAction>[0]) => {
+    setSaveSuccess(null);
+    setActionError(null);
+    return new Promise<void>((resolve, reject) => {
+      startTransition(async () => {
+        try {
+          await saveGoalAction(params);
+          setSaveSuccess('Objectif financier sauvegardé avec succès.');
+          resolve();
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Erreur de sauvegarde de l'objectif.";
+          setActionError(msg);
+          reject(new Error(msg));
+        }
+      });
+    });
+  };
+
+  const handleDeleteGoal = async (id: number) => {
+    setSaveSuccess(null);
+    setActionError(null);
+    startTransition(async () => {
+      try {
+        await deleteGoalAction(id);
+        setSaveSuccess('Objectif financier supprimé.');
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : "Erreur de suppression de l'objectif.");
+      }
+    });
+  };
+
+  const handleSaveScenario = async (name: string, isDefault: boolean) => {
+    setSaveSuccess(null);
+    setActionError(null);
+    return new Promise<void>((resolve, reject) => {
+      startTransition(async () => {
+        try {
+          await saveScenarioAction({
+            name,
+            scopeType: initialData.scopeType,
+            scopeId: initialData.scopeId,
+            isDefault,
+            returnLiquiditesPct: activePreset.returnLiquiditesPct,
+            returnBoursePct: activePreset.returnBoursePct,
+            returnImmobilierPct: activePreset.returnImmobilierPct,
+            returnPePct: activePreset.returnPePct,
+            returnEntreprisesPct: activePreset.returnEntreprisesPct,
+            volLiquiditesPct: activePreset.volLiquiditesPct,
+            volBoursePct: activePreset.volBoursePct,
+            volImmobilierPct: activePreset.volImmobilierPct,
+            volPePct: activePreset.volPePct,
+            volEntreprisesPct: activePreset.volEntreprisesPct,
+            volCryptoPct: activePreset.volCryptoPct,
+            inflationPct: activePreset.inflationPct,
+            incomeGrowthPct: activePreset.incomeGrowthPct,
+            expenseGrowthPct: activePreset.expenseGrowthPct,
+            fireMultiple: activePreset.fireMultiple,
+            savingsFactor: activePreset.savingsFactor,
+            overrideSavings: overrideSavings !== '' ? parseFloat(overrideSavings) : null,
+            overrideGoal: overrideGoal !== '' ? parseFloat(overrideGoal) : null,
+          });
+          resolve();
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Erreur de sauvegarde du scénario.';
+          setActionError(msg);
+          reject(new Error(msg));
+        }
+      });
+    });
+  };
+
+  const handleLoadScenario = (sc: SavedScenario) => {
+    setPresetsState((prev) => ({
+      ...prev,
+      [selectedPresetKey]: {
+        preset: selectedPresetKey,
+        returnLiquiditesPct: sc.returnLiquiditesPct,
+        returnBoursePct: sc.returnBoursePct,
+        returnImmobilierPct: sc.returnImmobilierPct,
+        returnPePct: sc.returnPePct,
+        returnEntreprisesPct: sc.returnEntreprisesPct,
+        volLiquiditesPct: sc.volLiquiditesPct,
+        volBoursePct: sc.volBoursePct,
+        volImmobilierPct: sc.volImmobilierPct,
+        volPePct: sc.volPePct,
+        volEntreprisesPct: sc.volEntreprisesPct,
+        volCryptoPct: sc.volCryptoPct,
+        inflationPct: sc.inflationPct,
+        incomeGrowthPct: sc.incomeGrowthPct,
+        expenseGrowthPct: sc.expenseGrowthPct,
+        fireMultiple: sc.fireMultiple,
+        savingsFactor: sc.savingsFactor,
+      },
+    }));
+    setOverrideSavings(sc.overrideSavings !== null ? sc.overrideSavings.toString() : '');
+    setOverrideGoal(sc.overrideGoal !== null ? sc.overrideGoal.toString() : '');
+    setSaveSuccess(`Scénario "${sc.name}" chargé avec succès.`);
+    setTimeout(() => setSaveSuccess(null), 4000);
+  };
+
+  const handleDeleteScenario = async (id: number) => {
+    setSaveSuccess(null);
+    setActionError(null);
+    startTransition(async () => {
+      try {
+        await deleteScenarioAction(id);
+        setSaveSuccess('Scénario supprimé.');
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Erreur de suppression du scénario.');
+      }
+    });
+  };
+
+  const handleSetDefaultScenario = async (id: number) => {
+    setSaveSuccess(null);
+    setActionError(null);
+    startTransition(async () => {
+      try {
+        await setDefaultScenarioAction(id, initialData.scopeType, initialData.scopeId);
+        setSaveSuccess('Scénario par défaut mis à jour.');
+      } catch (err) {
+        setActionError(
+          err instanceof Error ? err.message : 'Erreur de définition du scénario par défaut.'
+        );
+      }
+    });
+  };
+
   return (
     <div className="px-5 py-5 lg:px-8 lg:py-7">
       {/* Header */}
@@ -443,6 +621,16 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
             Stress-tests
           </button>
           <button
+            onClick={() => setActiveTab('goals')}
+            className={`border-b-2 pb-3 px-1 transition cursor-pointer ${
+              activeTab === 'goals'
+                ? 'border-slate-900 text-slate-950 font-bold'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            Objectifs
+          </button>
+          <button
             onClick={() => setActiveTab('parameters')}
             className={`border-b-2 pb-3 px-1 transition cursor-pointer ${
               activeTab === 'parameters'
@@ -484,6 +672,18 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
         />
       )}
 
+      {activeTab === 'goals' && (
+        <GoalsTab
+          goals={initialData.goals}
+          scopeType={initialData.scopeType}
+          scopeId={initialData.scopeId}
+          monthlySavings={inputSavings}
+          onSaveGoal={handleSaveGoal}
+          onDeleteGoal={handleDeleteGoal}
+          isPending={isPending}
+        />
+      )}
+
       {activeTab === 'parameters' && (
         <div className="grid gap-6 lg:grid-cols-2">
           <ParametersTab
@@ -494,13 +694,23 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
             isPending={isPending}
             saveSuccess={saveSuccess}
           />
-          <CreditForm
-            loanAccounts={loanAccounts}
-            credits={initialData.credits}
-            onSaveCredit={handleSaveCredit}
-            onDeleteCredit={handleRequestDeleteCredit}
-            isPending={isPending}
-          />
+          <div className="space-y-6">
+            <ScenarioSelector
+              scenarios={initialData.scenarios}
+              onSaveScenario={handleSaveScenario}
+              onLoadScenario={handleLoadScenario}
+              onDeleteScenario={handleDeleteScenario}
+              onSetDefaultScenario={handleSetDefaultScenario}
+              isPending={isPending}
+            />
+            <CreditForm
+              loanAccounts={loanAccounts}
+              credits={initialData.credits}
+              onSaveCredit={handleSaveCredit}
+              onDeleteCredit={handleRequestDeleteCredit}
+              isPending={isPending}
+            />
+          </div>
         </div>
       )}
       <ConfirmDialog
