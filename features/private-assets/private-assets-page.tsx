@@ -683,26 +683,39 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
                 Quote-parts de détention (%)
               </div>
               <div className="divide-y divide-slate-200/60">
-                {initialData.people.map((p) => (
-                  <div key={p.id} className="flex justify-between items-center py-2 text-xs">
-                    <span className="font-medium text-slate-700">{p.displayName}</span>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="any"
-                        placeholder="0"
-                        value={ownerships[p.id] || '0'}
-                        onChange={(e) =>
-                          setOwnerships((prev) => ({ ...prev, [p.id]: e.target.value }))
-                        }
-                        className="w-16 rounded border border-slate-200 px-2 py-1 text-right text-xs text-slate-900 focus:border-slate-950 focus:outline-none"
-                      />
-                      <span className="text-slate-400 font-medium">%</span>
+                {initialData.people.map((p) => {
+                  const pct = parseFloat(ownerships[p.id] || '0') || 0;
+                  const baseValueCents = editingAsset
+                    ? editingAsset.latestValuationCents
+                    : (parseFloat(initialValue || '0') || 0) * 100;
+                  const quotePartCents = Math.round((baseValueCents * pct) / 100);
+
+                  return (
+                    <div key={p.id} className="flex justify-between items-center py-2 text-xs">
+                      <span className="font-medium text-slate-700">{p.displayName}</span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="any"
+                          placeholder="0"
+                          value={ownerships[p.id] || '0'}
+                          onChange={(e) =>
+                            setOwnerships((prev) => ({ ...prev, [p.id]: e.target.value }))
+                          }
+                          className="w-16 rounded border border-slate-200 px-2 py-1 text-right text-xs text-slate-900 focus:border-slate-950 focus:outline-none"
+                        />
+                        <span className="text-slate-400 font-medium">%</span>
+                        {baseValueCents > 0 && (
+                          <span className="text-slate-400 ml-1 w-16 text-right">
+                            {formatEuros(quotePartCents)}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
