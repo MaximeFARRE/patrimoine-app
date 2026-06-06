@@ -11,6 +11,7 @@ export type DashboardAccount = {
   id: number;
   accountType: AccountKind | string;
   openingBalanceCents: number;
+  cashBalanceCents?: number | null;
 };
 
 export type DashboardTransaction = {
@@ -81,7 +82,9 @@ export function computeDashboardSummary(
     }
 
     if (INVESTED_ACCOUNT_TYPES.has(account.accountType)) {
-      investedAssetsCents += balance;
+      const cash = account.cashBalanceCents ?? 0;
+      liquidAssetsCents += cash;
+      investedAssetsCents += balance - cash;
     }
 
     if (DEBT_ACCOUNT_TYPES.has(account.accountType) && balance < 0) {
