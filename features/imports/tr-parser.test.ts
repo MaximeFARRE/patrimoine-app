@@ -61,9 +61,9 @@ describe('Trade Republic CSV parser', () => {
 
     const result = parseTrCsv(csv);
 
-    expect(result.skippedRows).toBe(1);
-    expect(result.skippedReasons).toEqual({ 'unsupported_type:interest': 1 });
-    expect(result.rows).toHaveLength(3);
+    expect(result.skippedRows).toBe(0);
+    expect(result.skippedReasons).toEqual({});
+    expect(result.rows).toHaveLength(4);
 
     expect(result.rows[0]).toMatchObject({
       date: '2023-02-10',
@@ -84,5 +84,14 @@ describe('Trade Republic CSV parser', () => {
     expect(result.rows[1].feesCents).toBe(104);
     expect(result.rows[2].type).toBe('DIVIDENDE');
     expect(result.rows[2].amountCents).toBe(38);
+    expect(result.rows[3]).toMatchObject({
+      date: '2023-03-01',
+      rawIdentifier: null,
+      name: 'Zinsen',
+      type: 'INTERET',
+      amountCents: 187,
+      accountName: null,
+      autoCreatableAsset: false,
+    });
   });
 });

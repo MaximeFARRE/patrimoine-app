@@ -2,9 +2,9 @@ import { parse } from 'csv-parse/sync';
 
 export type TRTransaction = {
   date: string;
-  rawIdentifier: string; // ISIN or Symbol
+  rawIdentifier: string | null; // ISIN, Symbol, or null for cash movements
   name: string;
-  type: 'ACHAT' | 'VENTE' | 'DIVIDENDE';
+  type: 'ACHAT' | 'VENTE' | 'DIVIDENDE' | 'CASH_IN' | 'CASH_OUT' | 'INTERET';
   quantity: number;
   unitPriceCents: number;
   amountCents: number;
@@ -54,7 +54,9 @@ export function parseTrCsv(csv: string): TRParseResult {
     rows.push(normalized.row);
   }
 
-  const unknownIdentifiers = [...new Set(rows.map((row) => row.rawIdentifier))];
+  const unknownIdentifiers = [
+    ...new Set(rows.map((row) => row.rawIdentifier).filter((id): id is string => id !== null)),
+  ];
 
   return {
     rows,
@@ -92,12 +94,12 @@ function normalizeTrRecord(record: Record<string, string>): {
   const ccyKey = findKey(record, ['currency', 'devise']);
   const accountKey = findKey(record, ['account', 'portfolio', 'compte']);
 
-  if (!dateKey || !idKey || !typeKey) {
+  if (!dateKey || !typeKey) {
     return { row: null, reason: 'missing_required_columns' };
   }
 
   const date = parseDate(record[dateKey]);
-  const rawIdentifier = cleanText(record[idKey]).toUpperCase();
+  const rawIdentifier = idKey ? cleanText(record[idKey]).toUpperCase() : '';
   const name = nameKey ? cleanText(record[nameKey]) || rawIdentifier : rawIdentifier;
   const rawType = cleanText(record[typeKey]).toLowerCase();
 
@@ -106,7 +108,7 @@ function normalizeTrRecord(record: Record<string, string>): {
   }
 
   // Map transaction type
-  let type: 'ACHAT' | 'VENTE' | 'DIVIDENDE';
+  let type: TRTransaction['type'];
   if (
     rawType.includes('buy') ||
     rawType.includes('achat') ||
@@ -122,11 +124,32 @@ function normalizeTrRecord(record: Record<string, string>): {
     type = 'VENTE';
   } else if (rawType.includes('div') || rawType.includes('payout')) {
     type = 'DIVIDENDE';
+  } else if (
+    rawType.includes('deposit') ||
+    rawType.includes('versement') ||
+    rawType.includes('dépôt') ||
+    rawType.includes('depot')
+  ) {
+    type = 'CASH_IN';
+  } else if (
+    rawType.includes('withdrawal') ||
+    rawType.includes('removal') ||
+    rawType.includes('card payment') ||
+    rawType.includes('retrait') ||
+    rawType.includes('paiement')
+  ) {
+    type = 'CASH_OUT';
+  } else if (
+    rawType.includes('interest') ||
+    rawType.includes('zinsen') ||
+    rawType.includes('int')
+  ) {
+    type = 'INTERET';
   } else {
     return { row: null, reason: `unsupported_type:${rawType || 'empty'}` };
   }
 
-  if (!rawIdentifier) {
+  if (!rawIdentifier && !isCashMovementType(type)) {
     return { row: null, reason: 'missing_identifier' };
   }
 
@@ -141,7 +164,11 @@ function normalizeTrRecord(record: Record<string, string>): {
     (feesKey ? Math.abs(parseAmountCents(record[feesKey])) : 0) +
     (taxesKey ? Math.abs(parseAmountCents(record[taxesKey])) : 0);
 
-  if (type === 'DIVIDENDE') {
+  if (isCashMovementType(type)) {
+    if (amountCents === 0) return { row: null, reason: 'missing_amount' };
+    quantity = 0;
+    unitPriceCents = 0;
+  } else if (type === 'DIVIDENDE') {
     if (amountCents === 0) return { row: null, reason: 'missing_amount' };
     if (quantity === 0) quantity = 1;
     if (unitPriceCents === 0) unitPriceCents = amountCents;
@@ -166,8 +193,8 @@ function normalizeTrRecord(record: Record<string, string>): {
   return {
     row: {
       date,
-      rawIdentifier,
-      name,
+      rawIdentifier: rawIdentifier || null,
+      name: name || cashMovementLabel(type),
       type,
       quantity,
       unitPriceCents,
@@ -175,12 +202,21 @@ function normalizeTrRecord(record: Record<string, string>): {
       feesCents,
       currency,
       accountName: normalizeAccountName(accountKey ? record[accountKey] : null, name),
-      autoCreatableAsset: isLikelyIsin(rawIdentifier),
-      fingerprint: [date, type, rawIdentifier, quantity, amountCents].join('|'),
+      autoCreatableAsset: rawIdentifier ? isLikelyIsin(rawIdentifier) : false,
+      fingerprint: [date, type, rawIdentifier || name, quantity, amountCents].join('|'),
       raw: record,
     },
     reason: '',
   };
+}
+
+function isCashMovementType(type: TRTransaction['type']): boolean {
+  return type === 'CASH_IN' || type === 'CASH_OUT' || type === 'INTERET';
+}
+
+function cashMovementLabel(type: TRTransaction['type']): string {
+  if (type === 'INTERET') return 'Intérêts Trade Republic';
+  return type === 'CASH_OUT' ? 'Sortie espèces Trade Republic' : 'Entrée espèces Trade Republic';
 }
 
 function normalizeAccountName(value: string | null | undefined, assetName: string): string | null {
