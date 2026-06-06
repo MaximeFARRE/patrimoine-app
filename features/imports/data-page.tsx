@@ -8,10 +8,12 @@ import {
   saveBankinCategoryMappingAction,
 } from '@/features/imports/actions';
 import { BankinImportClient } from '@/features/imports/bankin-import-client';
+import { TrImportClient } from '@/features/imports/tr-import-client';
 import { SyncMarketButton } from './sync-market-button';
 import {
   getBankinCategoryMappings,
   getRecentImportBatches,
+  getExistingAssets,
   type BankinCategoryMappingItem,
 } from '@/features/imports/queries';
 import type { DataQualityIssue, DataQualitySeverity } from '@/lib/domain/data-quality';
@@ -36,6 +38,7 @@ export function DataPage({ scope }: { scope: DataScope }) {
   const categoryMappings = getBankinCategoryMappings();
   const backups = getBackupsPageData();
   const dataQuality = getDataQualityData(scope);
+  const assets = getExistingAssets();
   const { summary } = dataQuality;
 
   return (
@@ -93,6 +96,10 @@ export function DataPage({ scope }: { scope: DataScope }) {
 
       <div className="mt-6">
         <BankinImportClient />
+      </div>
+
+      <div className="mt-6">
+        <TrImportClient assets={assets} />
       </div>
 
       <section className="mt-6 rounded-lg border border-slate-200 bg-white">
