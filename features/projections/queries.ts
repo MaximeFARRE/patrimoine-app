@@ -1,7 +1,7 @@
-import { getDb } from '@/lib/db/client';
-import { migrateDatabase } from '@/lib/db/migrations';
-import { getCashflowData } from '@/features/cashflow/queries';
-import { buildAmortizationSchedule, type AmortizationRow } from '@/lib/domain/credits';
+import { getCashflowData } from '../cashflow/queries';
+import { getDb } from '../../lib/db/client';
+import { migrateDatabase } from '../../lib/db/migrations';
+import { buildAmortizationSchedule, type AmortizationRow } from '../../lib/domain/credits';
 import {
   PRESET_DEFAULTS,
   type ProjectionPreset,
@@ -13,8 +13,8 @@ import {
   runStressProjection,
   STRESS_SCENARIOS,
   generateMonthlyDates,
-} from '@/lib/domain/projections';
-import { scopePersonWhere, type DataScope } from '@/lib/domain/scope';
+} from '../../lib/domain/projections';
+import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 
 export interface PresetRow {
   preset: 'pessimiste' | 'realiste' | 'optimiste';

@@ -1,8 +1,8 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { getDb } from '@/lib/db/client';
 import { z } from 'zod';
+import { getDb } from '../../lib/db/client';
 
 const presetSchema = z.object({
   scopeType: z.enum(['family', 'person']),
