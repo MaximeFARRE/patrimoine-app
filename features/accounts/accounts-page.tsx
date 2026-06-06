@@ -113,6 +113,11 @@ function AccountRow({ account, scopeValue }: { account: AccountListItem; scopeVa
     ? dateFormatter.format(new Date(account.latestTransactionDate))
     : 'Aucune opération';
 
+  let description = `${account.institution} · ${account.transactionCount} opérations · Dernière : ${latestDate}`;
+  if (account.interestRateAnnual !== null && account.interestRateAnnual > 0) {
+    description += ` · Taux : ${account.interestRateAnnual}%`;
+  }
+
   return (
     <div className="grid gap-3 px-5 py-4 md:grid-cols-[1fr_auto_auto] md:items-center">
       <div className="min-w-0">
@@ -128,15 +133,20 @@ function AccountRow({ account, scopeValue }: { account: AccountListItem; scopeVa
             {accountTypeLabels[account.type] ?? account.type}
           </span>
         </div>
-        <p className="mt-2 text-sm text-slate-500">
-          {account.institution} · {account.transactionCount} opérations · Dernière : {latestDate}
-        </p>
+        <p className="mt-2 text-sm text-slate-500">{description}</p>
       </div>
-      <p
-        className={`text-lg font-semibold text-right ${account.balanceCents < 0 ? 'text-amber-700' : 'text-slate-950'}`}
-      >
-        {formatEuros(account.balanceCents)}
-      </p>
+      <div className="text-right">
+        <p
+          className={`text-lg font-semibold ${account.balanceCents < 0 ? 'text-amber-700' : 'text-slate-950'}`}
+        >
+          {formatEuros(account.balanceCents)}
+        </p>
+        {account.cashBalanceCents !== null && (
+          <p className="text-xs text-slate-400 font-medium mt-0.5">
+            dont liquidités : {formatEuros(account.cashBalanceCents)}
+          </p>
+        )}
+      </div>
       <DeleteAccountButton accountId={account.id} accountName={account.name} />
     </div>
   );
