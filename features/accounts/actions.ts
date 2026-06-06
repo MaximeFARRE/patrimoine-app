@@ -11,6 +11,18 @@ export async function createAccountAction(formData: FormData) {
   const currency = ((formData.get('currency') as string) || 'EUR').trim().toUpperCase();
   const requestedPersonId = Number(formData.get('personId') || 0);
 
+  const cashBalanceInput = formData.get('cashBalance') as string | null;
+  const cashBalanceCents =
+    cashBalanceInput !== null && cashBalanceInput !== '' && !isNaN(Number(cashBalanceInput))
+      ? Math.round(Number(cashBalanceInput) * 100)
+      : null;
+
+  const interestRateInput = formData.get('interestRateAnnual') as string | null;
+  const interestRateAnnual =
+    interestRateInput !== null && interestRateInput !== '' && !isNaN(Number(interestRateInput))
+      ? Number(interestRateInput)
+      : null;
+
   if (!name || !accountType) {
     throw new Error('Le nom et le type de compte sont obligatoires.');
   }
@@ -31,10 +43,19 @@ export async function createAccountAction(formData: FormData) {
 
   db.prepare(
     `
-    INSERT INTO accounts (person_id, name, account_type, currency, institution, opening_balance_cents)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO accounts (person_id, name, account_type, currency, institution, opening_balance_cents, cash_balance_cents, interest_rate_annual)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `
-  ).run(person.id, name, accountType, currency, institution || null, openingBalanceCents);
+  ).run(
+    person.id,
+    name,
+    accountType,
+    currency,
+    institution || null,
+    openingBalanceCents,
+    cashBalanceCents,
+    interestRateAnnual
+  );
 
   revalidatePath('/comptes');
   revalidatePath('/');
@@ -56,6 +77,18 @@ export async function updateAccountAction(accountId: number, formData: FormData)
   const openingBalance = Number(formData.get('openingBalance') || 0);
   const currency = ((formData.get('currency') as string) || 'EUR').trim().toUpperCase();
 
+  const cashBalanceInput = formData.get('cashBalance') as string | null;
+  const cashBalanceCents =
+    cashBalanceInput !== null && cashBalanceInput !== '' && !isNaN(Number(cashBalanceInput))
+      ? Math.round(Number(cashBalanceInput) * 100)
+      : null;
+
+  const interestRateInput = formData.get('interestRateAnnual') as string | null;
+  const interestRateAnnual =
+    interestRateInput !== null && interestRateInput !== '' && !isNaN(Number(interestRateInput))
+      ? Number(interestRateInput)
+      : null;
+
   if (!name || !accountType) {
     throw new Error('Le nom et le type de compte sont obligatoires.');
   }
@@ -66,10 +99,19 @@ export async function updateAccountAction(accountId: number, formData: FormData)
   db.prepare(
     `
     UPDATE accounts
-    SET name = ?, account_type = ?, institution = ?, currency = ?, opening_balance_cents = ?
+    SET name = ?, account_type = ?, institution = ?, currency = ?, opening_balance_cents = ?, cash_balance_cents = ?, interest_rate_annual = ?
     WHERE id = ?
     `
-  ).run(name, accountType, institution || null, currency, openingBalanceCents, accountId);
+  ).run(
+    name,
+    accountType,
+    institution || null,
+    currency,
+    openingBalanceCents,
+    cashBalanceCents,
+    interestRateAnnual,
+    accountId
+  );
 
   revalidatePath('/comptes');
   revalidatePath(`/comptes/${accountId}`);
