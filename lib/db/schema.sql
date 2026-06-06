@@ -192,3 +192,32 @@ CREATE TABLE IF NOT EXISTS projection_scenarios (
 
 CREATE INDEX IF NOT EXISTS idx_projection_scenarios_scope ON projection_scenarios(scope_type, scope_id);
 
+CREATE TABLE IF NOT EXISTS private_assets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  asset_type TEXT NOT NULL CHECK(asset_type IN ('real_estate', 'company', 'private_equity')),
+  currency TEXT NOT NULL DEFAULT 'EUR',
+  owner_note TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS private_asset_owners (
+  asset_id INTEGER NOT NULL REFERENCES private_assets(id) ON DELETE CASCADE,
+  person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+  ownership_pct REAL NOT NULL CHECK(ownership_pct >= 0 AND ownership_pct <= 100),
+  PRIMARY KEY (asset_id, person_id)
+);
+
+CREATE TABLE IF NOT EXISTS private_asset_valuations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  asset_id INTEGER NOT NULL REFERENCES private_assets(id) ON DELETE CASCADE,
+  valuation_date TEXT NOT NULL,
+  value_cents INTEGER NOT NULL CHECK(value_cents >= 0),
+  source TEXT NOT NULL DEFAULT 'manual',
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_private_asset_owners_person ON private_asset_owners(person_id);
+CREATE INDEX IF NOT EXISTS idx_private_asset_valuations_asset ON private_asset_valuations(asset_id, valuation_date);
+
