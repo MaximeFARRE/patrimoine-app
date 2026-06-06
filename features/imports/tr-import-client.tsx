@@ -23,6 +23,8 @@ import { formatEuros } from '@/lib/domain/format';
 type PreviewResponse = {
   parsed: number;
   skipped: number;
+  skippedReasons: Record<string, number>;
+  autoCreatedAssets: Array<{ rawIdentifier: string; name: string; currency: string }>;
   unknownAssets: Array<{ rawIdentifier: string; name: string }>;
   sample: Array<{
     date: string;
@@ -33,6 +35,7 @@ type PreviewResponse = {
     unitPriceCents: number;
     amountCents: number;
     resolvedAssetSymbol: string | null;
+    willCreateAsset: boolean;
   }>;
   error?: string;
 };
@@ -810,12 +813,33 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
           <div className="grid gap-3 sm:grid-cols-4">
             <PreviewMetric label="Lignes lues" value={String(preview.parsed)} />
             <PreviewMetric label="Ignorées" value={String(preview.skipped)} />
-            <PreviewMetric label="Actifs inconnus" value={String(preview.unknownAssets.length)} />
+            <PreviewMetric
+              label="Créés auto"
+              value={String(preview.autoCreatedAssets?.length ?? 0)}
+            />
             <PreviewMetric
               label="Statut"
               value={preview.unknownAssets.length > 0 ? 'Mapping requis' : 'Prêt'}
             />
           </div>
+
+          {preview.skipped > 0 && (
+            <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+              <span className="font-semibold text-slate-800">Lignes ignorées : </span>
+              {Object.entries(preview.skippedReasons ?? {})
+                .map(([reason, count]) => `${formatSkippedReason(reason)} (${count})`)
+                .join(', ')}
+            </div>
+          )}
+
+          {(preview.autoCreatedAssets?.length ?? 0) > 0 && (
+            <div className="rounded-md border border-emerald-100 bg-emerald-50 p-3 text-xs text-emerald-800">
+              <span className="font-semibold">Actifs créés automatiquement à la validation : </span>
+              {preview.autoCreatedAssets
+                .map((asset) => `${asset.name} (${asset.rawIdentifier}, ${asset.currency})`)
+                .join(', ')}
+            </div>
+          )}
 
           {preview.unknownAssets.length > 0 && (
             <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-4">
@@ -911,6 +935,10 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
                       <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700 border border-emerald-100">
                         Lié : {row.resolvedAssetSymbol}
                       </span>
+                    ) : row.willCreateAsset ? (
+                      <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700 border border-emerald-100">
+                        Créé automatiquement
+                      </span>
                     ) : (
                       <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700 border border-amber-100">
                         Mapping requis
@@ -982,6 +1010,23 @@ function SyncStep({ active, done, label }: { active: boolean; done: boolean; lab
       {label}
     </div>
   );
+}
+
+function formatSkippedReason(reason: string): string {
+  if (reason.startsWith('unsupported_type:')) {
+    const type = reason.replace('unsupported_type:', '');
+    return `type non portefeuille "${type}"`;
+  }
+
+  const labels: Record<string, string> = {
+    invalid_date: 'date invalide',
+    missing_amount: 'montant manquant',
+    missing_identifier: 'identifiant manquant',
+    missing_quantity: 'quantité manquante',
+    missing_required_columns: 'colonnes requises manquantes',
+  };
+
+  return labels[reason] ?? reason;
 }
 
 function PreviewMetric({ label, value }: { label: string; value: string }) {
