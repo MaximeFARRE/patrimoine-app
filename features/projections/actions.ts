@@ -182,3 +182,262 @@ export async function deleteCreditAction(accountId: number) {
   revalidatePath('/projections');
   return { success: true };
 }
+
+const goalSchema = z.object({
+  id: z.number().optional(),
+  name: z.string().min(1, "Le nom de l'objectif est requis"),
+  scopeType: z.enum(['family', 'person']),
+  scopeId: z.number().nullable(),
+  category: z.string().min(1, 'La catégorie est requise'),
+  targetAmountCents: z.number().nonnegative(),
+  currentAmountCents: z.number().nonnegative().default(0),
+  targetDate: z.string().regex(/^\d{4}-\d{2}$/, 'Le format de la date doit être YYYY-MM'),
+  priority: z.enum(['high', 'medium', 'low']).default('medium'),
+  status: z.enum(['active', 'achieved', 'paused', 'archived']).default('active'),
+  notes: z.string().optional().nullable(),
+});
+
+export type SaveGoalInput = z.infer<typeof goalSchema>;
+
+export async function saveGoalAction(input: SaveGoalInput) {
+  const result = goalSchema.safeParse(input);
+  if (!result.success) {
+    throw new Error(validationErrorMessage(result.error));
+  }
+
+  const data = result.data;
+  const db = getDb();
+
+  if (data.id) {
+    db.prepare(
+      `
+      UPDATE financial_goals
+      SET
+        name = ?,
+        scope_type = ?,
+        scope_id = ?,
+        category = ?,
+        target_amount_cents = ?,
+        current_amount_cents = ?,
+        target_date = ?,
+        priority = ?,
+        status = ?,
+        notes = ?,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `
+    ).run(
+      data.name,
+      data.scopeType,
+      data.scopeId,
+      data.category,
+      data.targetAmountCents,
+      data.currentAmountCents,
+      data.targetDate,
+      data.priority,
+      data.status,
+      data.notes || null,
+      data.id
+    );
+  } else {
+    db.prepare(
+      `
+      INSERT INTO financial_goals (
+        name, scope_type, scope_id, category, target_amount_cents, current_amount_cents, target_date, priority, status, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `
+    ).run(
+      data.name,
+      data.scopeType,
+      data.scopeId,
+      data.category,
+      data.targetAmountCents,
+      data.currentAmountCents,
+      data.targetDate,
+      data.priority,
+      data.status,
+      data.notes || null
+    );
+  }
+
+  revalidatePath('/projections');
+  return { success: true };
+}
+
+export async function deleteGoalAction(id: number) {
+  const db = getDb();
+  db.prepare('DELETE FROM financial_goals WHERE id = ?').run(id);
+  revalidatePath('/projections');
+  return { success: true };
+}
+
+const scenarioSchema = z.object({
+  id: z.number().optional(),
+  name: z.string().min(1, 'Le nom du scénario est requis'),
+  scopeType: z.enum(['family', 'person']),
+  scopeId: z.number().nullable(),
+  isDefault: z.boolean().default(false),
+  returnLiquiditesPct: z.number().min(-100).max(100),
+  returnBoursePct: z.number().min(-100).max(100),
+  returnImmobilierPct: z.number().min(-100).max(100),
+  returnPePct: z.number().min(-100).max(100),
+  returnEntreprisesPct: z.number().min(-100).max(100),
+  volLiquiditesPct: z.number().min(0).max(100),
+  volBoursePct: z.number().min(0).max(100),
+  volImmobilierPct: z.number().min(0).max(100),
+  volPePct: z.number().min(0).max(100),
+  volEntreprisesPct: z.number().min(0).max(100),
+  volCryptoPct: z.number().min(0).max(100),
+  inflationPct: z.number().min(-50).max(50),
+  incomeGrowthPct: z.number().min(-50).max(50),
+  expenseGrowthPct: z.number().min(-50).max(50),
+  fireMultiple: z.number().min(1).max(100),
+  savingsFactor: z.number().min(0).max(10),
+  overrideSavings: z.number().nullable().optional(),
+  overrideGoal: z.number().nullable().optional(),
+});
+
+export type SaveScenarioInput = z.infer<typeof scenarioSchema>;
+
+export async function saveScenarioAction(input: SaveScenarioInput) {
+  const result = scenarioSchema.safeParse(input);
+  if (!result.success) {
+    throw new Error(validationErrorMessage(result.error));
+  }
+
+  const data = result.data;
+  const db = getDb();
+
+  const existing = db
+    .prepare(
+      `
+      SELECT id FROM projection_scenarios
+      WHERE scope_type = ? AND name = ? AND ${data.scopeId === null ? 'scope_id IS NULL' : 'scope_id = ?'}
+    `
+    )
+    .get(
+      ...(data.scopeId === null
+        ? [data.scopeType, data.name]
+        : [data.scopeType, data.name, data.scopeId])
+    ) as { id: number } | undefined;
+
+  const values = [
+    data.name,
+    data.scopeType,
+    data.scopeId,
+    data.isDefault ? 1 : 0,
+    data.returnLiquiditesPct,
+    data.returnBoursePct,
+    data.returnImmobilierPct,
+    data.returnPePct,
+    data.returnEntreprisesPct,
+    data.volLiquiditesPct,
+    data.volBoursePct,
+    data.volImmobilierPct,
+    data.volPePct,
+    data.volEntreprisesPct,
+    data.volCryptoPct,
+    data.inflationPct,
+    data.incomeGrowthPct,
+    data.expenseGrowthPct,
+    data.fireMultiple,
+    data.savingsFactor,
+    data.overrideSavings !== undefined ? data.overrideSavings : null,
+    data.overrideGoal !== undefined ? data.overrideGoal : null,
+  ];
+
+  db.transaction(() => {
+    if (data.isDefault) {
+      db.prepare(
+        `
+        UPDATE projection_scenarios
+        SET is_default = 0
+        WHERE scope_type = ? AND ${data.scopeId === null ? 'scope_id IS NULL' : 'scope_id = ?'}
+      `
+      ).run(...(data.scopeId === null ? [data.scopeType] : [data.scopeType, data.scopeId]));
+    }
+
+    if (existing) {
+      db.prepare(
+        `
+        UPDATE projection_scenarios
+        SET
+          name = ?,
+          scope_type = ?,
+          scope_id = ?,
+          is_default = ?,
+          return_liquidites_pct = ?,
+          return_bourse_pct = ?,
+          return_immobilier_pct = ?,
+          return_pe_pct = ?,
+          return_entreprises_pct = ?,
+          vol_liquidites_pct = ?,
+          vol_bourse_pct = ?,
+          vol_immobilier_pct = ?,
+          vol_pe_pct = ?,
+          vol_entreprises_pct = ?,
+          vol_crypto_pct = ?,
+          inflation_pct = ?,
+          income_growth_pct = ?,
+          expense_growth_pct = ?,
+          fire_multiple = ?,
+          savings_factor = ?,
+          override_savings = ?,
+          override_goal = ?,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `
+      ).run(...values, existing.id);
+    } else {
+      db.prepare(
+        `
+        INSERT INTO projection_scenarios (
+          name, scope_type, scope_id, is_default,
+          return_liquidites_pct, return_bourse_pct, return_immobilier_pct, return_pe_pct, return_entreprises_pct,
+          vol_liquidites_pct, vol_bourse_pct, vol_immobilier_pct, vol_pe_pct, vol_entreprises_pct, vol_crypto_pct,
+          inflation_pct, income_growth_pct, expense_growth_pct, fire_multiple, savings_factor,
+          override_savings, override_goal
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `
+      ).run(...values);
+    }
+  })();
+
+  revalidatePath('/projections');
+  return { success: true };
+}
+
+export async function deleteScenarioAction(id: number) {
+  const db = getDb();
+  db.prepare('DELETE FROM projection_scenarios WHERE id = ?').run(id);
+  revalidatePath('/projections');
+  return { success: true };
+}
+
+export async function setDefaultScenarioAction(
+  id: number,
+  scopeType: 'family' | 'person',
+  scopeId: number | null
+) {
+  const db = getDb();
+  db.transaction(() => {
+    db.prepare(
+      `
+      UPDATE projection_scenarios
+      SET is_default = 0
+      WHERE scope_type = ? AND ${scopeId === null ? 'scope_id IS NULL' : 'scope_id = ?'}
+    `
+    ).run(...(scopeId === null ? [scopeType] : [scopeType, scopeId]));
+
+    db.prepare(
+      `
+      UPDATE projection_scenarios
+      SET is_default = 1
+      WHERE id = ?
+    `
+    ).run(id);
+  })();
+
+  revalidatePath('/projections');
+  return { success: true };
+}
