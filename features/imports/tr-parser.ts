@@ -10,6 +10,7 @@ export type TRTransaction = {
   amountCents: number;
   feesCents: number;
   currency: string;
+  autoCreatableAsset: boolean;
   fingerprint: string;
   raw: Record<string, string>;
 };
@@ -17,6 +18,7 @@ export type TRTransaction = {
 export type TRParseResult = {
   rows: TRTransaction[];
   skippedRows: number;
+  skippedReasons: Record<string, number>;
   unknownIdentifiers: string[];
 };
 
@@ -35,26 +37,28 @@ export function parseTrCsv(csv: string): TRParseResult {
   }) as Record<string, string>[];
 
   if (records.length === 0) {
-    return { rows: [], skippedRows: 0, unknownIdentifiers: [] };
+    return { rows: [], skippedRows: 0, skippedReasons: {}, unknownIdentifiers: [] };
   }
 
   const rows: TRTransaction[] = [];
-  let skippedRows = 0;
+  const skippedReasons = new Map<string, number>();
 
   for (const record of records) {
     const normalized = normalizeTrRecord(record);
-    if (!normalized) {
-      skippedRows += 1;
+    if (!normalized.row) {
+      const reason = normalized.reason;
+      skippedReasons.set(reason, (skippedReasons.get(reason) ?? 0) + 1);
       continue;
     }
-    rows.push(normalized);
+    rows.push(normalized.row);
   }
 
   const unknownIdentifiers = [...new Set(rows.map((row) => row.rawIdentifier))];
 
   return {
     rows,
-    skippedRows,
+    skippedRows: [...skippedReasons.values()].reduce((sum, count) => sum + count, 0),
+    skippedReasons: Object.fromEntries(skippedReasons.entries()),
     unknownIdentifiers,
   };
 }
@@ -70,20 +74,24 @@ function detectDelimiter(csv: string): ',' | ';' | '\t' {
   );
 }
 
-function normalizeTrRecord(record: Record<string, string>): TRTransaction | null {
+function normalizeTrRecord(record: Record<string, string>): {
+  row: TRTransaction | null;
+  reason: string;
+} {
   // 1. Identify columns flexibly
   const dateKey = findKey(record, ['date', 'datetime', 'horodatage']);
   const idKey = findKey(record, ['isin', 'symbol', 'ticker', 'actif', 'instrument']);
-  const nameKey = findKey(record, ['name', 'libellé', 'description', 'nom']);
+  const nameKey = findKey(record, ['name', 'note', 'libellé', 'description', 'nom']);
   const typeKey = findKey(record, ['type', 'transaction type', 'transaction', 'opération']);
   const qtyKey = findKey(record, ['shares', 'quantity', 'quantité', 'nombre', 'units']);
   const priceKey = findKey(record, ['price', 'unit price', 'prix', 'cours']);
   const amountKey = findKey(record, ['amount', 'total', 'value', 'valeur', 'montant']);
   const feesKey = findKey(record, ['fees', 'frais', 'commission']);
+  const taxesKey = findKey(record, ['taxes', 'tax', 'impôts']);
   const ccyKey = findKey(record, ['currency', 'devise']);
 
   if (!dateKey || !idKey || !typeKey) {
-    return null; // Missing crucial identifier info
+    return { row: null, reason: 'missing_required_columns' };
   }
 
   const date = parseDate(record[dateKey]);
@@ -91,8 +99,8 @@ function normalizeTrRecord(record: Record<string, string>): TRTransaction | null
   const name = nameKey ? cleanText(record[nameKey]) || rawIdentifier : rawIdentifier;
   const rawType = cleanText(record[typeKey]).toLowerCase();
 
-  if (!date || !rawIdentifier) {
-    return null;
+  if (!date) {
+    return { row: null, reason: 'invalid_date' };
   }
 
   // Map transaction type
@@ -113,7 +121,11 @@ function normalizeTrRecord(record: Record<string, string>): TRTransaction | null
   } else if (rawType.includes('div') || rawType.includes('payout')) {
     type = 'DIVIDENDE';
   } else {
-    return null; // Skip non-portfolio transactions like deposit, interest, withdrawal
+    return { row: null, reason: `unsupported_type:${rawType || 'empty'}` };
+  }
+
+  if (!rawIdentifier) {
+    return { row: null, reason: 'missing_identifier' };
   }
 
   // Parse numbers
@@ -122,38 +134,54 @@ function normalizeTrRecord(record: Record<string, string>): TRTransaction | null
   // Dividends may not have quantity or unit price, but they have amount
   let quantity = qtyKey ? parseNumber(record[qtyKey]) : 0;
   let unitPriceCents = priceKey ? parseAmountCents(record[priceKey]) : 0;
-  let amountCents = amountKey ? parseAmountCents(record[amountKey]) : 0;
-  const feesCents = feesKey ? parseAmountCents(record[feesKey]) : 0;
+  let amountCents = amountKey ? Math.abs(parseAmountCents(record[amountKey])) : 0;
+  const feesCents =
+    (feesKey ? Math.abs(parseAmountCents(record[feesKey])) : 0) +
+    (taxesKey ? Math.abs(parseAmountCents(record[taxesKey])) : 0);
 
   if (type === 'DIVIDENDE') {
-    if (amountCents === 0) return null;
+    if (amountCents === 0) return { row: null, reason: 'missing_amount' };
     if (quantity === 0) quantity = 1;
     if (unitPriceCents === 0) unitPriceCents = amountCents;
   } else {
     // Buy/Sell must have positive quantity and unit price
-    if (quantity <= 0) return null;
+    if (quantity <= 0) return { row: null, reason: 'missing_quantity' };
     if (unitPriceCents <= 0 && amountCents > 0) {
-      unitPriceCents = Math.round(amountCents / quantity);
+      const grossAmountCents =
+        type === 'ACHAT'
+          ? Math.max(0, amountCents - feesCents)
+          : Math.max(0, amountCents + feesCents);
+      unitPriceCents = Math.round(grossAmountCents / quantity);
     }
     if (amountCents <= 0 && unitPriceCents > 0) {
-      amountCents = Math.round(quantity * unitPriceCents);
+      const grossAmountCents = Math.round(quantity * unitPriceCents);
+      amountCents =
+        type === 'ACHAT' ? grossAmountCents + feesCents : Math.max(0, grossAmountCents - feesCents);
     }
-    if (amountCents <= 0) return null;
+    if (amountCents <= 0) return { row: null, reason: 'missing_amount' };
   }
 
   return {
-    date,
-    rawIdentifier,
-    name,
-    type,
-    quantity,
-    unitPriceCents,
-    amountCents,
-    feesCents,
-    currency,
-    fingerprint: [date, type, rawIdentifier, quantity, amountCents].join('|'),
-    raw: record,
+    row: {
+      date,
+      rawIdentifier,
+      name,
+      type,
+      quantity,
+      unitPriceCents,
+      amountCents,
+      feesCents,
+      currency,
+      autoCreatableAsset: isLikelyIsin(rawIdentifier),
+      fingerprint: [date, type, rawIdentifier, quantity, amountCents].join('|'),
+      raw: record,
+    },
+    reason: '',
   };
+}
+
+function isLikelyIsin(value: string): boolean {
+  return /^[A-Z]{2}[A-Z0-9]{9}\d$/.test(value);
 }
 
 function findKey(record: Record<string, string>, synonyms: string[]): string | undefined {

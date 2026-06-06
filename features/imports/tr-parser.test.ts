@@ -50,4 +50,36 @@ describe('Trade Republic CSV parser', () => {
     expect(row.amountCents).toBe(7525);
     expect(row.feesCents).toBe(100);
   });
+
+  it('parses pytr transaction exporter CSV with signed values', () => {
+    const csv = `Date;Type;Value;Note;ISIN;Shares;Fees;Taxes;ISIN2;Shares2
+2023-02-10T11:32:49;Buy;-55.97;Coinbase Global (A);US19260Q1076;1.0;-1.0;;;
+2023-02-10T17:16:23;Buy;-14.86;Eutelsat;FR0010221234;2.0;-1.0;-0.04;;
+2023-04-26T23:05:03;Dividend;0.38;LVMH Moët Hennessy;FR0000121014;0.073106;;;
+2023-03-01T11:13:51;Interest;1.87;Zinsen;;;;;`;
+
+    const result = parseTrCsv(csv);
+
+    expect(result.skippedRows).toBe(1);
+    expect(result.skippedReasons).toEqual({ 'unsupported_type:interest': 1 });
+    expect(result.rows).toHaveLength(3);
+
+    expect(result.rows[0]).toMatchObject({
+      date: '2023-02-10',
+      rawIdentifier: 'US19260Q1076',
+      name: 'Coinbase Global (A)',
+      type: 'ACHAT',
+      quantity: 1,
+      unitPriceCents: 5497,
+      amountCents: 5597,
+      feesCents: 100,
+      currency: 'EUR',
+      autoCreatableAsset: true,
+    });
+
+    expect(result.rows[1].unitPriceCents).toBe(691);
+    expect(result.rows[1].feesCents).toBe(104);
+    expect(result.rows[2].type).toBe('DIVIDENDE');
+    expect(result.rows[2].amountCents).toBe(38);
+  });
 });
