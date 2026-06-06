@@ -28,6 +28,7 @@ import {
   Percent,
 } from 'lucide-react';
 import { ChartFrame, StableResponsiveContainer } from '@/components/chart-frame';
+import { ConfirmDialog } from '@/components/dialog';
 import { formatEuros, formatPercent, formatSignedEuros } from '../../lib/domain/format';
 import type { DataQualitySummary } from '../../lib/domain/data-quality';
 import {
@@ -76,6 +77,10 @@ export function PortfolioPage({
   // Alert state
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [transactionToDelete, setTransactionToDelete] = useState<{
+    id: number;
+    label: string;
+  } | null>(null);
 
   useEffect(() => {
     const handle = setTimeout(() => setIsMounted(true), 0);
@@ -108,15 +113,15 @@ export function PortfolioPage({
     };
   };
 
-  const handleDeleteTransaction = async (id: number) => {
-    if (!confirm('Voulez-vous vraiment supprimer cette opération ?')) return;
-
+  const handleDeleteTransaction = async () => {
+    if (!transactionToDelete) return;
     setErrorMessage(null);
     setSuccessMessage(null);
 
     startTransition(async () => {
       try {
-        await deletePortfolioTransactionAction(id);
+        await deletePortfolioTransactionAction(transactionToDelete.id);
+        setTransactionToDelete(null);
         setSuccessMessage('Opération supprimée avec succès.');
       } catch (err) {
         setErrorMessage(
@@ -842,8 +847,9 @@ export function PortfolioPage({
                       </td>
                       <td className="px-5 py-3 text-right">
                         <button
-                          onClick={() => handleDeleteTransaction(tx.id)}
+                          onClick={() => setTransactionToDelete({ id: tx.id, label: tx.label })}
                           className="text-slate-400 hover:text-rose-600 transition p-1"
+                          type="button"
                         >
                           <Trash2 className="size-4" />
                         </button>
@@ -863,6 +869,17 @@ export function PortfolioPage({
           </section>
         </div>
       )}
+
+      <ConfirmDialog
+        confirmLabel="Supprimer"
+        description={`Supprimer l'opération "${transactionToDelete?.label ?? ''}" ? Cette action est definitive.`}
+        isOpen={transactionToDelete !== null}
+        isPending={isPending}
+        onClose={() => setTransactionToDelete(null)}
+        onConfirm={handleDeleteTransaction}
+        title="Supprimer l'opération"
+        tone="danger"
+      />
 
       {/* Tab 4: DEVISES & COURS */}
       {activeTab === 'devises' && (

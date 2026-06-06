@@ -72,3 +72,56 @@ export function Dialog({ isOpen, onClose, title, children }: DialogProps) {
     </dialog>
   );
 }
+
+type ConfirmDialogProps = {
+  cancelLabel?: string;
+  confirmLabel?: string;
+  description: string;
+  isOpen: boolean;
+  isPending?: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  title: string;
+  tone?: 'danger' | 'default';
+};
+
+export function ConfirmDialog({
+  cancelLabel = 'Annuler',
+  confirmLabel = 'Confirmer',
+  description,
+  isOpen,
+  isPending = false,
+  onClose,
+  onConfirm,
+  title,
+  tone = 'default',
+}: ConfirmDialogProps) {
+  const confirmClass =
+    tone === 'danger'
+      ? 'bg-red-600 text-white hover:bg-red-700 disabled:bg-red-300'
+      : 'bg-slate-950 text-white hover:bg-slate-800 disabled:bg-slate-400';
+
+  return (
+    <Dialog isOpen={isOpen} onClose={isPending ? () => undefined : onClose} title={title}>
+      <p className="text-sm leading-6 text-slate-600">{description}</p>
+      <div className="mt-6 flex justify-end gap-3">
+        <button
+          className="rounded-md border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+          disabled={isPending}
+          onClick={onClose}
+          type="button"
+        >
+          {cancelLabel}
+        </button>
+        <button
+          className={`rounded-md px-3 py-2 text-sm font-semibold transition ${confirmClass}`}
+          disabled={isPending}
+          onClick={onConfirm}
+          type="button"
+        >
+          {isPending ? 'Traitement...' : confirmLabel}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
