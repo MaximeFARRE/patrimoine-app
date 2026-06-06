@@ -51,6 +51,11 @@ export function migrateDatabase(): void {
     if (!paColumns.has('provider')) {
       db.prepare('ALTER TABLE private_assets ADD COLUMN provider TEXT').run();
     }
+    if (!paColumns.has('initial_total_investment_cents')) {
+      db.prepare(
+        'ALTER TABLE private_assets ADD COLUMN initial_total_investment_cents INTEGER'
+      ).run();
+    }
   }
 
   const schemaPath = join(process.cwd(), 'lib', 'db', 'schema.sql');

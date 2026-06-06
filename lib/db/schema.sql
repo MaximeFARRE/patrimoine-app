@@ -199,6 +199,7 @@ CREATE TABLE IF NOT EXISTS private_assets (
   currency TEXT NOT NULL DEFAULT 'EUR',
   owner_note TEXT,
   provider TEXT,
+  initial_total_investment_cents INTEGER,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

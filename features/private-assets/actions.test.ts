@@ -34,7 +34,8 @@ describe('private-assets actions', () => {
       assetType: 'real_estate',
       currency: 'EUR',
       ownerNote: 'Résidence secondaire',
-      initialValuationCents: 50000000, // 500k €
+      initialValuationCents: 45000000, // 450k € actual
+      initialTotalInvestmentCents: 50000000, // 500k € paid
       initialValuationDate: '2026-06-01',
       owners: [
         { personId: 1, ownershipPct: 60 },
@@ -45,9 +46,10 @@ describe('private-assets actions', () => {
     // Verify asset was created
     const asset = db
       .prepare("SELECT * FROM private_assets WHERE name = 'Maison Biarritz'")
-      .get() as { id: number; asset_type: string };
+      .get() as { id: number; asset_type: string; initial_total_investment_cents: number };
     expect(asset).toBeDefined();
     expect(asset.asset_type).toBe('real_estate');
+    expect(asset.initial_total_investment_cents).toBe(50000000);
 
     // Verify ownerships
     const owners = db
@@ -61,7 +63,7 @@ describe('private-assets actions', () => {
       .prepare('SELECT * FROM private_asset_valuations WHERE asset_id = ?')
       .all(asset.id) as Array<{ value_cents: number; id: number }>;
     expect(valuations).toHaveLength(1);
-    expect(valuations[0].value_cents).toBe(50000000);
+    expect(valuations[0].value_cents).toBe(45000000);
 
     // 2. Update asset (change owners and metadata)
     await updatePrivateAssetAction({
@@ -70,6 +72,8 @@ describe('private-assets actions', () => {
       assetType: 'real_estate',
       currency: 'EUR',
       ownerNote: 'Nouveau projet',
+      initialValuationCents: 46000000,
+      initialTotalInvestmentCents: 51000000,
       owners: [
         { personId: 1, ownershipPct: 100 },
         { personId: 2, ownershipPct: 0 },
@@ -78,8 +82,10 @@ describe('private-assets actions', () => {
 
     const updatedAsset = db.prepare('SELECT * FROM private_assets WHERE id = ?').get(asset.id) as {
       name: string;
+      initial_total_investment_cents: number;
     };
     expect(updatedAsset.name).toBe('Maison Biarritz Pro');
+    expect(updatedAsset.initial_total_investment_cents).toBe(51000000);
 
     const updatedOwners = db
       .prepare('SELECT * FROM private_asset_owners WHERE asset_id = ?')
@@ -87,6 +93,13 @@ describe('private-assets actions', () => {
     expect(updatedOwners).toHaveLength(1); // Bob (0%) should be deleted or filtered out
     expect(updatedOwners[0].person_id).toBe(1);
     expect(updatedOwners[0].ownership_pct).toBe(100);
+
+    // Verify initial valuation was updated in the DB
+    const currentValuations = db
+      .prepare('SELECT * FROM private_asset_valuations WHERE asset_id = ?')
+      .all(asset.id) as Array<{ value_cents: number }>;
+    expect(currentValuations).toHaveLength(1);
+    expect(currentValuations[0].value_cents).toBe(46000000);
 
     // 3. Add a valuation
     await addPrivateAssetValuationAction({

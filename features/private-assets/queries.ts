@@ -24,6 +24,7 @@ export interface PrivateAssetDetail {
   currency: string;
   ownerNote: string | null;
   provider: string | null;
+  initialTotalInvestmentCents: number | null;
   createdAt: string;
   owners: PrivateAssetOwnerDetail[];
   valuations: PrivateAssetValuationDetail[];
@@ -66,6 +67,7 @@ export function getPrivateAssetsPageData(
     currency: string;
     owner_note: string | null;
     provider: string | null;
+    initial_total_investment_cents: number | null;
     created_at: string;
   }>;
 
@@ -124,6 +126,7 @@ export function getPrivateAssetsPageData(
       currency: row.currency,
       ownerNote: row.owner_note,
       provider: row.provider,
+      initialTotalInvestmentCents: row.initial_total_investment_cents,
       createdAt: row.created_at,
       owners: ownerRows.filter((o) => o.ownershipPct > 0),
       valuations: valRows,

@@ -64,8 +64,10 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
     }
     return initial;
   });
-  // Initial valuation (only for creation)
-  const [initialValue, setInitialValue] = useState('');
+  // Initial valuation & Total investment
+  const [initialTotalInvestment, setInitialTotalInvestment] = useState('');
+  const [initialRealInvestment, setInitialRealInvestment] = useState('');
+  const [isRealInvestmentEdited, setIsRealInvestmentEdited] = useState(false);
   const [initialDate, setInitialDate] = useState(() => new Date().toISOString().slice(0, 10));
 
   // Form states for adding valuations
@@ -101,7 +103,9 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
       resetOwns[p.id] = '0';
     }
     setOwnerships(resetOwns);
-    setInitialValue('');
+    setInitialTotalInvestment('');
+    setInitialRealInvestment('');
+    setIsRealInvestmentEdited(false);
     setInitialDate(new Date().toISOString().slice(0, 10));
     setEditingAsset(null);
   };
@@ -119,6 +123,17 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
       editOwns[p.id] = existing ? existing.ownershipPct.toString() : '0';
     }
     setOwnerships(editOwns);
+
+    const oldestVal = asset.valuations[asset.valuations.length - 1];
+    const initialReal = oldestVal ? (oldestVal.valueCents / 100).toString() : '0';
+    const initialTotal = asset.initialTotalInvestmentCents
+      ? (asset.initialTotalInvestmentCents / 100).toString()
+      : initialReal;
+
+    setInitialTotalInvestment(initialTotal);
+    setInitialRealInvestment(initialReal);
+    setIsRealInvestmentEdited(initialTotal !== initialReal);
+
     setErrorMsg(null);
     setSuccessMsg(null);
   };
@@ -142,6 +157,24 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
 
     startTransition(async () => {
       try {
+        const realCents = Math.round(parseFloat(initialRealInvestment) * 100);
+        const totalCents = Math.round(
+          parseFloat(initialTotalInvestment || initialRealInvestment) * 100
+        );
+
+        if (isNaN(realCents) || realCents < 0) {
+          setErrorMsg('Le montant réel investi doit être un nombre positif.');
+          return;
+        }
+        if (isNaN(totalCents) || totalCents < 0) {
+          setErrorMsg('Le versement total doit être un nombre positif.');
+          return;
+        }
+        if (realCents > totalCents) {
+          setErrorMsg('Le montant réel investi ne peut pas être supérieur au versement total.');
+          return;
+        }
+
         if (editingAsset) {
           await updatePrivateAssetAction({
             id: editingAsset.id,
@@ -150,22 +183,20 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
             currency: 'EUR',
             ownerNote,
             provider: provider || undefined,
+            initialTotalInvestmentCents: totalCents,
+            initialValuationCents: realCents,
             owners: parsedOwners,
           });
           setSuccessMsg(`L'actif "${name}" a été modifié avec succès.`);
         } else {
-          const valCents = Math.round(parseFloat(initialValue) * 100);
-          if (isNaN(valCents) || valCents < 0) {
-            setErrorMsg('Le montant initial doit être un nombre positif.');
-            return;
-          }
           await createPrivateAssetAction({
             name,
             assetType,
             currency: 'EUR',
             ownerNote,
             provider: provider || undefined,
-            initialValuationCents: valCents,
+            initialValuationCents: realCents,
+            initialTotalInvestmentCents: totalCents,
             initialValuationDate: initialDate,
             owners: parsedOwners,
           });
@@ -418,31 +449,83 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
                   {/* Card Details (expanded) */}
                   {isExpanded && (
                     <div className="border-t border-slate-100 bg-slate-50/40 p-5 space-y-6">
-                      {/* Owners Breakdown */}
-                      <div>
-                        <h5 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
-                          Structure de détention
-                        </h5>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          {asset.owners.map((owner) => (
-                            <div
-                              key={owner.personId}
-                              className="flex justify-between items-center bg-white border border-slate-200/60 rounded px-3 py-1.5 text-xs"
-                            >
-                              <span className="font-medium text-slate-700">
-                                {owner.displayName}
-                              </span>
-                              <span className="font-bold text-slate-900">
-                                {owner.ownershipPct}% (
-                                {formatEuros(
-                                  Math.round(
-                                    (asset.latestValuationCents * owner.ownershipPct) / 100
+                      <div className="grid gap-6 md:grid-cols-2">
+                        {/* Owners Breakdown */}
+                        <div>
+                          <h5 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
+                            Structure de détention
+                          </h5>
+                          <div className="space-y-2">
+                            {asset.owners.map((owner) => (
+                              <div
+                                key={owner.personId}
+                                className="flex justify-between items-center bg-white border border-slate-200/60 rounded px-3 py-2 text-xs"
+                              >
+                                <span className="font-medium text-slate-700">
+                                  {owner.displayName}
+                                </span>
+                                <span className="font-bold text-slate-900">
+                                  {owner.ownershipPct}% (
+                                  {formatEuros(
+                                    Math.round(
+                                      (asset.latestValuationCents * owner.ownershipPct) / 100
+                                    )
+                                  )}
                                   )
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Initial Investment & Fees */}
+                        <div>
+                          <h5 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
+                            Investissement initial & Frais
+                          </h5>
+                          <div className="bg-white border border-slate-200/60 rounded p-3 text-xs space-y-2">
+                            <div className="flex justify-between">
+                              <span className="text-slate-500">Versement initial total :</span>
+                              <span className="font-semibold text-slate-900">
+                                {formatEuros(
+                                  asset.initialTotalInvestmentCents ??
+                                    asset.valuations[asset.valuations.length - 1]?.valueCents ??
+                                    0
                                 )}
-                                )
                               </span>
                             </div>
-                          ))}
+                            <div className="flex justify-between">
+                              <span className="text-slate-500">Montant réellement investi :</span>
+                              <span className="font-semibold text-slate-900">
+                                {formatEuros(
+                                  asset.valuations[asset.valuations.length - 1]?.valueCents ?? 0
+                                )}
+                              </span>
+                            </div>
+                            {(() => {
+                              const initialReal =
+                                asset.valuations[asset.valuations.length - 1]?.valueCents ?? 0;
+                              const initialTotal = asset.initialTotalInvestmentCents ?? initialReal;
+                              const fees = initialTotal - initialReal;
+                              if (fees > 0) {
+                                const pct = (fees / initialTotal) * 100;
+                                return (
+                                  <div className="flex justify-between border-t border-dashed border-slate-100 pt-2 text-amber-700 font-medium">
+                                    <span>Frais de souscription :</span>
+                                    <span>
+                                      {formatEuros(fees)} ({pct.toFixed(2)}%)
+                                    </span>
+                                  </div>
+                                );
+                              }
+                              return (
+                                <div className="flex justify-between border-t border-dashed border-slate-100 pt-2 text-slate-400 font-medium">
+                                  <span>Frais de souscription :</span>
+                                  <span>0,00 € (0,00%)</span>
+                                </div>
+                              );
+                            })()}
+                          </div>
                         </div>
                       </div>
 
@@ -668,40 +751,83 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
               />
             </div>
 
-            {/* Initial Valuation only visible during creation */}
-            {!editingAsset && (
-              <div className="grid gap-3 grid-cols-2 bg-slate-50 border border-slate-100 rounded-md p-3">
-                <div className="col-span-2 text-xs font-bold text-slate-400 uppercase tracking-wider">
-                  Première valorisation
-                </div>
+            <div className="bg-slate-50 border border-slate-100 rounded-md p-3 space-y-3">
+              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                {editingAsset ? 'Investissement initial' : 'Investissement initial & Valorisation'}
+              </div>
+              <div className="grid gap-3 grid-cols-2">
                 <div>
                   <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
-                    Montant initial (€)
+                    Versement total (€)
                   </label>
                   <input
                     type="number"
                     step="0.01"
                     placeholder="ex: 150000"
-                    value={initialValue}
-                    onChange={(e) => setInitialValue(e.target.value)}
+                    value={initialTotalInvestment}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setInitialTotalInvestment(val);
+                      if (!isRealInvestmentEdited) {
+                        setInitialRealInvestment(val);
+                      }
+                    }}
                     required
                     className="w-full rounded border border-slate-200 px-2.5 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-950 focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
-                    {"Date d'effet"}
+                    Montant réel investi (€)
                   </label>
                   <input
-                    type="date"
-                    value={initialDate}
-                    onChange={(e) => setInitialDate(e.target.value)}
+                    type="number"
+                    step="0.01"
+                    placeholder="ex: 150000"
+                    value={initialRealInvestment}
+                    onChange={(e) => {
+                      setInitialRealInvestment(e.target.value);
+                      setIsRealInvestmentEdited(true);
+                    }}
                     required
-                    className="w-full rounded border border-slate-200 px-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-955 focus:outline-none"
+                    className="w-full rounded border border-slate-200 px-2.5 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-955 focus:outline-none"
                   />
                 </div>
+                {!editingAsset && (
+                  <div className="col-span-2">
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                      {"Date d'effet"}
+                    </label>
+                    <input
+                      type="date"
+                      value={initialDate}
+                      onChange={(e) => setInitialDate(e.target.value)}
+                      required
+                      className="w-full rounded border border-slate-200 px-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-955 focus:outline-none"
+                    />
+                  </div>
+                )}
               </div>
-            )}
+
+              {/* Dynamic fee calculation display */}
+              {(() => {
+                const totalVal = parseFloat(initialTotalInvestment) || 0;
+                const realVal = parseFloat(initialRealInvestment) || 0;
+                const feesVal = totalVal - realVal;
+                if (feesVal > 0 && totalVal > 0) {
+                  const feesPct = (feesVal / totalVal) * 100;
+                  return (
+                    <div className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-100 rounded px-2.5 py-1 flex justify-between">
+                      <span>{"Frais d'entrée :"}</span>
+                      <span className="font-bold">
+                        {formatEuros(feesVal * 100)} ({feesPct.toFixed(2)}%)
+                      </span>
+                    </div>
+                  );
+                }
+                return null;
+              })()}
+            </div>
 
             {/* Co-ownership Allocation percentages */}
             <div className="bg-slate-50 border border-slate-100 rounded-md p-3 space-y-2">
@@ -713,7 +839,7 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
                   const pct = parseFloat(ownerships[p.id] || '0') || 0;
                   const baseValueCents = editingAsset
                     ? editingAsset.latestValuationCents
-                    : (parseFloat(initialValue || '0') || 0) * 100;
+                    : (parseFloat(initialRealInvestment || '0') || 0) * 100;
                   const quotePartCents = Math.round((baseValueCents * pct) / 100);
 
                   return (

@@ -19,8 +19,8 @@ describe('private-assets queries', () => {
     // Asset 1: Real estate owned 50% by Alice, 50% by Bob (100% total)
     db.prepare(
       `
-      INSERT INTO private_assets (id, name, asset_type, currency, owner_note)
-      VALUES (1, 'Maison Biarritz', 'real_estate', 'EUR', 'Résidence de vacances')
+      INSERT INTO private_assets (id, name, asset_type, currency, owner_note, initial_total_investment_cents)
+      VALUES (1, 'Maison Biarritz', 'real_estate', 'EUR', 'Résidence de vacances', 50000000)
     `
     ).run();
     db.prepare(
@@ -57,12 +57,14 @@ describe('private-assets queries', () => {
     expect(biarritz).toBeDefined();
     expect(biarritz?.activeScopeOwnershipPct).toBe(100);
     expect(biarritz?.quotePartCents).toBe(50000000);
+    expect(biarritz?.initialTotalInvestmentCents).toBe(50000000);
 
     // StartUp Tech family ownership = 10%
     const tech = data.assets.find((a) => a.id === 2);
     expect(tech).toBeDefined();
     expect(tech?.activeScopeOwnershipPct).toBe(10);
     expect(tech?.quotePartCents).toBe(1000000); // 10% of 100k € = 10k €
+    expect(tech?.initialTotalInvestmentCents).toBeNull();
 
     // Total quote parts
     expect(data.totalRealEstateQuotePartCents).toBe(50000000);
