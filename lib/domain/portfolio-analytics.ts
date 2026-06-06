@@ -88,13 +88,12 @@ export function computePortfolioValueAtDate(
 ): { valuationCents: number | null; isCalculable: boolean } {
   const filteredTxs = transactions.filter((tx) => tx.bookedAt <= date);
   const filteredPrices = prices.filter((p) => p.date <= date);
-  const filteredFx = fxRates.filter((r) => r.asof <= date);
 
   const summary = computePortfolioPositions(
     filteredTxs,
     assets,
     filteredPrices,
-    filteredFx,
+    fxRates,
     targetCurrency
   );
 

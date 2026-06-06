@@ -216,5 +216,47 @@ describe('portfolio performance analytics domain module', () => {
       // CW8 price went from 9000 (Dec 31) to 9900 (Mar 31) which is a 10% return.
       expect(res.benchmarkPerfFromOrigin).toBeCloseTo(0.1, 5);
     });
+
+    it('reconstructs historical valuations with later available FX rates', () => {
+      const usdAssets: Asset[] = [
+        { id: 1, symbol: 'AAPL', name: 'Apple Inc.', assetType: 'action', currency: 'USD' },
+      ];
+      const transactions: PortfolioTransaction[] = [
+        {
+          id: 1,
+          accountId: 1,
+          personId: 1,
+          bookedAt: '2023-02-10',
+          label: 'Achat AAPL',
+          category: 'Investissement',
+          direction: 'outflow',
+          amountCents: 9000,
+          transactionType: 'ACHAT',
+          assetId: 1,
+          quantity: 10,
+          unitPriceCents: 1000,
+          feesCents: 0,
+        },
+      ];
+      const prices: Price[] = [
+        { assetId: 1, date: '2023-03-31', priceCents: 1100, currency: 'USD' },
+      ];
+      const laterFxRates: FxRate[] = [
+        { baseCcy: 'USD', quoteCcy: 'EUR', asof: '2026-01-01', rate: 0.9 },
+      ];
+
+      const res = computePortfolioAnalytics(
+        transactions,
+        usdAssets,
+        prices,
+        laterFxRates,
+        'EUR',
+        '2023-03-31'
+      );
+
+      expect(res.monthlyValuations.map((row) => row.valuationCents)).toEqual([0, 9000, 9900]);
+      expect(res.monthlyValuations.every((row) => row.portfolioIndex !== null)).toBe(true);
+      expect(res.perfFromOrigin).toBeCloseTo(0.1, 5);
+    });
   });
 });
