@@ -54,6 +54,7 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
   const [assetType, setAssetType] = useState<'real_estate' | 'company' | 'private_equity'>(
     'real_estate'
   );
+  const [provider, setProvider] = useState('');
   const [ownerNote, setOwnerNote] = useState('');
   // Ownership percentages (map of personId -> percentage string)
   const [ownerships, setOwnerships] = useState<Record<number, string>>(() => {
@@ -93,6 +94,7 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
   const resetAssetForm = () => {
     setName('');
     setAssetType('real_estate');
+    setProvider('');
     setOwnerNote('');
     const resetOwns: Record<number, string> = {};
     for (const p of initialData.people) {
@@ -108,6 +110,7 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
     setEditingAsset(asset);
     setName(asset.name);
     setAssetType(asset.assetType);
+    setProvider(asset.provider || '');
     setOwnerNote(asset.ownerNote || '');
 
     const editOwns: Record<number, string> = {};
@@ -146,6 +149,7 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
             assetType,
             currency: 'EUR',
             ownerNote,
+            provider: provider || undefined,
             owners: parsedOwners,
           });
           setSuccessMsg(`L'actif "${name}" a été modifié avec succès.`);
@@ -160,6 +164,7 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
             assetType,
             currency: 'EUR',
             ownerNote,
+            provider: provider || undefined,
             initialValuationCents: valCents,
             initialValuationDate: initialDate,
             owners: parsedOwners,
@@ -374,6 +379,11 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
                           <span className="inline-flex items-center rounded-md bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-inset ring-slate-500/10">
                             {getAssetTypeLabel(asset.assetType)}
                           </span>
+                          {asset.provider && (
+                            <span className="text-[11px] font-medium text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded-md">
+                              {asset.provider}
+                            </span>
+                          )}
                           {asset.ownerNote && (
                             <span
                               className="text-[11px] text-slate-400 truncate max-w-[200px]"
@@ -629,6 +639,22 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
               </select>
             </div>
 
+            {assetType === 'private_equity' && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">
+                  Prestataire / Plateforme
+                </label>
+                <input
+                  type="text"
+                  list="providers-list"
+                  placeholder="ex: Crowdfunding, Bpifrance..."
+                  value={provider}
+                  onChange={(e) => setProvider(e.target.value)}
+                  className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-950 focus:outline-none"
+                />
+              </div>
+            )}
+
             <div>
               <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">
                 Notes / Description
@@ -768,6 +794,12 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
           isPending={isPending}
         />
       )}
+
+      <datalist id="providers-list">
+        {initialData.providers.map((prov) => (
+          <option key={prov} value={prov} />
+        ))}
+      </datalist>
     </div>
   );
 }

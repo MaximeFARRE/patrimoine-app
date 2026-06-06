@@ -39,6 +39,20 @@ export function migrateDatabase(): void {
     }
   }
 
+  const paCheck = db
+    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='private_assets'")
+    .get();
+  if (paCheck) {
+    const paTableInfo = db.prepare('PRAGMA table_info(private_assets)').all() as Array<{
+      name: string;
+    }>;
+    const paColumns = new Set(paTableInfo.map((c) => c.name));
+
+    if (!paColumns.has('provider')) {
+      db.prepare('ALTER TABLE private_assets ADD COLUMN provider TEXT').run();
+    }
+  }
+
   const schemaPath = join(process.cwd(), 'lib', 'db', 'schema.sql');
   const schema = readFileSync(schemaPath, 'utf8');
   db.exec(schema);

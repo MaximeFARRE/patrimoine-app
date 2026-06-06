@@ -198,6 +198,7 @@ CREATE TABLE IF NOT EXISTS private_assets (
   asset_type TEXT NOT NULL CHECK(asset_type IN ('real_estate', 'company', 'private_equity')),
   currency TEXT NOT NULL DEFAULT 'EUR',
   owner_note TEXT,
+  provider TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

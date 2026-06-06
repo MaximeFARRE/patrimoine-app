@@ -23,6 +23,7 @@ export interface PrivateAssetDetail {
   assetType: PrivateAssetType;
   currency: string;
   ownerNote: string | null;
+  provider: string | null;
   createdAt: string;
   owners: PrivateAssetOwnerDetail[];
   valuations: PrivateAssetValuationDetail[];
@@ -36,6 +37,7 @@ export interface PrivateAssetsPageData {
   scopeId: number | null;
   assets: PrivateAssetDetail[];
   people: Array<{ id: number; displayName: string }>;
+  providers: string[];
   totalRealEstateQuotePartCents: number;
   totalCompanyQuotePartCents: number;
   totalPrivateEquityQuotePartCents: number;
@@ -63,6 +65,7 @@ export function getPrivateAssetsPageData(
     asset_type: string;
     currency: string;
     owner_note: string | null;
+    provider: string | null;
     created_at: string;
   }>;
 
@@ -120,6 +123,7 @@ export function getPrivateAssetsPageData(
       assetType: row.asset_type as PrivateAssetType,
       currency: row.currency,
       ownerNote: row.owner_note,
+      provider: row.provider,
       createdAt: row.created_at,
       owners: ownerRows.filter((o) => o.ownershipPct > 0),
       valuations: valRows,
@@ -147,11 +151,19 @@ export function getPrivateAssetsPageData(
   const totalPrivateAssetsQuotePartCents =
     totalRealEstateQuotePartCents + totalCompanyQuotePartCents + totalPrivateEquityQuotePartCents;
 
+  const providersRows = db
+    .prepare(
+      "SELECT DISTINCT provider FROM private_assets WHERE provider IS NOT NULL AND provider != '' ORDER BY provider ASC"
+    )
+    .all() as Array<{ provider: string }>;
+  const providers = providersRows.map((r) => r.provider);
+
   return {
     scopeType,
     scopeId,
     assets,
     people,
+    providers,
     totalRealEstateQuotePartCents,
     totalCompanyQuotePartCents,
     totalPrivateEquityQuotePartCents,

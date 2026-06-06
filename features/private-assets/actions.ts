@@ -15,6 +15,7 @@ const createAssetSchema = z.object({
   assetType: z.enum(['real_estate', 'company', 'private_equity']),
   currency: z.string().min(1).default('EUR'),
   ownerNote: z.string().optional(),
+  provider: z.string().optional(),
   initialValuationCents: z.number().int().min(0, 'Le montant doit être positif.'),
   initialValuationDate: z
     .string()
@@ -28,6 +29,7 @@ const updateAssetSchema = z.object({
   assetType: z.enum(['real_estate', 'company', 'private_equity']),
   currency: z.string().min(1).default('EUR'),
   ownerNote: z.string().optional(),
+  provider: z.string().optional(),
   owners: z.array(ownerInputSchema),
 });
 
@@ -60,14 +62,15 @@ export async function createPrivateAssetAction(input: z.infer<typeof createAsset
   db.transaction(() => {
     // 1. Insert asset
     const assetStmt = db.prepare(`
-      INSERT INTO private_assets (name, asset_type, currency, owner_note)
-      VALUES (?, ?, ?, ?)
+      INSERT INTO private_assets (name, asset_type, currency, owner_note, provider)
+      VALUES (?, ?, ?, ?, ?)
     `);
     const runResult = assetStmt.run(
       data.name,
       data.assetType,
       data.currency,
-      data.ownerNote || null
+      data.ownerNote || null,
+      data.provider || null
     );
     const assetId = Number(runResult.lastInsertRowid);
 
@@ -115,10 +118,17 @@ export async function updatePrivateAssetAction(input: z.infer<typeof updateAsset
     // 1. Update asset details
     const assetStmt = db.prepare(`
       UPDATE private_assets
-      SET name = ?, asset_type = ?, currency = ?, owner_note = ?
+      SET name = ?, asset_type = ?, currency = ?, owner_note = ?, provider = ?
       WHERE id = ?
     `);
-    assetStmt.run(data.name, data.assetType, data.currency, data.ownerNote || null, data.id);
+    assetStmt.run(
+      data.name,
+      data.assetType,
+      data.currency,
+      data.ownerNote || null,
+      data.provider || null,
+      data.id
+    );
 
     // 2. Delete old owners
     db.prepare('DELETE FROM private_asset_owners WHERE asset_id = ?').run(data.id);
