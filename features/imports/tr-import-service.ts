@@ -15,11 +15,14 @@ export type TRPreviewRow = {
   feesCents: number;
   resolvedAssetSymbol: string | null;
   resolvedAssetId: number | null;
+  willCreateAsset: boolean;
 };
 
 export type TRPreview = {
   parsed: number;
   skipped: number;
+  skippedReasons: Record<string, number>;
+  autoCreatedAssets: Array<{ rawIdentifier: string; name: string; currency: string }>;
   unknownAssets: Array<{ rawIdentifier: string; name: string }>;
   sample: TRPreviewRow[];
 };
@@ -42,9 +45,11 @@ export function previewTrCsvWithDb(db: Database.Database, csv: string): TRPrevie
 
   const sample: TRPreviewRow[] = [];
   const unknownAssetsMap = new Map<string, string>();
+  const autoCreatedAssetsMap = new Map<string, { name: string; currency: string }>();
 
   for (const row of parsed.rows) {
-    const resolved = resolveAsset(row.rawIdentifier, assets, aliases);
+    const resolved = resolveAsset(row.rawIdentifier, row.name, assets, aliases);
+    const willCreateAsset = !resolved && row.autoCreatableAsset;
 
     const previewRow: TRPreviewRow = {
       date: row.date,
@@ -57,17 +62,27 @@ export function previewTrCsvWithDb(db: Database.Database, csv: string): TRPrevie
       feesCents: row.feesCents,
       resolvedAssetSymbol: resolved ? resolved.symbol : null,
       resolvedAssetId: resolved ? resolved.id : null,
+      willCreateAsset,
     };
 
     if (sample.length < 10) {
       sample.push(previewRow);
     }
 
-    if (!resolved) {
+    if (willCreateAsset) {
+      autoCreatedAssetsMap.set(row.rawIdentifier, { name: row.name, currency: row.currency });
+    } else if (!resolved) {
       unknownAssetsMap.set(row.rawIdentifier, row.name);
     }
   }
 
+  const autoCreatedAssets = [...autoCreatedAssetsMap.entries()].map(
+    ([rawIdentifier, { name, currency }]) => ({
+      rawIdentifier,
+      name,
+      currency,
+    })
+  );
   const unknownAssets = [...unknownAssetsMap.entries()].map(([rawIdentifier, name]) => ({
     rawIdentifier,
     name,
@@ -76,6 +91,8 @@ export function previewTrCsvWithDb(db: Database.Database, csv: string): TRPrevie
   return {
     parsed: parsed.rows.length,
     skipped: parsed.skippedRows,
+    skippedReasons: parsed.skippedReasons,
+    autoCreatedAssets,
     unknownAssets,
     sample,
   };
@@ -115,7 +132,9 @@ export function importTrCsvWithDb(
   });
   insertMappings();
 
-  // Reload assets and aliases
+  ensureAutoCreatedAssets(db, parsed.rows, assetMappings);
+
+  // Reload assets and aliases after explicit mappings and automatic ISIN creation.
   const assets = getExistingAssets(db);
   const aliases = getStoredAliases(db);
 
@@ -134,17 +153,23 @@ export function importTrCsvWithDb(
       )
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'trade_republic', ?)
     `);
+    const insertResolvedAlias = db.prepare(`
+      INSERT OR IGNORE INTO asset_aliases(raw_identifier, asset_id)
+      VALUES (?, ?)
+    `);
 
     parsed.rows.forEach((row, index) => {
       // Resolve asset ID
-      const resolved = resolveAsset(row.rawIdentifier, assets, aliases);
-      const assetId = resolved ? resolved.id : assetMappings[row.rawIdentifier];
+      const resolved = resolveAsset(row.rawIdentifier, row.name, assets, aliases);
+      const assetId = assetMappings[row.rawIdentifier] || (resolved ? resolved.id : null);
 
       if (!assetId) {
         // Can't import without resolved asset
         duplicateCount += 1;
         return;
       }
+
+      insertResolvedAlias.run(row.rawIdentifier, assetId);
 
       if (existingFingerprints.has(row.fingerprint)) {
         duplicateCount += 1;
@@ -170,9 +195,13 @@ export function importTrCsvWithDb(
       // For DIVIDENDE: cash inflow = amountCents
       let cashAmountCents = row.amountCents;
       if (row.type === 'ACHAT') {
-        cashAmountCents = Math.round(row.quantity * row.unitPriceCents + row.feesCents);
+        cashAmountCents = Math.max(
+          row.amountCents,
+          Math.round(row.quantity * row.unitPriceCents + row.feesCents)
+        );
       } else if (row.type === 'VENTE') {
         cashAmountCents = Math.max(
+          row.amountCents,
           0,
           Math.round(row.quantity * row.unitPriceCents - row.feesCents)
         );
@@ -221,8 +250,72 @@ export function importTrCsvWithDb(
   };
 }
 
+function ensureAutoCreatedAssets(
+  db: Database.Database,
+  rows: ReturnType<typeof parseTrCsv>['rows'],
+  assetMappings: Record<string, number>
+) {
+  const createAssets = db.transaction(() => {
+    let assets = getExistingAssets(db);
+    let aliases = getStoredAliases(db);
+    const insertAsset = db.prepare(`
+      INSERT OR IGNORE INTO assets(symbol, name, asset_type, currency)
+      VALUES (?, ?, ?, ?)
+    `);
+    const insertAlias = db.prepare(`
+      INSERT OR IGNORE INTO asset_aliases(raw_identifier, asset_id)
+      VALUES (?, ?)
+    `);
+
+    for (const row of rows) {
+      if (
+        !row.autoCreatableAsset ||
+        assetMappings[row.rawIdentifier] ||
+        resolveAsset(row.rawIdentifier, row.name, assets, aliases)
+      ) {
+        continue;
+      }
+
+      insertAsset.run(row.rawIdentifier, row.name, inferAssetType(row.name), row.currency);
+      const asset = db.prepare('SELECT id FROM assets WHERE symbol = ?').get(row.rawIdentifier) as
+        | { id: number }
+        | undefined;
+
+      if (asset) {
+        insertAlias.run(row.rawIdentifier, asset.id);
+        assets = getExistingAssets(db);
+        aliases = getStoredAliases(db);
+      }
+    }
+  });
+
+  createAssets();
+}
+
+function inferAssetType(name: string): string {
+  const normalized = name.toLowerCase();
+  if (
+    normalized.includes('crypto') ||
+    normalized.includes('bitcoin') ||
+    normalized.includes('ethereum')
+  ) {
+    return 'crypto';
+  }
+  if (
+    normalized.includes('etf') ||
+    normalized.includes('msci') ||
+    normalized.includes('ucits') ||
+    normalized.includes('stoxx') ||
+    normalized.includes('s&p')
+  ) {
+    return 'etf';
+  }
+  return 'action';
+}
+
 function resolveAsset(
   rawIdentifier: string,
+  name: string,
   assets: Array<{ id: number; symbol: string; name: string }>,
   aliases: Map<string, number>
 ): { id: number; symbol: string; name: string } | null {
@@ -239,7 +332,28 @@ function resolveAsset(
     if (aliasAsset) return aliasAsset;
   }
 
+  const normalizedName = normalizeAssetName(name);
+  const nameMatch = assets.find((asset) => {
+    const assetName = normalizeAssetName(asset.name);
+    return (
+      normalizedName.length > 0 &&
+      assetName.length > 0 &&
+      (assetName === normalizedName ||
+        assetName.includes(normalizedName) ||
+        normalizedName.includes(assetName))
+    );
+  });
+  if (nameMatch) return nameMatch;
+
   return null;
+}
+
+function normalizeAssetName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\b(inc|corp|sa|se|ag|plc|ltd|nv|spa|class|a|b)\b/g, '')
+    .replace(/[^a-z0-9]/g, '');
 }
 
 function ensureDefaultPerson(db: Database.Database): number {
