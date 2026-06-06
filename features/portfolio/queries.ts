@@ -18,8 +18,12 @@ export type PortfolioPageData = {
   summary: PortfolioSummary;
   assets: Asset[];
   accounts: { id: number; name: string; currency: string }[];
-  transactions: (PortfolioTransaction & { assetSymbol: string; accountName: string })[];
-  prices: (Price & { assetSymbol: string })[];
+  transactions: (PortfolioTransaction & {
+    assetSymbol: string;
+    assetName: string;
+    accountName: string;
+  })[];
+  prices: (Price & { assetSymbol: string; assetName: string })[];
   fxRates: FxRate[];
   analytics: PortfolioAnalytics;
 };
@@ -47,13 +51,20 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
   const priceRows = db
     .prepare(
       `
-    SELECT p.id, p.asset_id AS assetId, p.date, p.price_cents AS priceCents, p.currency, a.symbol AS assetSymbol
+    SELECT
+      p.id,
+      p.asset_id AS assetId,
+      p.date,
+      p.price_cents AS priceCents,
+      p.currency,
+      a.symbol AS assetSymbol,
+      a.name AS assetName
     FROM prices p
     JOIN assets a ON p.asset_id = a.id
     ORDER BY p.date DESC, a.symbol
   `
     )
-    .all() as (Price & { assetSymbol: string })[];
+    .all() as (Price & { assetSymbol: string; assetName: string })[];
 
   // 3. Fetch FX rates
   const fxRows = db
@@ -97,6 +108,7 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
       t.unit_price_cents AS unitPriceCents,
       t.fees_cents AS feesCents,
       a.symbol AS assetSymbol,
+      a.name AS assetName,
       ac.name AS accountName
     FROM transactions t
     JOIN assets a ON t.asset_id = a.id
@@ -108,6 +120,7 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
     )
     .all(...txFilter.params) as (PortfolioTransaction & {
     assetSymbol: string;
+    assetName: string;
     accountName: string;
   })[];
 

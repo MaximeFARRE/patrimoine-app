@@ -88,7 +88,11 @@ export interface PortfolioSummary {
   fxGainCents: number; // Target currency
   totalDividendsCents: number; // Target currency
   allocationByType: { type: string; valueCents: number; percentage: number }[];
-  allocationByAsset: { symbol: string; valueCents: number; percentage: number }[];
+  allocationByAsset: { symbol: string; label: string; valueCents: number; percentage: number }[];
+}
+
+export function getAssetDisplayLabel(asset: { symbol: string; name: string }): string {
+  return isLikelyIsin(asset.symbol) ? asset.name : asset.symbol;
 }
 
 /**
@@ -347,15 +351,17 @@ export function computePortfolioPositions(
 
   // Chart series
   const typeMap = new Map<string, number>();
-  const assetValMap = new Map<string, number>();
+  const assetValMap = new Map<number, { symbol: string; label: string; valueCents: number }>();
 
   for (const pos of activePositions) {
     if (pos.totalValuationTargetCents !== null) {
       typeMap.set(pos.assetType, (typeMap.get(pos.assetType) || 0) + pos.totalValuationTargetCents);
-      assetValMap.set(
-        pos.symbol,
-        (assetValMap.get(pos.symbol) || 0) + pos.totalValuationTargetCents
-      );
+      const existing = assetValMap.get(pos.assetId);
+      assetValMap.set(pos.assetId, {
+        symbol: pos.symbol,
+        label: getAssetDisplayLabel(pos),
+        valueCents: (existing?.valueCents ?? 0) + pos.totalValuationTargetCents,
+      });
     }
   }
 
@@ -367,11 +373,12 @@ export function computePortfolioPositions(
     }))
     .sort((a, b) => b.valueCents - a.valueCents);
 
-  const allocationByAsset = [...assetValMap.entries()]
-    .map(([symbol, valueCents]) => ({
-      symbol,
-      valueCents,
-      percentage: totalValuationCents > 0 ? valueCents / totalValuationCents : 0,
+  const allocationByAsset = [...assetValMap.values()]
+    .map((asset) => ({
+      symbol: asset.symbol,
+      label: asset.label,
+      valueCents: asset.valueCents,
+      percentage: totalValuationCents > 0 ? asset.valueCents / totalValuationCents : 0,
     }))
     .sort((a, b) => b.valueCents - a.valueCents);
 
@@ -387,6 +394,10 @@ export function computePortfolioPositions(
     allocationByType,
     allocationByAsset,
   };
+}
+
+function isLikelyIsin(value: string): boolean {
+  return /^[A-Z]{2}[A-Z0-9]{9}\d$/.test(value);
 }
 
 function daysBetween(startDate: string, endDate: string): number {

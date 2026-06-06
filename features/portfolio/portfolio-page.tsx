@@ -35,6 +35,7 @@ import { ChartFrame, StableResponsiveContainer } from '@/components/chart-frame'
 import { ConfirmDialog } from '@/components/dialog';
 import { formatEuros, formatPercent, formatSignedEuros } from '../../lib/domain/format';
 import type { DataQualitySummary } from '../../lib/domain/data-quality';
+import { getAssetDisplayLabel } from '../../lib/domain/portfolio';
 import {
   createAssetAction,
   createPortfolioTransactionAction,
@@ -143,10 +144,30 @@ export function PortfolioPage({
   }));
 
   const chartDataByAsset = summary.allocationByAsset.map((item) => ({
-    name: item.symbol,
+    name: item.label,
     value: item.valueCents / 100,
     percentage: item.percentage,
   }));
+
+  const formatAssetOptionLabel = (asset: { symbol: string; name: string; currency: string }) => {
+    const label = getAssetDisplayLabel(asset);
+    return `${label} (${asset.currency})`;
+  };
+
+  const formatPortfolioTransactionLabel = (tx: {
+    label: string;
+    assetSymbol: string;
+    assetName: string;
+  }) => {
+    const displayLabel = getAssetDisplayLabel({
+      symbol: tx.assetSymbol,
+      name: tx.assetName,
+    });
+
+    return tx.assetSymbol === displayLabel
+      ? tx.label
+      : tx.label.split(tx.assetSymbol).join(displayLabel);
+  };
 
   return (
     <div className="px-5 py-5 lg:px-8 lg:py-7">
@@ -682,7 +703,9 @@ export function PortfolioPage({
                         <tr key={pos.assetId} className="hover:bg-slate-50 transition">
                           <td className="px-5 py-3.5">
                             <div className="flex items-center gap-2">
-                              <span className="font-semibold text-slate-900">{pos.symbol}</span>
+                              <span className="font-semibold text-slate-900">
+                                {getAssetDisplayLabel(pos)}
+                              </span>
                               {!pos.isValuationCalculable && (
                                 <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 whitespace-nowrap">
                                   Non calculable
@@ -939,7 +962,7 @@ export function PortfolioPage({
                     >
                       {assets.map((as) => (
                         <option key={as.id} value={as.id}>
-                          {as.symbol} - {as.name} ({as.currency})
+                          {formatAssetOptionLabel(as)}
                         </option>
                       ))}
                     </select>
@@ -1063,9 +1086,16 @@ export function PortfolioPage({
                           >
                             {tx.transactionType}
                           </span>
-                          <span className="font-semibold text-slate-800">{tx.assetSymbol}</span>
+                          <span className="font-semibold text-slate-800">
+                            {getAssetDisplayLabel({
+                              symbol: tx.assetSymbol,
+                              name: tx.assetName,
+                            })}
+                          </span>
                         </div>
-                        <div className="text-xs text-slate-500 mt-0.5">{tx.label}</div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          {formatPortfolioTransactionLabel(tx)}
+                        </div>
                       </td>
                       <td className="px-5 py-3 text-slate-600">{tx.accountName}</td>
                       <td className="px-5 py-3 text-right font-medium text-slate-700">
@@ -1142,7 +1172,7 @@ export function PortfolioPage({
                   >
                     {assets.map((as) => (
                       <option key={as.id} value={as.id}>
-                        {as.symbol} - {as.name} ({as.currency})
+                        {formatAssetOptionLabel(as)}
                       </option>
                     ))}
                   </select>
@@ -1274,7 +1304,12 @@ export function PortfolioPage({
                     className="flex items-center justify-between px-4 py-2.5 text-sm hover:bg-slate-50 transition"
                   >
                     <div>
-                      <span className="font-semibold text-slate-800">{price.assetSymbol}</span>
+                      <span className="font-semibold text-slate-800">
+                        {getAssetDisplayLabel({
+                          symbol: price.assetSymbol,
+                          name: price.assetName,
+                        })}
+                      </span>
                       <span className="text-slate-400 text-xs ml-2">({price.date})</span>
                     </div>
                     <div className="font-medium text-slate-900">
