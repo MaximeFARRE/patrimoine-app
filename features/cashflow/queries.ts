@@ -18,7 +18,7 @@ type DBTransactionRow = {
 export function getCashflowData(
   monthsCount: number = 12,
   scope: DataScope = { type: 'family' }
-): CashflowSummary & { activeMonth: string } {
+): CashflowSummary & { activeMonth: string; monthsCount: 12 | 24 } {
   migrateDatabase();
   const db = getDb();
   const personFilter = scopePersonWhere(scope, 'person_id');
@@ -52,5 +52,6 @@ export function getCashflowData(
   return {
     ...summary,
     activeMonth,
+    monthsCount: monthsCount === 24 ? 24 : 12,
   };
 }
