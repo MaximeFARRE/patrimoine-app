@@ -1,7 +1,21 @@
 'use client';
 
-import { Upload, AlertTriangle, HelpCircle } from 'lucide-react';
-import { useState } from 'react';
+import {
+  Upload,
+  AlertTriangle,
+  HelpCircle,
+  RefreshCw,
+  KeyRound,
+  ShieldCheck,
+  ShieldAlert,
+  LogOut,
+  Settings,
+  Lock,
+  Smartphone,
+  Cookie,
+  CheckCircle2,
+} from 'lucide-react';
+import { useState, useEffect } from 'react';
 
 import { formatEuros } from '@/lib/domain/format';
 
@@ -35,17 +49,260 @@ type AssetOption = {
 };
 
 export function TrImportClient({ assets }: { assets: AssetOption[] }) {
+  const [tab, setTab] = useState<'sync' | 'manual'>('sync');
+
+  // Manual File State
   const [file, setFile] = useState<File | null>(null);
+
+  // Sync State
+  const [phone, setPhone] = useState('');
+  const [pin, setPin] = useState('');
+  const [wafMethod, setWafMethod] = useState<'playwright' | 'manual'>('playwright');
+  const [wafToken, setWafToken] = useState('');
+  const [code2fa, setCode2fa] = useState('');
+  const [processId, setProcessId] = useState('');
+  const [countdown, setCountdown] = useState(0);
+  const [loginStep, setLoginStep] = useState<'idle' | '2fa'>('idle');
+
+  // Status & Administration State
+  const [isConnected, setIsConnected] = useState(false);
+  const [savedPhone, setSavedPhone] = useState<string | null>(null);
+  const [pytrVersion, setPytrVersion] = useState('');
+  const [isStatusChecked, setIsStatusChecked] = useState(false);
+  const [updatingPytr, setUpdatingPytr] = useState(false);
+  const [updateMessage, setUpdateMessage] = useState<string | null>(null);
+
+  // General workflow state
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
+  const [syncCsv, setSyncCsv] = useState(''); // Stores CSV string during automated sync mapping phase
   const [result, setResult] = useState<ImportResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [mappings, setMappings] = useState<Record<string, number>>({});
 
+  // Check connection status on load
+  useEffect(() => {
+    checkConnectionStatus();
+  }, []);
+
+  async function checkConnectionStatus() {
+    try {
+      const response = await fetch('/api/imports/tr/status');
+      const payload = await response.json();
+      if (response.ok && payload.success) {
+        setIsConnected(payload.connected);
+        setSavedPhone(payload.phone_no);
+        setPytrVersion(payload.version);
+      }
+    } catch (err) {
+      console.error('Erreur statut Trade Republic:', err);
+    } finally {
+      setIsStatusChecked(true);
+    }
+  }
+
+  // Trigger login process
+  async function initiateLogin() {
+    setError(null);
+    setIsBusy(true);
+
+    try {
+      const response = await fetch('/api/imports/tr/login-initiate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone,
+          pin,
+          wafToken: wafMethod === 'manual' ? wafToken : 'playwright',
+        }),
+      });
+      const payload = await response.json();
+
+      if (!response.ok || !payload.success) {
+        setError(payload.error ?? 'Échec de la connexion.');
+        return;
+      }
+
+      setProcessId(payload.processId);
+      setCountdown(payload.countdown);
+      setLoginStep('2fa');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  // Verify 2FA code
+  async function completeLogin() {
+    setError(null);
+    setIsBusy(true);
+
+    try {
+      const response = await fetch('/api/imports/tr/login-complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone,
+          pin,
+          processId,
+          code: code2fa,
+        }),
+      });
+      const payload = await response.json();
+
+      if (!response.ok || !payload.success) {
+        setError(payload.error ?? 'Code de vérification invalide.');
+        return;
+      }
+
+      setLoginStep('idle');
+      setCode2fa('');
+      setProcessId('');
+      setPhone('');
+      setPin('');
+      setWafToken('');
+      setIsConnected(true);
+      await checkConnectionStatus();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  // Run automated sync
+  async function triggerSync() {
+    setError(null);
+    setResult(null);
+    setPreview(null);
+    setSyncCsv('');
+    setMappings({});
+    setIsBusy(true);
+
+    try {
+      const response = await fetch('/api/imports/tr/sync', { method: 'POST' });
+      const payload = await response.json();
+
+      if (!response.ok || !payload.success) {
+        if (payload.reason === 'credentials_required') {
+          setIsConnected(false);
+          setError('Session expirée ou invalide. Veuillez vous reconnecter.');
+        } else {
+          setError(payload.error ?? 'La synchronisation a échoué.');
+        }
+        return;
+      }
+
+      if (payload.status === 'mapping_required') {
+        setSyncCsv(payload.csv);
+        setPreview(payload.preview);
+        const initialMappings: Record<string, number> = {};
+        payload.preview.unknownAssets.forEach((asset: { rawIdentifier: string }) => {
+          initialMappings[asset.rawIdentifier] = 0;
+        });
+        setMappings(initialMappings);
+      } else if (payload.status === 'imported') {
+        setResult(payload);
+        window.location.reload();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  // Commit sync (after mapping unknown assets)
+  async function commitSync() {
+    const unmappedList =
+      preview?.unknownAssets.filter((asset) => !mappings[asset.rawIdentifier]) || [];
+
+    if (unmappedList.length > 0) {
+      setError('Veuillez associer tous les actifs inconnus avant d’importer.');
+      return;
+    }
+
+    setError(null);
+    setIsBusy(true);
+
+    try {
+      const response = await fetch('/api/imports/tr/sync-commit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          csv: syncCsv,
+          mappings,
+        }),
+      });
+      const payload = await response.json();
+
+      if (!response.ok || !payload.success) {
+        setError(payload.error ?? "L'importation de la synchronisation a échoué.");
+        return;
+      }
+
+      setResult(payload);
+      window.location.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  // Reset Credentials
+  async function handleResetCredentials() {
+    setError(null);
+    setIsBusy(true);
+
+    try {
+      const response = await fetch('/api/imports/tr/reset', { method: 'POST' });
+      const payload = await response.json();
+
+      if (response.ok && payload.success) {
+        setIsConnected(false);
+        setSavedPhone(null);
+        setLoginStep('idle');
+      } else {
+        setError(payload.error ?? 'Erreur lors de la réinitialisation.');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  // Upgrade pytr package
+  async function handleUpdatePytr() {
+    setUpdatingPytr(true);
+    setUpdateMessage(null);
+    setError(null);
+
+    try {
+      const response = await fetch('/api/imports/tr/update-pytr', { method: 'POST' });
+      const payload = await response.json();
+
+      if (response.ok && payload.success) {
+        setPytrVersion(payload.version);
+        setUpdateMessage('pytr a été mis à jour avec succès !');
+      } else {
+        setError(payload.error ?? 'Erreur lors de la mise à jour.');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
+    } finally {
+      setUpdatingPytr(false);
+    }
+  }
+
+  // Preview manual CSV File
   async function previewFile() {
     setError(null);
     setResult(null);
     setPreview(null);
+    setSyncCsv('');
     setMappings({});
 
     if (!file) {
@@ -70,7 +327,6 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
       }
 
       setPreview(payload);
-      // Initialize mappings for unknown assets
       const initialMappings: Record<string, number> = {};
       payload.unknownAssets.forEach((asset) => {
         initialMappings[asset.rawIdentifier] = 0;
@@ -83,10 +339,10 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
     }
   }
 
+  // Import manual CSV File
   async function importFile() {
     if (!file) return;
 
-    // Check if there are unmapped assets
     const unmappedList =
       preview?.unknownAssets.filter((asset) => !mappings[asset.rawIdentifier]) || [];
 
@@ -131,53 +387,330 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
   };
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-5">
-      <div className="mb-5 flex items-center gap-2">
-        <Upload aria-hidden="true" className="size-5 text-slate-500" />
-        <h3 className="text-lg font-semibold">Import Trade Republic</h3>
+    <div className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+        <div className="flex items-center gap-2">
+          <Upload aria-hidden="true" className="size-5 text-slate-500" />
+          <h3 className="text-lg font-semibold text-slate-900">Trade Republic Connect</h3>
+        </div>
+        {isStatusChecked && (
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                isConnected
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
+                  : 'bg-slate-50 text-slate-600 border border-slate-200'
+              }`}
+            >
+              <span
+                className={`size-1.5 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-slate-400'}`}
+              />
+              {isConnected ? 'Connecté' : 'Non connecté'}
+            </span>
+          </div>
+        )}
       </div>
 
-      <div className="grid gap-3 md:grid-cols-[1fr_auto_auto]">
-        <input
-          accept=".csv,text/csv"
-          className="rounded-md border border-slate-200 px-3 py-2 text-sm"
-          onChange={(event) => {
-            setFile(event.target.files?.[0] ?? null);
+      {/* Tabs */}
+      <nav className="flex border-b border-slate-100 mb-6" aria-label="Méthode d'import">
+        <button
+          className={`pb-2 text-sm font-semibold border-b-2 transition ${
+            tab === 'sync'
+              ? 'border-slate-900 text-slate-900'
+              : 'border-transparent text-slate-500 hover:text-slate-900'
+          }`}
+          onClick={() => {
+            setTab('sync');
             setPreview(null);
-            setResult(null);
             setError(null);
-            setMappings({});
+            setResult(null);
           }}
-          type="file"
-        />
-        <button
-          className="rounded-md border border-slate-200 px-4 py-2 text-sm font-medium transition hover:bg-slate-50 disabled:opacity-50"
-          disabled={isBusy}
-          onClick={previewFile}
           type="button"
         >
-          Aperçu
+          Synchronisation automatique
         </button>
         <button
-          className="rounded-md bg-slate-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-900 disabled:opacity-50"
-          disabled={isBusy || !preview}
-          onClick={importFile}
+          className={`ml-5 pb-2 text-sm font-semibold border-b-2 transition ${
+            tab === 'manual'
+              ? 'border-slate-900 text-slate-900'
+              : 'border-transparent text-slate-500 hover:text-slate-900'
+          }`}
+          onClick={() => {
+            setTab('manual');
+            setPreview(null);
+            setError(null);
+            setResult(null);
+          }}
           type="button"
         >
-          Importer
+          Import CSV Manuel
         </button>
-      </div>
+      </nav>
 
-      {error ? <p className="mt-3 text-sm font-medium text-red-700">{error}</p> : null}
-      {result ? (
-        <p className="mt-3 text-sm font-medium text-emerald-700">
-          {result.inserted} transactions importées avec succès ({result.duplicates} doublons
-          ignorés).
-        </p>
-      ) : null}
+      {/* Error and Result Alerts */}
+      {error && (
+        <div className="mb-4 flex gap-2.5 rounded-md bg-red-50 border border-red-100 p-3 text-sm text-red-800">
+          <ShieldAlert className="size-4 shrink-0 mt-0.5" />
+          <p className="font-medium">{error}</p>
+        </div>
+      )}
+      {result && (
+        <div className="mb-4 flex gap-2.5 rounded-md bg-emerald-50 border border-emerald-100 p-3 text-sm text-emerald-800">
+          <CheckCircle2 className="size-4 shrink-0 mt-0.5" />
+          <p className="font-medium">
+            {result.inserted} transactions importées avec succès ({result.duplicates} doublons
+            ignorés).
+          </p>
+        </div>
+      )}
 
-      {preview ? (
-        <div className="mt-5 border-t border-slate-100 pt-5">
+      {/* Synchronisation Automatique Tab */}
+      {tab === 'sync' && (
+        <div className="space-y-5">
+          {!isConnected ? (
+            loginStep === 'idle' ? (
+              <div className="space-y-4">
+                <p className="text-sm text-slate-500 leading-relaxed">
+                  Connectez l&apos;application directement à votre compte Trade Republic locale. Vos
+                  identifiants ne sont jamais envoyés à des serveurs tiers et sont stockés
+                  localement sur votre ordinateur.
+                </p>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs font-semibold text-slate-500" htmlFor="phone-input">
+                      Numéro de téléphone (format international)
+                    </label>
+                    <div className="relative">
+                      <Smartphone className="absolute left-3 top-2.5 size-4 text-slate-400" />
+                      <input
+                        className="w-full rounded-md border border-slate-200 py-1.5 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-slate-400"
+                        id="phone-input"
+                        placeholder="+33612345678"
+                        type="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs font-semibold text-slate-500" htmlFor="pin-input">
+                      Code PIN
+                    </label>
+                    <div className="relative">
+                      <Lock className="absolute left-3 top-2.5 size-4 text-slate-400" />
+                      <input
+                        className="w-full rounded-md border border-slate-200 py-1.5 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-slate-400"
+                        id="pin-input"
+                        placeholder="••••"
+                        type="password"
+                        value={pin}
+                        onChange={(e) => setPin(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* WAF Cookie Option */}
+                <div className="rounded-md border border-slate-100 bg-slate-50/50 p-4 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Cookie className="size-4 text-slate-500" />
+                    <span className="text-xs font-bold text-slate-700">
+                      Contournement AWS WAF (Sécurité)
+                    </span>
+                  </div>
+
+                  <div className="flex gap-4">
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer">
+                      <input
+                        checked={wafMethod === 'playwright'}
+                        name="wafMethod"
+                        type="radio"
+                        onChange={() => setWafMethod('playwright')}
+                      />
+                      Automatique (Playwright headless)
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer">
+                      <input
+                        checked={wafMethod === 'manual'}
+                        name="wafMethod"
+                        type="radio"
+                        onChange={() => setWafMethod('manual')}
+                      />
+                      Manuel (Fournir le token)
+                    </label>
+                  </div>
+
+                  {wafMethod === 'manual' && (
+                    <div className="flex flex-col gap-1 pt-1.5">
+                      <label
+                        className="text-xs font-semibold text-slate-500"
+                        htmlFor="waf-token-input"
+                      >
+                        Cookie `aws-waf-token`
+                      </label>
+                      <textarea
+                        className="w-full rounded-md border border-slate-200 p-2 text-xs text-slate-900 outline-none focus:border-slate-400"
+                        id="waf-token-input"
+                        placeholder="Coller la valeur complète du cookie aws-waf-token..."
+                        rows={2}
+                        value={wafToken}
+                        onChange={(e) => setWafToken(e.target.value)}
+                      />
+                      <p className="text-[10px] text-slate-400 leading-normal">
+                        Pour l&apos;obtenir, connectez-vous sur app.traderepublic.com, inspectez
+                        l&apos;onglet Réseau de votre navigateur et récupérez la valeur du cookie
+                        `aws-waf-token`.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  className="w-full flex items-center justify-center gap-2 rounded-md bg-slate-950 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-900 disabled:opacity-50"
+                  disabled={isBusy || !phone || !pin}
+                  onClick={initiateLogin}
+                  type="button"
+                >
+                  <KeyRound className="size-4" />
+                  Se connecter
+                </button>
+              </div>
+            ) : (
+              <div className="rounded-md border border-amber-200 bg-amber-50/30 p-4 space-y-4">
+                <div className="flex gap-2">
+                  <Smartphone className="size-5 text-amber-600 shrink-0 mt-0.5 animate-pulse" />
+                  <div>
+                    <h4 className="text-sm font-semibold text-amber-900">
+                      Vérification 2FA requise
+                    </h4>
+                    <p className="mt-1 text-xs text-amber-700 leading-relaxed">
+                      Saisissez le code de vérification reçu sur votre téléphone ou application
+                      Trade Republic.{countdown > 0 ? ` (${countdown}s)` : ''}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-slate-500" htmlFor="2fa-input">
+                    Code de vérification (4 chiffres)
+                  </label>
+                  <input
+                    className="w-32 rounded-md border border-slate-200 px-3 py-1.5 text-center text-sm font-bold tracking-widest text-slate-950 outline-none focus:border-slate-400"
+                    id="2fa-input"
+                    maxLength={4}
+                    placeholder="0000"
+                    type="text"
+                    value={code2fa}
+                    onChange={(e) => setCode2fa(e.target.value)}
+                  />
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    className="rounded-md bg-amber-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-amber-700 disabled:opacity-50"
+                    disabled={isBusy || code2fa.length < 4}
+                    onClick={completeLogin}
+                    type="button"
+                  >
+                    Valider le code
+                  </button>
+                  <button
+                    className="rounded-md border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
+                    onClick={() => {
+                      setLoginStep('idle');
+                      setCode2fa('');
+                    }}
+                    type="button"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              </div>
+            )
+          ) : (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3 rounded-md bg-emerald-50/50 border border-emerald-100 p-4">
+                <ShieldCheck className="size-6 text-emerald-600 shrink-0" />
+                <div>
+                  <h4 className="text-sm font-semibold text-emerald-950">Accès sécurisé activé</h4>
+                  <p className="text-xs text-emerald-700 mt-0.5">
+                    Connecté avec le numéro :{' '}
+                    <strong className="font-mono">{savedPhone || phone}</strong>
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex gap-3">
+                <button
+                  className="flex-1 flex items-center justify-center gap-2 rounded-md bg-slate-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-900 disabled:opacity-50"
+                  disabled={isBusy}
+                  onClick={triggerSync}
+                  type="button"
+                >
+                  <RefreshCw className={`size-4 ${isBusy ? 'animate-spin' : ''}`} />
+                  Lancer la synchronisation
+                </button>
+                <button
+                  className="flex items-center justify-center gap-2 rounded-md border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 transition"
+                  onClick={handleResetCredentials}
+                  title="Déconnexion"
+                  type="button"
+                >
+                  <LogOut className="size-4" />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Import CSV Manuel Tab */}
+      {tab === 'manual' && (
+        <div className="space-y-4">
+          <p className="text-sm text-slate-500 leading-relaxed">
+            Vous pouvez également importer un fichier CSV exporté depuis votre espace Trade
+            Republic.
+          </p>
+
+          <div className="grid gap-3 md:grid-cols-[1fr_auto_auto]">
+            <input
+              accept=".csv,text/csv"
+              className="rounded-md border border-slate-200 px-3 py-2 text-sm"
+              onChange={(event) => {
+                setFile(event.target.files?.[0] ?? null);
+                setPreview(null);
+                setResult(null);
+                setError(null);
+                setSyncCsv('');
+                setMappings({});
+              }}
+              type="file"
+            />
+            <button
+              className="rounded-md border border-slate-200 px-4 py-2 text-sm font-medium transition hover:bg-slate-50 disabled:opacity-50"
+              disabled={isBusy || !file}
+              onClick={previewFile}
+              type="button"
+            >
+              Aperçu
+            </button>
+            <button
+              className="rounded-md bg-slate-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-900 disabled:opacity-50"
+              disabled={isBusy || !preview || !!syncCsv}
+              onClick={importFile}
+              type="button"
+            >
+              Importer
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Mapping Section if there are unknown assets */}
+      {preview && (
+        <div className="mt-6 border-t border-slate-100 pt-6 space-y-5">
           {/* Metrics summary */}
           <div className="grid gap-3 sm:grid-cols-4">
             <PreviewMetric label="Lignes lues" value={String(preview.parsed)} />
@@ -189,9 +722,8 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
             />
           </div>
 
-          {/* Mapping Section if there are unknown assets */}
           {preview.unknownAssets.length > 0 && (
-            <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50/50 p-4">
+            <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-4">
               <h4 className="flex items-center gap-2 text-sm font-semibold text-amber-900">
                 <AlertTriangle className="size-4 text-amber-600" />
                 Mapping des actifs requis
@@ -235,12 +767,26 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
                 ))}
               </div>
 
+              {/* Commit Sync Action Button when mappings resolved */}
+              {syncCsv && (
+                <div className="mt-4 flex justify-end">
+                  <button
+                    className="rounded-md bg-slate-950 px-5 py-2 text-xs font-semibold text-white transition hover:bg-slate-900 disabled:opacity-50"
+                    disabled={isBusy}
+                    onClick={commitSync}
+                    type="button"
+                  >
+                    Confirmer l&apos;importation automatique
+                  </button>
+                </div>
+              )}
+
               <div className="mt-3 flex items-start gap-1.5 text-[11px] text-amber-700">
                 <HelpCircle className="size-3.5 shrink-0 mt-0.5" />
                 <span>
                   Si l&apos;actif de destination n&apos;existe pas encore dans la liste, veuillez
                   d&apos;abord le créer dans l&apos;onglet <strong>Opérations &amp; Actifs</strong>{' '}
-                  de la page Portefeuille, puis relancez l&apos;aperçu.
+                  de la page Portefeuille, puis relancez la synchronisation.
                 </span>
               </div>
             </div>
@@ -285,7 +831,40 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
             </div>
           </div>
         </div>
-      ) : null}
+      )}
+
+      {/* pytr Library Management Panel */}
+      <div className="mt-8 border-t border-slate-150 pt-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-lg bg-slate-50 p-4 border border-slate-100">
+          <div className="flex items-start gap-2.5">
+            <Settings className="size-5 text-slate-500 shrink-0 mt-0.5" />
+            <div>
+              <h4 className="text-sm font-semibold text-slate-900">Administration Pytr (CLI)</h4>
+              <p className="text-xs text-slate-500 mt-1">
+                Version installée localement :{' '}
+                <strong className="font-mono text-slate-700">
+                  {pytrVersion || 'Recherche...'}
+                </strong>
+              </p>
+              {updateMessage && (
+                <p className="text-[11px] font-medium text-emerald-700 mt-1 flex items-center gap-1">
+                  <CheckCircle2 className="size-3" />
+                  {updateMessage}
+                </p>
+              )}
+            </div>
+          </div>
+          <button
+            className="flex items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 shrink-0"
+            disabled={updatingPytr}
+            onClick={handleUpdatePytr}
+            type="button"
+          >
+            <RefreshCw className={`size-3 ${updatingPytr ? 'animate-spin' : ''}`} />
+            Mettre à jour pytr
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
