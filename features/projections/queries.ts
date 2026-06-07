@@ -17,6 +17,7 @@ import {
 import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 import { FinancialGoal, GoalProgress, calculateGoalProgress } from '../../lib/domain/goals';
 import { getMilestoneProgress, type MilestoneProgress } from '../../lib/domain/milestones';
+import { computeWealthBreakdown } from '../../lib/domain/dashboard';
 import { getPrivateAssetsSumCents } from '../private-assets/queries';
 import { getSecuritiesValuations } from '../portfolio/queries';
 
@@ -188,76 +189,20 @@ export function getProjectionsPageData(
 
   const valuations = getSecuritiesValuations(scope);
 
-  // 3. Map account balances to asset classes
-  let currentCash = 0;
-  let currentEquity = 0;
-  let currentRealEstate = 0;
-  let currentPE = 0;
-  let currentBusiness = 0;
-  const currentCrypto = 0;
-  let currentCredits = 0;
-
-  for (const acct of accountBalances) {
-    const isBrokerage = acct.account_type === 'brokerage';
-    const securitiesVal = (valuations.get(acct.id) ?? 0) / 100.0;
-    const hasSecurities = securitiesVal > 0;
-
-    const cashVal =
-      acct.cash_balance_cents !== null
-        ? acct.cash_balance_cents / 100.0
-        : isBrokerage && hasSecurities
-          ? acct.balance_cents / 100.0
-          : 0;
-
-    const val = isBrokerage
-      ? hasSecurities
-        ? cashVal + securitiesVal
-        : acct.balance_cents / 100.0
-      : acct.balance_cents / 100.0;
-
-    if (acct.account_type === 'checking' || acct.account_type === 'savings') {
-      currentCash += val;
-      continue;
-    }
-
-    const investedVal = val - cashVal;
-    currentCash += cashVal;
-
-    switch (acct.account_type) {
-      case 'brokerage':
-        currentEquity += investedVal;
-        break;
-      case 'real_estate':
-        currentRealEstate += investedVal;
-        break;
-      case 'private_equity':
-        currentPE += investedVal;
-        break;
-      case 'business':
-        currentBusiness += investedVal;
-        break;
-      case 'loan':
-        // Loan balances are typically stored as negative numbers
-        if (acct.balance_cents < 0) {
-          currentCredits += Math.abs(val);
-        }
-        break;
-    }
-  }
-
   const privateAssets = getPrivateAssetsSumCents(scope);
-  currentRealEstate += privateAssets.realEstateCents / 100.0;
-  currentPE += privateAssets.privateEquityCents / 100.0;
-  currentBusiness += privateAssets.companyCents / 100.0;
-
-  const currentNetWorth =
-    currentCash +
-    currentEquity +
-    currentRealEstate +
-    currentPE +
-    currentBusiness +
-    currentCrypto -
-    currentCredits;
+  const wealthBreakdown = computeWealthBreakdown(
+    accountBalances.map((account) => ({
+      accountType: account.account_type,
+      balanceCents: account.balance_cents,
+      cashBalanceCents: account.cash_balance_cents,
+      securitiesValuationCents: valuations.get(account.id) ?? 0,
+    })),
+    {
+      realEstateCents: privateAssets.realEstateCents,
+      privateEquityCents: privateAssets.privateEquityCents,
+      companyCents: privateAssets.companyCents,
+    }
+  );
 
   // 4. Fetch Cashflow averages
   const cashflow = getCashflowData(12, scope);
@@ -265,14 +210,14 @@ export function getProjectionsPageData(
   const fireAnnualExpenses = (cashflow.averages12m.expensesCents / 100.0) * 12.0;
 
   const base: ProjectionBase = {
-    currentNetWorth,
-    currentCash,
-    currentEquity,
-    currentRealEstate,
-    currentPE,
-    currentBusiness,
-    currentCrypto,
-    currentCredits,
+    currentNetWorth: wealthBreakdown.netWorthCents / 100.0,
+    currentCash: wealthBreakdown.liquidAssetsCents / 100.0,
+    currentEquity: wealthBreakdown.equityCents / 100.0,
+    currentRealEstate: wealthBreakdown.realEstateCents / 100.0,
+    currentPE: wealthBreakdown.privateEquityCents / 100.0,
+    currentBusiness: wealthBreakdown.businessCents / 100.0,
+    currentCrypto: wealthBreakdown.cryptoCents / 100.0,
+    currentCredits: wealthBreakdown.debtCents / 100.0,
     currentSavingsPerYear,
     fireAnnualExpenses,
   };
@@ -444,7 +389,7 @@ export function getProjectionsPageData(
     createdAt: row.created_at,
   }));
 
-  const startMilestoneProgress = getMilestoneProgress(currentNetWorth * 100);
+  const startMilestoneProgress = getMilestoneProgress(base.currentNetWorth * 100);
 
   return {
     personId,
