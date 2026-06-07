@@ -29,8 +29,8 @@ type PreviewResponse = {
   unknownAssets: Array<{ rawIdentifier: string; name: string }>;
   sample: Array<{
     date: string;
-    type: 'ACHAT' | 'VENTE' | 'DIVIDENDE';
-    rawIdentifier: string;
+    type: 'ACHAT' | 'VENTE' | 'DIVIDENDE' | 'CASH_IN' | 'CASH_OUT' | 'INTERET';
+    rawIdentifier: string | null;
     name: string;
     quantity: number;
     unitPriceCents: number;
@@ -936,12 +936,18 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
                   <span className="font-semibold uppercase text-slate-600 text-xs">{row.type}</span>
                   <span className="font-medium text-slate-950">
                     {row.name}{' '}
-                    <span className="text-xs text-slate-400 font-normal">
-                      ({row.rawIdentifier})
-                    </span>
+                    {row.rawIdentifier && (
+                      <span className="text-xs text-slate-400 font-normal">
+                        ({row.rawIdentifier})
+                      </span>
+                    )}
                   </span>
                   <span className="text-slate-500 text-xs">
-                    {row.resolvedAssetSymbol ? (
+                    {!row.rawIdentifier ? (
+                      <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-700 border border-sky-100">
+                        Mouvement espèces
+                      </span>
+                    ) : row.resolvedAssetSymbol ? (
                       <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700 border border-emerald-100">
                         Lié : {row.resolvedAssetSymbol}
                       </span>

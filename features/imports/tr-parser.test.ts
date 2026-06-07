@@ -7,12 +7,12 @@ describe('Trade Republic CSV parser', () => {
 2026-06-01,Achat,US0378331005,Apple Inc.,10,150.50,1505.00,1.00,EUR
 2026-06-02,Vente,US0378331005,Apple Inc.,2,160.00,320.00,1.00,EUR
 2026-06-03,Dividende,US0378331005,Apple Inc.,,,25.50,,EUR
-2026-06-04,Intérêts,,,10.00,,,EUR`;
+2026-06-04,Intérêts,,,,,10.00,,EUR`;
 
     const result = parseTrCsv(csv);
 
-    expect(result.skippedRows).toBe(1); // Non-portfolio transaction (Intérêts) skipped
-    expect(result.rows).toHaveLength(3);
+    expect(result.skippedRows).toBe(0);
+    expect(result.rows).toHaveLength(4);
 
     const buy = result.rows[0];
     expect(buy.date).toBe('2026-06-01');
@@ -35,6 +35,11 @@ describe('Trade Republic CSV parser', () => {
     expect(div.type).toBe('DIVIDENDE');
     expect(div.amountCents).toBe(2550);
     expect(div.quantity).toBe(1);
+
+    const interest = result.rows[3];
+    expect(interest.type).toBe('INTERET');
+    expect(interest.rawIdentifier).toBeNull();
+    expect(interest.amountCents).toBe(1000);
   });
 
   it('handles french formatting and semicolons delimiter', () => {
