@@ -157,6 +157,11 @@ export function findBenchmarkAsset(assets: Asset[]): Asset | null {
   const cw8 = assets.find((a) => a.symbol.toUpperCase() === 'CW8');
   if (cw8) return cw8;
 
+  const wpea = assets.find(
+    (a) => a.symbol.toUpperCase() === 'FR001400U5Q4' || a.symbol.toUpperCase() === 'WPEA'
+  );
+  if (wpea) return wpea;
+
   const iwda = assets.find((a) => a.symbol.toUpperCase() === 'IWDA');
   if (iwda) return iwda;
 
