@@ -5,8 +5,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   importBankinCsvWithDb,
+  importBankinContentWithDb,
   previewBankinCsv,
   previewBankinCsvWithDb,
+  previewBankinContentWithDb,
   rollbackImportBatchWithDb,
 } from './bankin-import-service';
 
@@ -14,6 +16,78 @@ const csv = `Date,Amount,Description,Account Name,Category Name,Parent Category 
 2026-02-02,5200.00,Salaire,Compte courant,Salaires,Entrées d'argent
 2026-02-03,-68.40,Supermarche,Compte courant,Supermarché / Épicerie,Alimentation et restau.
 `;
+
+const jsonExport = JSON.stringify({
+  source: 'bankin',
+  metadata: { fromDate: '2026-03-01', toDate: '2026-03-16' },
+  accounts: [
+    {
+      source: 'bankin',
+      sourceAccountId: 'acc-checking',
+      accountName: 'Compte courant',
+      accountType: 'checking',
+      balance: 1000,
+      currency: 'EUR',
+    },
+    {
+      source: 'bankin',
+      sourceAccountId: 'acc-savings',
+      accountName: 'Livret A',
+      accountType: 'savings',
+      balance: 5000,
+      currency: 'EUR',
+    },
+  ],
+  categories: [
+    {
+      source: 'bankin',
+      sourceCategoryId: 'cat-transfer',
+      name: 'Virements internes',
+      parentName: 'Retraits, Chq. et Vir.',
+    },
+    {
+      source: 'bankin',
+      sourceCategoryId: 'cat-bank-fees',
+      name: 'Frais bancaires',
+      parentName: 'Banque',
+    },
+  ],
+  transactions: [
+    {
+      source: 'bankin',
+      sourceTransactionId: 'tx-out',
+      sourceAccountId: 'acc-checking',
+      sourceCategoryId: 'cat-transfer',
+      transactionHash: 'hash-out',
+      date: '2026-03-15',
+      amount: -500,
+      currency: 'EUR',
+      labelClean: 'virement vers livret',
+    },
+    {
+      source: 'bankin',
+      sourceTransactionId: 'tx-in',
+      sourceAccountId: 'acc-savings',
+      sourceCategoryId: 'cat-transfer',
+      transactionHash: 'hash-in',
+      date: '2026-03-16',
+      amount: 500,
+      currency: 'EUR',
+      labelClean: 'virement de compte courant',
+    },
+    {
+      source: 'bankin',
+      sourceTransactionId: 'tx-fee',
+      sourceAccountId: 'acc-checking',
+      sourceCategoryId: 'cat-bank-fees',
+      transactionHash: 'hash-fee',
+      date: '2026-03-16',
+      amount: -2.5,
+      currency: 'EUR',
+      labelClean: 'frais bancaires',
+    },
+  ],
+});
 
 describe('bankin import service', () => {
   it('previews parsed rows', () => {
@@ -48,6 +122,138 @@ describe('bankin import service', () => {
       { source: 'bankin', row_count: 2 },
       { source: 'bankin', row_count: 0 },
     ]);
+  });
+
+  it('previews JSON accounts, categories, duplicates and transfer candidates', () => {
+    const db = createTestDb();
+    const preview = previewBankinContentWithDb(db, jsonExport);
+
+    expect(preview.summary).toMatchObject({
+      format: 'json',
+      accountCount: 2,
+      categoryCount: 2,
+      transactionCount: 3,
+      transferCandidateCount: 1,
+    });
+    expect(preview.accountCandidates).toHaveLength(2);
+    expect(preview.categoryCandidates).toMatchObject([
+      { targetCategory: 'Flux financiers', isExcludedFromCashflow: true },
+      { targetCategory: 'Frais bancaires', isExcludedFromCashflow: false },
+    ]);
+  });
+
+  it('imports JSON idempotently using source ids and saves account mappings', () => {
+    const db = createTestDb();
+    const preview = previewBankinContentWithDb(db, jsonExport);
+    const imported = importBankinContentWithDb(db, jsonExport, 'bankin.json', {
+      accounts: Object.fromEntries(
+        preview.accountCandidates.map((account) => [
+          account.key,
+          {
+            action: 'create',
+            accountName: account.accountName,
+            accountType: account.accountType ?? 'checking',
+            institution: 'Banque Test',
+            currency: account.currency,
+          },
+        ])
+      ),
+      categories: Object.fromEntries(
+        preview.categoryCandidates.map((category) => [category.key, category.targetCategory])
+      ),
+      acceptTransferGroups: preview.transferCandidates.map((transfer) => transfer.groupId),
+    });
+    const reimported = importBankinContentWithDb(db, jsonExport, 'bankin.json');
+
+    expect(imported.inserted).toBe(3);
+    expect(reimported.inserted).toBe(0);
+    expect(reimported.duplicates).toBe(3);
+    expect(
+      db
+        .prepare("SELECT COUNT(*) AS count FROM external_account_mappings WHERE source = 'bankin'")
+        .get()
+    ).toEqual({ count: 2 });
+  });
+
+  it('marks accepted transfers as excluded from cashflow', () => {
+    const db = createTestDb();
+    const preview = previewBankinContentWithDb(db, jsonExport);
+    importBankinContentWithDb(db, jsonExport, 'bankin.json', {
+      acceptTransferGroups: preview.transferCandidates.map((transfer) => transfer.groupId),
+    });
+
+    const transferRows = db
+      .prepare(
+        `
+        SELECT category, is_internal_transfer, is_excluded_from_cashflow, transfer_group_id
+        FROM transactions
+        WHERE category = 'Flux financiers'
+        ORDER BY booked_at
+        `
+      )
+      .all();
+
+    expect(transferRows).toHaveLength(2);
+    expect(transferRows).toEqual([
+      expect.objectContaining({
+        is_internal_transfer: 1,
+        is_excluded_from_cashflow: 1,
+      }),
+      expect.objectContaining({
+        is_internal_transfer: 1,
+        is_excluded_from_cashflow: 1,
+      }),
+    ]);
+  });
+
+  it('keeps probable hash duplicates visible without dropping them automatically', () => {
+    const db = createTestDb();
+    const duplicateHashExport = JSON.stringify({
+      source: 'bankin',
+      accounts: [
+        {
+          sourceAccountId: 'acc-1',
+          accountName: 'Pocket EUR',
+          accountType: 'checking',
+          currency: 'EUR',
+        },
+      ],
+      categories: [
+        {
+          sourceCategoryId: 'cat-gift',
+          name: 'Cadeaux',
+          parentName: 'Achats & Shopping',
+        },
+      ],
+      transactions: [
+        {
+          sourceTransactionId: 'tx-a',
+          transactionHash: 'same-hash',
+          sourceAccountId: 'acc-1',
+          sourceCategoryId: 'cat-gift',
+          date: '2026-03-02',
+          amount: -5,
+          currency: 'EUR',
+          labelClean: 'taratata',
+        },
+        {
+          sourceTransactionId: 'tx-b',
+          transactionHash: 'same-hash',
+          sourceAccountId: 'acc-1',
+          sourceCategoryId: 'cat-gift',
+          date: '2026-03-02',
+          amount: -5,
+          currency: 'EUR',
+          labelClean: 'taratata',
+        },
+      ],
+    });
+
+    const preview = previewBankinContentWithDb(db, duplicateHashExport);
+    const imported = importBankinContentWithDb(db, duplicateHashExport, 'bankin.json');
+
+    expect(preview.summary.probableDuplicateCount).toBe(2);
+    expect(imported.inserted).toBe(2);
   });
 
   it('uses stored category mappings during preview and import', () => {

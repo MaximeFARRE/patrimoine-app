@@ -152,19 +152,23 @@ function getObservedBankinCategories(db = getDb()): Array<{
     const raw = parseRawImportRow(row.raw_json);
     const sourceCategory = cleanText(raw['Category Name']);
     const sourceParentCategory = cleanText(raw['Parent Category Name']);
+    const jsonCategory = cleanText(raw.categoryName);
+    const jsonParent = cleanText(raw.parentName);
+    const categoryName = sourceCategory || jsonCategory;
+    const parentCategoryName = sourceParentCategory || jsonParent;
 
-    if (!sourceCategory && !sourceParentCategory) {
+    if (!categoryName && !parentCategoryName) {
       continue;
     }
 
-    const key = mappingKey(sourceParentCategory, sourceCategory);
+    const key = mappingKey(parentCategoryName, categoryName);
     const existing = categories.get(key);
     if (existing) {
       existing.transactionCount += 1;
     } else {
       categories.set(key, {
-        sourceCategory,
-        sourceParentCategory,
+        sourceCategory: categoryName,
+        sourceParentCategory: parentCategoryName,
         transactionCount: 1,
       });
     }
