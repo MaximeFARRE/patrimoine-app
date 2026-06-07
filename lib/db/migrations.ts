@@ -97,6 +97,23 @@ export function migrateDatabase(): void {
   const schema = readFileSync(schemaPath, 'utf8');
   db.exec(schema);
 
+  db.prepare(
+    `
+    CREATE TABLE IF NOT EXISTS asset_splits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+      date TEXT NOT NULL,
+      ratio REAL NOT NULL CHECK (ratio > 0),
+      source TEXT NOT NULL DEFAULT 'manual',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(asset_id, date)
+    )
+    `
+  ).run();
+  db.prepare(
+    'CREATE INDEX IF NOT EXISTS idx_asset_splits_asset_date ON asset_splits(asset_id, date)'
+  ).run();
+
   const transactionColumns = getColumnSet('transactions');
   if (!transactionColumns.has('is_internal_transfer')) {
     db.prepare(
@@ -219,7 +236,7 @@ function seedDefaultMarketData(): void {
     ['FR0000120644', 'BN.PA'],
     ['FR0010221234', 'ETL.PA'],
     ['FR0000121014', 'MC.PA'],
-    ['FR0011550193', 'MEUD.PA'],
+    ['FR0011550193', 'ETZ.PA'],
     ['FR0013412020', 'PAEEM.PA'],
     ['FR001400U5Q4', 'WPEA.PA'],
     ['IE00B5M1WJ87', 'EUDI.DE'],

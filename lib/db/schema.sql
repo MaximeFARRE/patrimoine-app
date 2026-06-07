@@ -155,6 +155,16 @@ CREATE TABLE IF NOT EXISTS prices (
   UNIQUE(asset_id, date)
 );
 
+CREATE TABLE IF NOT EXISTS asset_splits (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  asset_id    INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  date        TEXT NOT NULL, -- YYYY-MM-DD
+  ratio       REAL NOT NULL CHECK (ratio > 0),
+  source      TEXT NOT NULL DEFAULT 'manual',
+  created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(asset_id, date)
+);
+
 CREATE TABLE IF NOT EXISTS fx_rates (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   base_ccy    TEXT NOT NULL,
@@ -165,6 +175,7 @@ CREATE TABLE IF NOT EXISTS fx_rates (
 );
 
 CREATE INDEX IF NOT EXISTS idx_prices_asset_date ON prices(asset_id, date);
+CREATE INDEX IF NOT EXISTS idx_asset_splits_asset_date ON asset_splits(asset_id, date);
 CREATE INDEX IF NOT EXISTS idx_fx_pair_date ON fx_rates(base_ccy, quote_ccy, asof);
 CREATE INDEX IF NOT EXISTS idx_transactions_asset ON transactions(asset_id);
 

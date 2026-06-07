@@ -27,7 +27,7 @@ DEFAULT_TICKER_MAP = {
     'FR0000120644': 'BN.PA',
     'FR0010221234': 'ETL.PA',
     'FR0000121014': 'MC.PA',
-    'FR0011550193': 'MEUD.PA',
+    'FR0011550193': 'ETZ.PA',
     'FR0013412020': 'PAEEM.PA',
     'FR001400U5Q4': 'WPEA.PA',
     'IE00B5M1WJ87': 'EUDI.DE',
@@ -37,6 +37,38 @@ def normalize_market_currency(currency, price):
     if currency in ("GBp", "GBX"):
         return "GBP", price / 100
     return (currency or "").upper(), price
+
+def fetch_fx_history(base_ccy, quote_ccy, start_date, end_date):
+    if base_ccy == quote_ccy:
+        return {}
+
+    ticker = f"{base_ccy}{quote_ccy}=X"
+    ticker_obj = yf.Ticker(ticker)
+    df = ticker_obj.history(start=start_date, end=end_date)
+    if df.empty:
+        inverse_ticker = f"{quote_ccy}{base_ccy}=X"
+        inverse_obj = yf.Ticker(inverse_ticker)
+        inverse_df = inverse_obj.history(start=start_date, end=end_date)
+        if inverse_df.empty:
+            raise ValueError(f"No FX history returned for {ticker} or {inverse_ticker}")
+        return {
+            date.strftime('%Y-%m-%d'): 1 / float(row['Close'])
+            for date, row in inverse_df.iterrows()
+        }
+
+    return {date.strftime('%Y-%m-%d'): float(row['Close']) for date, row in df.iterrows()}
+
+def get_rate_on_or_before(fx_history, date_str):
+    if not fx_history:
+        return 1.0
+    if date_str in fx_history:
+        return fx_history[date_str]
+
+    previous_dates = [date for date in fx_history.keys() if date <= date_str]
+    if previous_dates:
+        return fx_history[max(previous_dates)]
+
+    return fx_history[min(fx_history.keys())]
 
 def sync_historical_prices():
     # Resolve SQLite database path
@@ -55,6 +87,21 @@ def sync_historical_prices():
     try:
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS asset_splits (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+              date TEXT NOT NULL,
+              ratio REAL NOT NULL CHECK (ratio > 0),
+              source TEXT NOT NULL DEFAULT 'manual',
+              created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              UNIQUE(asset_id, date)
+            )
+        """)
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_asset_splits_asset_date
+            ON asset_splits(asset_id, date)
+        """)
     except Exception as e:
         print(f"Error connecting to database: {e}", file=sys.stderr)
         sys.exit(1)
@@ -89,11 +136,19 @@ def sync_historical_prices():
         print(f"\nFetching history for {symbol} (Ticker: {ticker}) from {start_date} to {today}...")
         try:
             ticker_obj = yf.Ticker(ticker)
-            df = ticker_obj.history(start=start_date, end=today)
+            df = ticker_obj.history(start=start_date, end=today, actions=True)
             if df.empty:
                 print(f"Warning: No history price data returned for {ticker}")
                 failure_count += 1
                 continue
+
+            if 'Stock Splits' in df.columns:
+                split_rows = df[df['Stock Splits'] != 0]
+                for split_date, split_row in split_rows.iterrows():
+                    cursor.execute("""
+                        INSERT OR REPLACE INTO asset_splits (asset_id, date, ratio, source)
+                        VALUES (?, ?, ?, 'yfinance_history')
+                    """, (asset_id, split_date.strftime('%Y-%m-%d'), float(split_row['Stock Splits'])))
 
             # Get ticker currency
             fast_info = getattr(ticker_obj, 'fast_info', {})
@@ -106,6 +161,14 @@ def sync_historical_prices():
                 except Exception:
                     pass
 
+            first_price = float(df.iloc[0]['Close'])
+            market_currency, _ = normalize_market_currency(ticker_currency, first_price)
+
+            fx_history = {}
+            if market_currency and market_currency != currency:
+                fx_history = fetch_fx_history(market_currency, currency, start_date, today)
+                print(f"-> converting {market_currency} prices to {currency}")
+
             inserted_rows = 0
             for date, row in df.iterrows():
                 date_str = date.strftime('%Y-%m-%d')
@@ -116,12 +179,9 @@ def sync_historical_prices():
                     price,
                 )
 
-                # If asset currency differs from market currency, we will fetch the rate for that date later,
-                # but for simplicity in the history table we store it in native asset currency by default.
-                # If they match or if we assume no daily FX lookup in the loop, we store the normalized price.
-                # Actually, standard assets in the DB match the Yahoo currency. Let's convert it if they differ
-                # using a simple approximation or standard rates.
                 converted_price = normalized_price
+                if market_currency and market_currency != currency:
+                    converted_price = normalized_price * get_rate_on_or_before(fx_history, date_str)
 
                 price_cents = int(round(converted_price * 100))
 
