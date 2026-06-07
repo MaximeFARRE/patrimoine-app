@@ -103,7 +103,7 @@ export function DataPage({
       </section>
 
       <div className="mt-6">
-        <BankinImportClient />
+        <BankinImportClient scope={scope} />
       </div>
 
       <div className="mt-6">

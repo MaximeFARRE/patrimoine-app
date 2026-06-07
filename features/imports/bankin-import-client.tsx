@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 
 import { formatEuros } from '@/lib/domain/format';
+import type { DataScope } from '@/lib/domain/scope';
 
 type AccountDecision = {
   action: 'create' | 'map' | 'ignore';
@@ -101,7 +102,8 @@ type ImportResponse = PreviewResponse & {
   duplicates: number;
 };
 
-export function BankinImportClient() {
+export function BankinImportClient({ scope }: { scope: DataScope }) {
+  const scopedPersonId = scope.type === 'person' ? scope.personId : null;
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [decisions, setDecisions] = useState<ImportDecisions>({
@@ -148,6 +150,9 @@ export function BankinImportClient() {
     setIsBusy(true);
     const formData = new FormData();
     formData.append('file', file);
+    if (scopedPersonId) {
+      formData.append('personId', String(scopedPersonId));
+    }
     if (endpoint.endsWith('/commit')) {
       formData.append('decisions', JSON.stringify(decisions));
     }
