@@ -894,11 +894,11 @@ export function PortfolioPage({
                             ? formatSignedEuros(pos.fxGainTargetCents)
                             : '--'}
                         </td>
-                        <td className="px-5 py-3.5 text-right text-slate-700">
+                        <td className="px-5 py-3.5 text-right">
                           {pos.totalDividendsTargetCents > 0 ? (
-                            <div className="font-semibold text-emerald-600">
+                            <span className="font-semibold text-emerald-600">
                               {formatEuros(pos.totalDividendsTargetCents)}
-                            </div>
+                            </span>
                           ) : (
                             <span className="text-slate-400">—</span>
                           )}
