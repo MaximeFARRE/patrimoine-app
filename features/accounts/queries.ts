@@ -249,9 +249,16 @@ export type AccountDetailData = {
   accounts: { id: number; name: string }[];
 };
 
-export function getAccountDetailPageData(accountId: number): AccountDetailData | null {
+export function getAccountDetailPageData(
+  accountId: number,
+  scope: DataScope = { type: 'family' }
+): AccountDetailData | null {
   migrateDatabase();
   const db = getDb();
+
+  const personFilter = scopePersonWhere(scope, 'accounts.person_id');
+  const scopeWhereSql = personFilter.sql ? `AND ${personFilter.sql}` : '';
+  const params = [accountId, ...personFilter.params];
 
   const accountRow = db
     .prepare(
@@ -276,11 +283,11 @@ export function getAccountDetailPageData(accountId: number): AccountDetailData |
         MAX(transactions.booked_at) AS latest_transaction_date
       FROM accounts
       LEFT JOIN transactions ON transactions.account_id = accounts.id
-      WHERE accounts.id = ?
+      WHERE accounts.id = ? ${scopeWhereSql}
       GROUP BY accounts.id
     `
     )
-    .get(accountId) as AccountRow | undefined;
+    .get(...params) as AccountRow | undefined;
 
   if (!accountRow) {
     return null;
@@ -400,12 +407,15 @@ export function getAccountDetailPageData(accountId: number): AccountDetailData |
     });
   }
 
-  const allAccounts = db.prepare('SELECT id, name FROM accounts ORDER BY name').all() as {
+  const accountsWhere = personFilter.sql ? `WHERE ${personFilter.sql}` : '';
+  const allAccounts = db
+    .prepare(`SELECT id, name FROM accounts ${accountsWhere} ORDER BY name`)
+    .all(...personFilter.params) as {
     id: number;
     name: string;
   }[];
 
-  const valuations = getSecuritiesValuations({ type: 'family' });
+  const valuations = getSecuritiesValuations(scope);
   const securitiesVal = valuations.get(accountId) ?? 0;
   const hasSecurities = securitiesVal > 0;
   const isBrokerage = accountRow.account_type === 'brokerage';
