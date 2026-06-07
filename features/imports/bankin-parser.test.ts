@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseBankinCsv } from './bankin-parser';
+import { parseBankinCsv, parseBankinJson } from './bankin-parser';
 
 describe('parseBankinCsv', () => {
   it('normalizes Bankin transactions', () => {
@@ -11,7 +11,7 @@ describe('parseBankinCsv', () => {
 `);
 
     expect(result.skippedRows).toBe(0);
-    expect(result.accounts).toEqual(['Compte courant']);
+    expect(result.accounts).toMatchObject([{ accountName: 'Compte courant' }]);
     expect(result.categories).toEqual(['Courses', 'Salaire']);
     expect(result.rows).toMatchObject([
       {
@@ -65,5 +65,79 @@ describe('parseBankinCsv', () => {
     expect(() => parseBankinCsv('Date,Amount\n2026-01-01,10')).toThrow(
       'Colonnes Bankin manquantes'
     );
+  });
+
+  it('normalizes the JSON export with source ids and modern category labels', () => {
+    const result = parseBankinJson(
+      JSON.stringify({
+        source: 'bankin',
+        metadata: { fromDate: '2026-01-01', toDate: '2026-01-05' },
+        accounts: [
+          {
+            source: 'bankin',
+            sourceAccountId: 'acc-1',
+            accountName: 'Compte courant',
+            accountType: 'checking',
+            balance: 1000,
+            currency: 'EUR',
+          },
+        ],
+        categories: [
+          {
+            source: 'bankin',
+            sourceCategoryId: 'cat-food',
+            name: 'Supermarché / Epicerie',
+            parentName: 'Alimentation & Restau.',
+          },
+          {
+            source: 'bankin',
+            sourceCategoryId: 'cat-loan',
+            name: 'Remboursement emprunt',
+            parentName: 'Banque',
+          },
+        ],
+        transactions: [
+          {
+            source: 'bankin',
+            sourceTransactionId: 'tx-1',
+            sourceAccountId: 'acc-1',
+            sourceCategoryId: 'cat-food',
+            transactionHash: 'hash-1',
+            date: '2026-01-02',
+            amount: -42.5,
+            currency: 'EUR',
+            labelClean: 'supermarche',
+          },
+          {
+            source: 'bankin',
+            sourceTransactionId: 'tx-2',
+            sourceAccountId: 'acc-1',
+            sourceCategoryId: 'cat-loan',
+            transactionHash: 'hash-2',
+            date: '2026-01-05',
+            amount: -300,
+            currency: 'EUR',
+            labelClean: 'pret etudiant',
+          },
+        ],
+      })
+    );
+
+    expect(result.format).toBe('json');
+    expect(result.fromDate).toBe('2026-01-01');
+    expect(result.accounts).toMatchObject([{ sourceAccountId: 'acc-1' }]);
+    expect(result.rows).toMatchObject([
+      {
+        sourceTransactionId: 'tx-1',
+        sourceAccountId: 'acc-1',
+        sourceCategoryId: 'cat-food',
+        finalCategory: 'Courses',
+      },
+      {
+        sourceTransactionId: 'tx-2',
+        finalCategory: 'Remboursement crédit',
+        isExcludedFromCashflow: false,
+      },
+    ]);
   });
 });
