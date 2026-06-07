@@ -158,7 +158,8 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
       currency: p.currency,
     })),
     fxRows,
-    'EUR'
+    'EUR',
+    accountRows
   );
 
   const analytics = computePortfolioAnalytics(
