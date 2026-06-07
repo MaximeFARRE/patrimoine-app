@@ -1,3 +1,5 @@
+import { isTransactionExcludedFromCashflow } from './cashflow';
+
 export type AccountKind =
   | 'checking'
   | 'savings'
@@ -20,6 +22,8 @@ export type DashboardTransaction = {
   bookedAt: string;
   direction: 'inflow' | 'outflow';
   amountCents: number;
+  category?: string | null;
+  isExcludedFromCashflow?: boolean;
 };
 
 export type DashboardSummary = {
@@ -144,7 +148,10 @@ function sumTransactions(
   direction: DashboardTransaction['direction']
 ): number {
   return transactions
-    .filter((transaction) => transaction.direction === direction)
+    .filter(
+      (transaction) =>
+        transaction.direction === direction && !isTransactionExcludedFromCashflow(transaction)
+    )
     .reduce((total, transaction) => total + transaction.amountCents, 0);
 }
 
@@ -164,7 +171,10 @@ function filterTrailingTwelveMonths(
 }
 
 function countCoveredMonths(transactions: ReadonlyArray<DashboardTransaction>): number {
-  return new Set(transactions.map((transaction) => transaction.bookedAt.slice(0, 7))).size;
+  const activeTransactions = transactions.filter(
+    (transaction) => !isTransactionExcludedFromCashflow(transaction)
+  );
+  return new Set(activeTransactions.map((transaction) => transaction.bookedAt.slice(0, 7))).size;
 }
 
 function getLatestTransactionDate(
