@@ -13,7 +13,7 @@ import {
   ListFilter,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import React, { useState } from 'react';
 import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
 
@@ -46,6 +46,9 @@ interface AccountDetailPageProps {
 
 export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const scope = searchParams.get('scope');
+  const returnHref = scope ? `/comptes?scope=${encodeURIComponent(scope)}` : '/comptes';
   const { account, transactions, monthlyBalances, qualityIssues, accounts } = initialData;
 
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -67,7 +70,7 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
     : 'Aucune opération';
 
   const handleDeleted = () => {
-    router.push('/comptes');
+    router.push(returnHref);
     router.refresh();
   };
 
@@ -76,7 +79,7 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
       {/* Back Link */}
       <div className="mb-4">
         <Link
-          href="/comptes"
+          href={returnHref}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-800 transition"
         >
           <ArrowLeft className="size-4" />
