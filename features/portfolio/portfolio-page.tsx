@@ -57,6 +57,16 @@ function formatCurrency(cents: number, currency: string): string {
   }).format(cents / 100);
 }
 
+// Helper to format quantities of assets with reasonable decimals
+function formatQuantity(qty: number, assetType: string): string {
+  const isStockOrEtf = assetType === 'action' || assetType === 'etf';
+  const maxDecimals = isStockOrEtf ? 4 : 6;
+  return new Intl.NumberFormat('fr-FR', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: maxDecimals,
+  }).format(qty);
+}
+
 // Chart Colors
 const COLORS = [
   '#0f172a',
@@ -93,6 +103,12 @@ export function PortfolioPage({
     PortfolioPageData['transactions'][number] | null
   >(null);
 
+  // Sorting state for Positions
+  const [sortField, setSortField] = useState<'valuation' | 'account' | 'asset' | 'quantity'>(
+    'valuation'
+  );
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+
   useEffect(() => {
     const handle = setTimeout(() => setIsMounted(true), 0);
     return () => clearTimeout(handle);
@@ -101,6 +117,43 @@ export function PortfolioPage({
   const { summary, assets, accounts, transactions, prices, fxRates, analytics } = initialData;
 
   const portfolioQualityIssues = dataQuality.issues.filter((issue) => issue.scope === 'portfolio');
+
+  const handleSort = (field: 'valuation' | 'account' | 'asset' | 'quantity') => {
+    if (sortField === field) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection(field === 'valuation' || field === 'quantity' ? 'desc' : 'asc');
+    }
+  };
+
+  const sortedPositions = React.useMemo(() => {
+    const activePos = summary.positions.filter((p) => p.quantity > 0);
+    return [...activePos].sort((a, b) => {
+      let valA: string | number = 0;
+      let valB: string | number = 0;
+
+      if (sortField === 'valuation') {
+        valA = a.totalValuationTargetCents ?? 0;
+        valB = b.totalValuationTargetCents ?? 0;
+      } else if (sortField === 'account') {
+        valA = a.accountName ?? '';
+        valB = b.accountName ?? '';
+      } else if (sortField === 'asset') {
+        valA = a.symbol ?? '';
+        valB = b.symbol ?? '';
+      } else if (sortField === 'quantity') {
+        valA = a.quantity ?? 0;
+        valB = b.quantity ?? 0;
+      }
+
+      if (typeof valA === 'string' && typeof valB === 'string') {
+        return sortDirection === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+      } else {
+        return sortDirection === 'asc' ? (valA > valB ? 1 : -1) : valB > valA ? 1 : -1;
+      }
+    });
+  }, [summary.positions, sortField, sortDirection]);
 
   // Handle server actions with transitions
   const handleFormSubmit = (action: (formData: FormData) => Promise<void>, successText: string) => {
@@ -706,122 +759,156 @@ export function PortfolioPage({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-                    <th className="px-5 py-3">Actif</th>
+                    <th
+                      className="px-5 py-3 cursor-pointer select-none hover:bg-slate-100/80 transition"
+                      onClick={() => handleSort('asset')}
+                    >
+                      <div className="flex items-center gap-1">
+                        Actif {sortField === 'asset' && (sortDirection === 'asc' ? '▲' : '▼')}
+                      </div>
+                    </th>
+                    <th
+                      className="px-5 py-3 cursor-pointer select-none hover:bg-slate-100/80 transition"
+                      onClick={() => handleSort('account')}
+                    >
+                      <div className="flex items-center gap-1">
+                        Compte {sortField === 'account' && (sortDirection === 'asc' ? '▲' : '▼')}
+                      </div>
+                    </th>
                     <th className="px-5 py-3">Type</th>
-                    <th className="px-5 py-3 text-right">Quantité</th>
+                    <th
+                      className="px-5 py-3 text-right cursor-pointer select-none hover:bg-slate-100/80 transition"
+                      onClick={() => handleSort('quantity')}
+                    >
+                      <div className="flex items-center justify-end gap-1">
+                        Quantité {sortField === 'quantity' && (sortDirection === 'asc' ? '▲' : '▼')}
+                      </div>
+                    </th>
                     <th className="px-5 py-3 text-right">PRU (Devise / EUR)</th>
                     <th className="px-5 py-3 text-right">Dernier cours</th>
-                    <th className="px-5 py-3 text-right">Valeur actuelle (EUR)</th>
+                    <th
+                      className="px-5 py-3 text-right cursor-pointer select-none hover:bg-slate-100/80 transition"
+                      onClick={() => handleSort('valuation')}
+                    >
+                      <div className="flex items-center justify-end gap-1">
+                        Valeur actuelle (EUR){' '}
+                        {sortField === 'valuation' && (sortDirection === 'asc' ? '▲' : '▼')}
+                      </div>
+                    </th>
                     <th className="px-5 py-3 text-right">Plus-value latente (EUR)</th>
                     <th className="px-5 py-3 text-right">Effet change</th>
                     <th className="px-5 py-3 text-right">Dividendes</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
-                  {summary.positions
-                    .filter((p) => p.quantity > 0)
-                    .map((pos) => {
-                      const isProfit =
-                        pos.totalGainTargetCents !== null && pos.totalGainTargetCents >= 0;
-                      return (
-                        <tr key={pos.assetId} className="hover:bg-slate-50 transition">
-                          <td className="px-5 py-3.5">
-                            <div className="flex items-center gap-2">
-                              <span className="font-semibold text-slate-900">
-                                {getAssetDisplayLabel(pos)}
+                  {sortedPositions.map((pos) => {
+                    const isProfit =
+                      pos.totalGainTargetCents !== null && pos.totalGainTargetCents >= 0;
+                    return (
+                      <tr
+                        key={`${pos.assetId}-${pos.accountId}`}
+                        className="hover:bg-slate-50 transition"
+                      >
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-slate-900">
+                              {getAssetDisplayLabel(pos)}
+                            </span>
+                            {!pos.isValuationCalculable && (
+                              <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 whitespace-nowrap">
+                                Non calculable
                               </span>
-                              {!pos.isValuationCalculable && (
-                                <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 whitespace-nowrap">
-                                  Non calculable
+                            )}
+                          </div>
+                          <div className="text-xs text-slate-500">{pos.name}</div>
+                        </td>
+                        <td className="px-5 py-3.5 text-xs text-slate-600 font-medium whitespace-nowrap">
+                          {pos.accountName || '—'}
+                        </td>
+                        <td className="px-5 py-3.5 text-xs font-medium text-slate-600 capitalize">
+                          {pos.assetType.replace('_', ' ')}
+                        </td>
+                        <td className="px-5 py-3.5 text-right font-medium text-slate-700">
+                          {formatQuantity(pos.quantity, pos.assetType)}
+                        </td>
+                        <td className="px-5 py-3.5 text-right text-slate-700">
+                          <div>{formatCurrency(pos.pruNativeCents, pos.currency)}</div>
+                          <div className="text-xs text-slate-400">
+                            ({formatEuros(pos.pruTargetCents)})
+                          </div>
+                        </td>
+                        <td className="px-5 py-3.5 text-right text-slate-700 font-medium">
+                          {pos.isPriceMissing ? (
+                            <span className="text-rose-600 text-xs font-semibold whitespace-nowrap">
+                              Prix manquant
+                            </span>
+                          ) : (
+                            <div className="inline-flex flex-col items-end">
+                              <span>{formatCurrency(pos.latestPriceCents, pos.currency)}</span>
+                              {pos.isPriceStale && (
+                                <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-100 rounded px-1 mt-0.5 whitespace-nowrap">
+                                  ⚠️ Ancien
                                 </span>
                               )}
                             </div>
-                            <div className="text-xs text-slate-500">{pos.name}</div>
-                          </td>
-                          <td className="px-5 py-3.5 text-xs font-medium text-slate-600 capitalize">
-                            {pos.assetType.replace('_', ' ')}
-                          </td>
-                          <td className="px-5 py-3.5 text-right font-medium text-slate-700">
-                            {pos.quantity}
-                          </td>
-                          <td className="px-5 py-3.5 text-right text-slate-700">
-                            <div>{formatCurrency(pos.pruNativeCents, pos.currency)}</div>
-                            <div className="text-xs text-slate-400">
-                              ({formatEuros(pos.pruTargetCents)})
-                            </div>
-                          </td>
-                          <td className="px-5 py-3.5 text-right text-slate-700 font-medium">
-                            {pos.isPriceMissing ? (
-                              <span className="text-rose-600 text-xs font-semibold whitespace-nowrap">
-                                Prix manquant
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5 text-right font-semibold text-slate-900">
+                          {pos.totalValuationTargetCents !== null
+                            ? formatEuros(pos.totalValuationTargetCents)
+                            : '--'}
+                        </td>
+                        <td className="px-5 py-3.5 text-right">
+                          {pos.totalGainTargetCents !== null && pos.totalGainPercent !== null ? (
+                            <>
+                              <span
+                                className={`font-semibold ${
+                                  isProfit ? 'text-emerald-600' : 'text-rose-600'
+                                }`}
+                              >
+                                {formatSignedEuros(pos.totalGainTargetCents)}
                               </span>
-                            ) : (
-                              <div className="inline-flex flex-col items-end">
-                                <span>{formatCurrency(pos.latestPriceCents, pos.currency)}</span>
-                                {pos.isPriceStale && (
-                                  <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-100 rounded px-1 mt-0.5 whitespace-nowrap">
-                                    ⚠️ Ancien
-                                  </span>
-                                )}
+                              <div
+                                className={`text-xs ${
+                                  isProfit ? 'text-emerald-600' : 'text-rose-600'
+                                }`}
+                              >
+                                ({isProfit ? '+' : ''}
+                                {formatPercent(pos.totalGainPercent)})
                               </div>
-                            )}
-                          </td>
-                          <td className="px-5 py-3.5 text-right font-semibold text-slate-900">
-                            {pos.totalValuationTargetCents !== null
-                              ? formatEuros(pos.totalValuationTargetCents)
-                              : '--'}
-                          </td>
-                          <td className="px-5 py-3.5 text-right">
-                            {pos.totalGainTargetCents !== null && pos.totalGainPercent !== null ? (
-                              <>
-                                <span
-                                  className={`font-semibold ${
-                                    isProfit ? 'text-emerald-600' : 'text-rose-600'
-                                  }`}
-                                >
-                                  {formatSignedEuros(pos.totalGainTargetCents)}
-                                </span>
-                                <div
-                                  className={`text-xs ${
-                                    isProfit ? 'text-emerald-600' : 'text-rose-600'
-                                  }`}
-                                >
-                                  ({isProfit ? '+' : ''}
-                                  {formatPercent(pos.totalGainPercent)})
-                                </div>
-                              </>
-                            ) : (
-                              <span className="text-slate-400">--</span>
-                            )}
-                          </td>
-                          <td
-                            className={`px-5 py-3.5 text-right text-xs font-medium ${
-                              pos.fxGainTargetCents !== null
-                                ? pos.fxGainTargetCents >= 0
-                                  ? 'text-emerald-600'
-                                  : 'text-rose-600'
-                                : 'text-slate-400'
-                            }`}
-                          >
-                            {pos.fxGainTargetCents !== null
-                              ? formatSignedEuros(pos.fxGainTargetCents)
-                              : '--'}
-                          </td>
-                          <td className="px-5 py-3.5 text-right text-slate-700">
-                            {pos.totalDividendsTargetCents > 0 ? (
-                              <div className="font-semibold text-amber-600">
-                                {formatEuros(pos.totalDividendsTargetCents)}
-                              </div>
-                            ) : (
-                              <span className="text-slate-400">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  {summary.positions.filter((p) => p.quantity > 0).length === 0 && (
+                            </>
+                          ) : (
+                            <span className="text-slate-400">--</span>
+                          )}
+                        </td>
+                        <td
+                          className={`px-5 py-3.5 text-right text-xs font-medium ${
+                            pos.fxGainTargetCents !== null
+                              ? pos.fxGainTargetCents >= 0
+                                ? 'text-emerald-600'
+                                : 'text-rose-600'
+                              : 'text-slate-400'
+                          }`}
+                        >
+                          {pos.fxGainTargetCents !== null
+                            ? formatSignedEuros(pos.fxGainTargetCents)
+                            : '--'}
+                        </td>
+                        <td className="px-5 py-3.5 text-right text-slate-700">
+                          {pos.totalDividendsTargetCents > 0 ? (
+                            <div className="font-semibold text-amber-600">
+                              {formatEuros(pos.totalDividendsTargetCents)}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {sortedPositions.length === 0 && (
                     <tr>
-                      <td colSpan={9} className="px-5 py-8 text-center text-slate-400 text-sm">
+                      <td colSpan={10} className="px-5 py-8 text-center text-slate-400 text-sm">
                         Aucune position ouverte actuellement. Enregistrez des achats dans
                         l&apos;onglet Opérations.
                       </td>
