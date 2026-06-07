@@ -227,3 +227,118 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
     analytics,
   };
 }
+
+export function getSecuritiesValuations(scope: DataScope): Map<number, number> {
+  migrateDatabase();
+  const db = getDb();
+
+  // 1. Fetch assets
+  const assets = db
+    .prepare(
+      `
+    SELECT
+      id,
+      symbol,
+      name,
+      asset_type AS assetType,
+      currency
+    FROM assets
+  `
+    )
+    .all() as Asset[];
+
+  // 2. Fetch prices
+  const prices = db
+    .prepare(
+      `
+    SELECT
+      asset_id AS assetId,
+      date,
+      price_cents AS priceCents,
+      currency
+    FROM prices
+  `
+    )
+    .all() as Price[];
+
+  // 3. Fetch FX rates
+  const fxRates = db
+    .prepare(
+      `
+    SELECT base_ccy AS baseCcy, quote_ccy AS quoteCcy, asof, rate
+    FROM fx_rates
+  `
+    )
+    .all() as FxRate[];
+
+  // 4. Fetch splits
+  const splits = db
+    .prepare(
+      `
+    SELECT asset_id AS assetId, date, ratio
+    FROM asset_splits
+  `
+    )
+    .all() as AssetSplit[];
+
+  // 5. Fetch scope accounts
+  const accountFilter = scopePersonWhere(scope, 'person_id');
+  const accountWhere = accountFilter.sql ? `WHERE ${accountFilter.sql}` : '';
+  const accounts = db
+    .prepare(
+      `
+    SELECT id, name, currency
+    FROM accounts
+    ${accountWhere}
+  `
+    )
+    .all(...accountFilter.params) as { id: number; name: string; currency: string }[];
+
+  // 6. Fetch scope transactions
+  const txFilter = scopePersonWhere(scope, 't.person_id');
+  const txWhere = txFilter.sql ? `AND ${txFilter.sql}` : '';
+  const transactions = db
+    .prepare(
+      `
+      SELECT
+        t.id,
+        t.account_id AS accountId,
+        t.person_id AS personId,
+        t.booked_at AS bookedAt,
+        t.label,
+        t.category,
+        t.direction,
+        t.amount_cents AS amountCents,
+        t.transaction_type AS transactionType,
+        t.asset_id AS assetId,
+        t.quantity,
+        t.unit_price_cents AS unitPriceCents,
+        t.fees_cents AS feesCents
+      FROM transactions t
+      WHERE t.asset_id IS NOT NULL AND t.transaction_type IS NOT NULL
+      ${txWhere}
+    `
+    )
+    .all(...txFilter.params) as PortfolioTransaction[];
+
+  const summary = computePortfolioPositions(
+    transactions,
+    assets,
+    prices,
+    fxRates,
+    'EUR',
+    accounts,
+    splits
+  );
+
+  const valuations = new Map<number, number>();
+  for (const pos of summary.positions) {
+    if (pos.quantity > 0 && pos.totalValuationTargetCents !== null) {
+      valuations.set(
+        pos.accountId,
+        (valuations.get(pos.accountId) ?? 0) + pos.totalValuationTargetCents
+      );
+    }
+  }
+  return valuations;
+}

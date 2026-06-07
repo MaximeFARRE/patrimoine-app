@@ -12,6 +12,7 @@ export type DashboardAccount = {
   accountType: AccountKind | string;
   openingBalanceCents: number;
   cashBalanceCents?: number | null;
+  securitiesValuationCents?: number;
 };
 
 export type DashboardTransaction = {
@@ -82,9 +83,16 @@ export function computeDashboardSummary(
     }
 
     if (INVESTED_ACCOUNT_TYPES.has(account.accountType)) {
-      const cash = account.cashBalanceCents ?? 0;
+      const hasSecurities = (account.securitiesValuationCents ?? 0) > 0;
+      const cash =
+        account.cashBalanceCents !== null && account.cashBalanceCents !== undefined
+          ? account.cashBalanceCents
+          : account.accountType === 'brokerage' && hasSecurities
+            ? balance
+            : 0;
+      const securitiesVal = account.securitiesValuationCents ?? 0;
       liquidAssetsCents += cash;
-      investedAssetsCents += balance - cash;
+      investedAssetsCents += balance - cash + securitiesVal;
     }
 
     if (DEBT_ACCOUNT_TYPES.has(account.accountType) && balance < 0) {
@@ -104,8 +112,14 @@ export function computeDashboardSummary(
     trailingTwelveMonthInflowCents - trailingTwelveMonthOutflowCents;
   const allocation = computeAllocation(liquidAssetsCents, investedAssetsCents, debtCents);
 
+  const netWorthCents = [...balances.entries()].reduce((total, [accountId, balance]) => {
+    const account = accounts.find((a) => a.id === accountId);
+    const securitiesVal = account?.securitiesValuationCents ?? 0;
+    return total + balance + securitiesVal;
+  }, 0);
+
   return {
-    netWorthCents: [...balances.values()].reduce((total, balance) => total + balance, 0),
+    netWorthCents,
     liquidAssetsCents,
     investedAssetsCents,
     debtCents,
