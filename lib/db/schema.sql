@@ -35,6 +35,9 @@ CREATE TABLE IF NOT EXISTS transactions (
   quantity REAL,
   unit_price_cents INTEGER CHECK (unit_price_cents >= 0),
   fees_cents INTEGER NOT NULL DEFAULT 0,
+  is_internal_transfer INTEGER NOT NULL DEFAULT 0,
+  is_excluded_from_cashflow INTEGER NOT NULL DEFAULT 0,
+  transfer_group_id TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -53,6 +56,11 @@ CREATE TABLE IF NOT EXISTS import_rows (
   row_index INTEGER NOT NULL,
   normalized_hash TEXT NOT NULL,
   raw_json TEXT NOT NULL,
+  source_row_id TEXT,
+  source_account_id TEXT,
+  source_category_id TEXT,
+  transaction_hash TEXT,
+  status TEXT NOT NULL DEFAULT 'imported',
   transaction_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL
 );
 
@@ -61,16 +69,30 @@ CREATE TABLE IF NOT EXISTS category_mappings (
   source TEXT NOT NULL,
   source_category TEXT NOT NULL,
   source_parent_category TEXT NOT NULL DEFAULT '',
+  source_category_id TEXT,
   target_category TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE(source, source_category, source_parent_category)
+);
+
+CREATE TABLE IF NOT EXISTS external_account_mappings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source TEXT NOT NULL,
+  source_account_id TEXT NOT NULL,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  source_account_name TEXT NOT NULL DEFAULT '',
+  currency TEXT NOT NULL DEFAULT 'EUR',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(source, source_account_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_accounts_person_id ON accounts(person_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_person_date ON transactions(person_id, booked_at);
 CREATE INDEX IF NOT EXISTS idx_transactions_account_date ON transactions(account_id, booked_at);
 CREATE INDEX IF NOT EXISTS idx_import_rows_batch ON import_rows(import_batch_id);
+CREATE INDEX IF NOT EXISTS idx_import_rows_source_row ON import_rows(source_row_id);
 CREATE INDEX IF NOT EXISTS idx_category_mappings_source ON category_mappings(source);
+CREATE INDEX IF NOT EXISTS idx_external_account_mappings_source ON external_account_mappings(source);
 
 CREATE TABLE IF NOT EXISTS credits (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,

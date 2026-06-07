@@ -75,11 +75,78 @@ export function migrateDatabase(): void {
     }
   }
 
+  const importRowsCheck = db
+    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='import_rows'")
+    .get();
+  if (importRowsCheck) {
+    addColumnIfMissing('import_rows', 'source_row_id', 'TEXT');
+    addColumnIfMissing('import_rows', 'source_account_id', 'TEXT');
+    addColumnIfMissing('import_rows', 'source_category_id', 'TEXT');
+    addColumnIfMissing('import_rows', 'transaction_hash', 'TEXT');
+    addColumnIfMissing('import_rows', 'status', "TEXT NOT NULL DEFAULT 'imported'");
+  }
+
+  const categoryMappingsCheck = db
+    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='category_mappings'")
+    .get();
+  if (categoryMappingsCheck) {
+    addColumnIfMissing('category_mappings', 'source_category_id', 'TEXT');
+  }
+
   const schemaPath = join(process.cwd(), 'lib', 'db', 'schema.sql');
   const schema = readFileSync(schemaPath, 'utf8');
   db.exec(schema);
 
+  const transactionColumns = getColumnSet('transactions');
+  if (!transactionColumns.has('is_internal_transfer')) {
+    db.prepare(
+      'ALTER TABLE transactions ADD COLUMN is_internal_transfer INTEGER NOT NULL DEFAULT 0'
+    ).run();
+  }
+  if (!transactionColumns.has('is_excluded_from_cashflow')) {
+    db.prepare(
+      'ALTER TABLE transactions ADD COLUMN is_excluded_from_cashflow INTEGER NOT NULL DEFAULT 0'
+    ).run();
+  }
+  if (!transactionColumns.has('transfer_group_id')) {
+    db.prepare('ALTER TABLE transactions ADD COLUMN transfer_group_id TEXT').run();
+  }
+
+  const importRowColumns = getColumnSet('import_rows');
+  if (!importRowColumns.has('source_row_id')) {
+    db.prepare('ALTER TABLE import_rows ADD COLUMN source_row_id TEXT').run();
+  }
+  if (!importRowColumns.has('source_account_id')) {
+    db.prepare('ALTER TABLE import_rows ADD COLUMN source_account_id TEXT').run();
+  }
+  if (!importRowColumns.has('source_category_id')) {
+    db.prepare('ALTER TABLE import_rows ADD COLUMN source_category_id TEXT').run();
+  }
+  if (!importRowColumns.has('transaction_hash')) {
+    db.prepare('ALTER TABLE import_rows ADD COLUMN transaction_hash TEXT').run();
+  }
+  if (!importRowColumns.has('status')) {
+    db.prepare("ALTER TABLE import_rows ADD COLUMN status TEXT NOT NULL DEFAULT 'imported'").run();
+  }
+
+  const categoryMappingColumns = getColumnSet('category_mappings');
+  if (!categoryMappingColumns.has('source_category_id')) {
+    db.prepare('ALTER TABLE category_mappings ADD COLUMN source_category_id TEXT').run();
+  }
+
   seedDefaultMarketData();
+}
+
+function getColumnSet(table: string): Set<string> {
+  const rows = getDb().prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  return new Set(rows.map((row) => row.name));
+}
+
+function addColumnIfMissing(table: string, column: string, definition: string): void {
+  const columns = getColumnSet(table);
+  if (!columns.has(column)) {
+    getDb().prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`).run();
+  }
 }
 
 function seedDefaultMarketData(): void {
