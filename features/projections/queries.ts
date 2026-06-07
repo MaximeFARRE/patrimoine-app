@@ -18,6 +18,7 @@ import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 import { FinancialGoal, GoalProgress, calculateGoalProgress } from '../../lib/domain/goals';
 import { getMilestoneProgress, type MilestoneProgress } from '../../lib/domain/milestones';
 import { getPrivateAssetsSumCents } from '../private-assets/queries';
+import { getSecuritiesValuations } from '../portfolio/queries';
 
 export interface SavedScenario {
   id: number;
@@ -185,6 +186,8 @@ export function getProjectionsPageData(
     balance_cents: number;
   }[];
 
+  const valuations = getSecuritiesValuations(scope);
+
   // 3. Map account balances to asset classes
   let currentCash = 0;
   let currentEquity = 0;
@@ -195,8 +198,22 @@ export function getProjectionsPageData(
   let currentCredits = 0;
 
   for (const acct of accountBalances) {
-    const val = acct.balance_cents / 100.0; // convert to Euros
-    const cashVal = acct.cash_balance_cents ? acct.cash_balance_cents / 100.0 : 0;
+    const isBrokerage = acct.account_type === 'brokerage';
+    const securitiesVal = (valuations.get(acct.id) ?? 0) / 100.0;
+    const hasSecurities = securitiesVal > 0;
+
+    const cashVal =
+      acct.cash_balance_cents !== null
+        ? acct.cash_balance_cents / 100.0
+        : isBrokerage && hasSecurities
+          ? acct.balance_cents / 100.0
+          : 0;
+
+    const val = isBrokerage
+      ? hasSecurities
+        ? cashVal + securitiesVal
+        : acct.balance_cents / 100.0
+      : acct.balance_cents / 100.0;
 
     if (acct.account_type === 'checking' || acct.account_type === 'savings') {
       currentCash += val;

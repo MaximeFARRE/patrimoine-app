@@ -9,6 +9,7 @@ import {
 import { scopePersonWhere, type DataScope } from '@/lib/domain/scope';
 import { getMilestoneProgress, type MilestoneProgress } from '@/lib/domain/milestones';
 import { getPrivateAssetsSumCents } from '../private-assets/queries';
+import { getSecuritiesValuations } from '../portfolio/queries';
 
 type AccountRow = {
   id: number;
@@ -96,11 +97,14 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
     )
     .all(...personFilter.params) as RecentTransactionRow[];
 
+  const valuations = getSecuritiesValuations(scope);
+
   const accounts: DashboardAccount[] = accountRows.map((row) => ({
     id: row.id,
     accountType: row.account_type,
     openingBalanceCents: row.opening_balance_cents,
     cashBalanceCents: row.cash_balance_cents,
+    securitiesValuationCents: valuations.get(row.id) ?? 0,
   }));
 
   const transactions: DashboardTransaction[] = transactionRows.map((row) => ({

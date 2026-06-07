@@ -1,6 +1,7 @@
 import { getDb } from '../../lib/db/client';
 import { migrateDatabase } from '../../lib/db/migrations';
 import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
+import { getSecuritiesValuations } from '../portfolio/queries';
 
 type AccountRow = {
   id: number;
@@ -128,7 +129,8 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
     )
     .all(...transactionFilter.params) as TransactionRow[];
 
-  const accounts = accountRows.map(toAccountListItem);
+  const valuations = getSecuritiesValuations(scope);
+  const accounts = accountRows.map((row) => toAccountListItem(row, valuations));
 
   return {
     accounts,
@@ -147,17 +149,36 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
   };
 }
 
-function toAccountListItem(row: AccountRow): AccountListItem {
+function toAccountListItem(row: AccountRow, valuations: Map<number, number>): AccountListItem {
+  const isBrokerage = row.account_type === 'brokerage';
+  const securitiesVal = valuations.get(row.id) ?? 0;
+  const hasSecurities = securitiesVal > 0;
+
+  const bookCashBalance = row.opening_balance_cents + (row.transaction_balance_cents ?? 0);
+  const cashBalanceCents = isBrokerage
+    ? row.cash_balance_cents !== null
+      ? row.cash_balance_cents
+      : hasSecurities
+        ? bookCashBalance
+        : 0
+    : row.cash_balance_cents;
+
+  const balanceCents = isBrokerage
+    ? hasSecurities
+      ? (cashBalanceCents ?? 0) + securitiesVal
+      : bookCashBalance
+    : bookCashBalance;
+
   return {
     id: row.id,
     name: row.name,
     type: row.account_type,
     currency: row.currency,
     institution: row.institution ?? 'Non renseigne',
-    balanceCents: row.opening_balance_cents + (row.transaction_balance_cents ?? 0),
+    balanceCents,
     transactionCount: row.transaction_count,
     latestTransactionDate: row.latest_transaction_date,
-    cashBalanceCents: row.cash_balance_cents,
+    cashBalanceCents,
     interestRateAnnual: row.interest_rate_annual,
   };
 }
@@ -384,6 +405,27 @@ export function getAccountDetailPageData(accountId: number): AccountDetailData |
     name: string;
   }[];
 
+  const valuations = getSecuritiesValuations({ type: 'family' });
+  const securitiesVal = valuations.get(accountId) ?? 0;
+  const hasSecurities = securitiesVal > 0;
+  const isBrokerage = accountRow.account_type === 'brokerage';
+
+  const bookCashBalance =
+    accountRow.opening_balance_cents + (accountRow.transaction_balance_cents ?? 0);
+  const cashBalanceCents = isBrokerage
+    ? accountRow.cash_balance_cents !== null
+      ? accountRow.cash_balance_cents
+      : hasSecurities
+        ? bookCashBalance
+        : 0
+    : accountRow.cash_balance_cents;
+
+  const balanceCents = isBrokerage
+    ? hasSecurities
+      ? (cashBalanceCents ?? 0) + securitiesVal
+      : bookCashBalance
+    : bookCashBalance;
+
   return {
     account: {
       id: accountRow.id,
@@ -392,10 +434,10 @@ export function getAccountDetailPageData(accountId: number): AccountDetailData |
       currency: accountRow.currency,
       institution: accountRow.institution,
       openingBalanceCents: accountRow.opening_balance_cents,
-      balanceCents: accountRow.opening_balance_cents + (accountRow.transaction_balance_cents ?? 0),
+      balanceCents,
       transactionCount: accountRow.transaction_count,
       latestTransactionDate: accountRow.latest_transaction_date,
-      cashBalanceCents: accountRow.cash_balance_cents,
+      cashBalanceCents,
       interestRateAnnual: accountRow.interest_rate_annual,
     },
     transactions,
