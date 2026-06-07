@@ -133,10 +133,11 @@ export function previewBankinContentWithDb(db: Database.Database, content: strin
 export function importBankinCsv(
   csv: string,
   filename: string | null = null,
-  decisions: BankinImportDecisions = {}
+  decisions: BankinImportDecisions = {},
+  options: { personId?: number | null } = {}
 ): BankinImportResult {
   migrateDatabase();
-  return importBankinContentWithDb(getDb(), csv, filename, decisions);
+  return importBankinContentWithDb(getDb(), csv, filename, decisions, options);
 }
 
 export function rollbackImportBatch(batchId: number): BankinRollbackResult {
@@ -148,29 +149,46 @@ export function importBankinCsvWithDb(
   db: Database.Database,
   csv: string,
   filename: string | null = null,
-  decisions: BankinImportDecisions = {}
+  decisions: BankinImportDecisions = {},
+  options: { personId?: number | null } = {}
 ): BankinImportResult {
   const parsed = parseBankinCsv(csv, getBankinCategoryMappings(db));
-  return importParsedBankinWithDb(db, parsed, filename, decisions);
+  return importParsedBankinWithDb(db, parsed, filename, decisions, options);
 }
 
 export function importBankinContentWithDb(
   db: Database.Database,
   content: string,
   filename: string | null = null,
-  decisions: BankinImportDecisions = {}
+  decisions: BankinImportDecisions = {},
+  options: { personId?: number | null } = {}
 ): BankinImportResult {
   const parsed = parseBankinFile(content, getBankinCategoryMappings(db));
-  return importParsedBankinWithDb(db, parsed, filename, decisions);
+  return importParsedBankinWithDb(db, parsed, filename, decisions, options);
+}
+
+function resolveImportPerson(db: Database.Database, requestedPersonId?: number | null): number {
+  if (requestedPersonId) {
+    const requested = db.prepare('SELECT id FROM persons WHERE id = ?').get(requestedPersonId) as
+      | { id: number }
+      | undefined;
+
+    if (requested) {
+      return requested.id;
+    }
+  }
+
+  return ensureDefaultPerson(db);
 }
 
 function importParsedBankinWithDb(
   db: Database.Database,
   parsed: BankinParseResult,
   filename: string | null,
-  decisions: BankinImportDecisions
+  decisions: BankinImportDecisions,
+  options: { personId?: number | null } = {}
 ): BankinImportResult {
-  const personId = ensureDefaultPerson(db);
+  const personId = resolveImportPerson(db, options.personId);
   const existingFingerprints = getExistingFingerprints(db);
   const existingSourceIds = getExistingSourceTransactionIds(db);
   const ignoredAccountKeys = new Set(

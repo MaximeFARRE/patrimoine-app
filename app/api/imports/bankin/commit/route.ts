@@ -14,9 +14,13 @@ export async function POST(request: Request) {
       throw new Error('Fichier Bankin manquant');
     }
 
+    const personIdValue = formData.get('personId');
+    const personId =
+      typeof personIdValue === 'string' && personIdValue.length > 0 ? Number(personIdValue) : null;
+
     const decisions = parseDecisions(formData.get('decisions'));
     const content = await file.text();
-    return NextResponse.json(importBankinCsv(content, file.name, decisions));
+    return NextResponse.json(importBankinCsv(content, file.name, decisions, { personId }));
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Import impossible' },
