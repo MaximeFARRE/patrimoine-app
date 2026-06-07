@@ -118,6 +118,84 @@ describe('portfolio domain calculation engine', () => {
       expect(pos.fxGainTargetCents).toBe(0);
     });
 
+    it('adjusts imported quantities for stock splits while keeping historical cost unchanged', () => {
+      const transactions: PortfolioTransaction[] = [
+        {
+          id: 1,
+          accountId: 1,
+          personId: 1,
+          bookedAt: '2024-01-02',
+          label: 'Achat action avant split',
+          category: 'Investissement',
+          direction: 'outflow',
+          amountCents: 20000,
+          transactionType: 'ACHAT',
+          assetId: 2,
+          quantity: 1,
+          unitPriceCents: 20000,
+          feesCents: 0,
+        },
+      ];
+
+      const prices: Price[] = [
+        { assetId: 2, date: '2026-01-30', priceCents: 4500, currency: 'EUR' },
+      ];
+
+      const result = computePortfolioPositions(
+        transactions,
+        assets,
+        prices,
+        fxRates,
+        'EUR',
+        [],
+        [{ assetId: 2, date: '2025-01-01', ratio: 5 }]
+      );
+
+      expect(result.positions).toHaveLength(1);
+      expect(result.positions[0].quantity).toBe(5);
+      expect(result.positions[0].totalCostTargetCents).toBe(20000);
+      expect(result.positions[0].pruTargetCents).toBe(4000);
+      expect(result.positions[0].totalValuationTargetCents).toBe(22500);
+    });
+
+    it('does not apply market splits when imported quantities already match current pricing', () => {
+      const transactions: PortfolioTransaction[] = [
+        {
+          id: 1,
+          accountId: 1,
+          personId: 1,
+          bookedAt: '2025-01-02',
+          label: 'Achat action deja ajustee',
+          category: 'Investissement',
+          direction: 'outflow',
+          amountCents: 1200,
+          transactionType: 'ACHAT',
+          assetId: 2,
+          quantity: 1,
+          unitPriceCents: 1200,
+          feesCents: 0,
+        },
+      ];
+
+      const prices: Price[] = [
+        { assetId: 2, date: '2026-01-30', priceCents: 1000, currency: 'EUR' },
+      ];
+
+      const result = computePortfolioPositions(
+        transactions,
+        assets,
+        prices,
+        fxRates,
+        'EUR',
+        [],
+        [{ assetId: 2, date: '2025-06-01', ratio: 3 }]
+      );
+
+      expect(result.positions).toHaveLength(1);
+      expect(result.positions[0].quantity).toBe(1);
+      expect(result.positions[0].totalValuationTargetCents).toBe(1000);
+    });
+
     it('handles partial selling and resets position correctly', () => {
       const transactions: PortfolioTransaction[] = [
         {
