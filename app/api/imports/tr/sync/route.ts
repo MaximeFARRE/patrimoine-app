@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { previewTrCsv, importTrCsv } from '@/features/imports/tr-import-service';
+import { previewTrCsv } from '@/features/imports/tr-import-service';
 import { syncTrData } from '@/lib/legacy/trade-republic';
 
 export async function POST(request: Request) {
@@ -41,25 +41,14 @@ export async function POST(request: Request) {
     }
 
     // Run preview on downloaded CSV
-    const preview = previewTrCsv(csv);
+    const preview = previewTrCsv(csv, { personId });
 
-    // If there are unknown assets, we must request mapping in the UI
-    if (preview.unknownAssets.length > 0) {
-      return NextResponse.json({
-        success: true,
-        status: 'mapping_required',
-        preview,
-        csv,
-      });
-    }
-
-    // Otherwise, we can directly commit the import
-    const importResult = importTrCsv(csv, {}, 'sync_automatique.csv', { personId });
+    // Always return verification_required so the user can check tickers, prices, and balances
     return NextResponse.json({
       success: true,
-      status: 'imported',
-      inserted: importResult.inserted,
-      duplicates: importResult.duplicates,
+      status: 'verification_required',
+      preview,
+      csv,
     });
   } catch (error) {
     return NextResponse.json(
