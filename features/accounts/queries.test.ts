@@ -142,4 +142,48 @@ describe('accounts queries', () => {
     expect(data.account.cashBalanceCents).toBe(-35900);
     expect(data.account.balanceCents).toBe(99100);
   });
+
+  it('supports scoped querying of account details', () => {
+    // Insert another person
+    db.prepare("INSERT INTO persons (id, display_name) VALUES (2, 'Personne 2')").run();
+
+    // Insert account belonging to Person 2
+    db.prepare(
+      `
+      INSERT INTO accounts (id, person_id, name, account_type, currency, institution, opening_balance_cents)
+      VALUES (44, 2, 'Compte Perso 2', 'checking', 'EUR', 'Boursorama', 50000)
+    `
+    ).run();
+
+    // Query account 42 (belongs to Person 1) with family scope
+    const familyData = getAccountDetailPageData(42, { type: 'family' });
+    expect(familyData).not.toBeNull();
+    expect(familyData?.account.id).toBe(42);
+
+    // Query account 42 with person 1 scope
+    const person1Data = getAccountDetailPageData(42, { type: 'person', personId: 1 });
+    expect(person1Data).not.toBeNull();
+    expect(person1Data?.account.id).toBe(42);
+
+    // Query account 42 with person 2 scope -> should return null
+    const person2Data = getAccountDetailPageData(42, { type: 'person', personId: 2 });
+    expect(person2Data).toBeNull();
+
+    // Query account 44 (belongs to Person 2) with person 1 scope -> should return null
+    const wrongData = getAccountDetailPageData(44, { type: 'person', personId: 1 });
+    expect(wrongData).toBeNull();
+
+    // Query account 44 with person 2 scope -> should succeed and allAccounts should only list accounts of person 2
+    const correctData = getAccountDetailPageData(44, { type: 'person', personId: 2 });
+    expect(correctData).not.toBeNull();
+    expect(correctData?.account.id).toBe(44);
+
+    // Since we inserted accounts 42, 43, 44:
+    // account 42 -> person 1
+    // account 43 -> person 1
+    // account 44 -> person 2
+    // If scope is person 2, only account 44 should be returned in `allAccounts` list
+    expect(correctData?.accounts).toHaveLength(1);
+    expect(correctData?.accounts[0].id).toBe(44);
+  });
 });
