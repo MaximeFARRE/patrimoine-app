@@ -1,5 +1,5 @@
-import { getDb } from '@/lib/db/client';
-import { migrateDatabase } from '@/lib/db/migrations';
+import { getDb } from '../../lib/db/client';
+import { migrateDatabase } from '../../lib/db/migrations';
 import {
   computeDataQualitySummary,
   type DataQualityAccount,
@@ -9,8 +9,9 @@ import {
   type DataQualityImportBatch,
   type DataQualitySummary,
   type DataQualityTransaction,
-} from '@/lib/domain/data-quality';
-import { scopePersonWhere, type DataScope } from '@/lib/domain/scope';
+} from '../../lib/domain/data-quality';
+import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
+import { getPortfolioPageData } from '../portfolio/queries';
 
 type TransactionRow = {
   id: number;
@@ -28,12 +29,12 @@ type AccountRow = {
 };
 
 type AssetRow = {
-  id: number;
+  assetId: number;
   symbol: string;
   name: string;
   currency: string;
-  active_quantity: number | null;
-  latest_price_date: string | null;
+  activeQuantity: number;
+  latestPriceDate: string | null;
 };
 
 type FxRateRow = {
@@ -64,9 +65,6 @@ export function getDataQualityData(scope: DataScope = { type: 'family' }): DataQ
   const referenceDate = new Date().toISOString().slice(0, 10);
   const personFilter = scopePersonWhere(scope, 'person_id');
   const personWhere = personFilter.sql ? `WHERE ${personFilter.sql}` : '';
-  const transactionAssetWhere = personFilter.sql
-    ? `WHERE asset_id IS NOT NULL AND ${personFilter.sql}`
-    : 'WHERE asset_id IS NOT NULL';
 
   const transactionRows = db
     .prepare(
@@ -98,40 +96,7 @@ export function getDataQualityData(scope: DataScope = { type: 'family' }): DataQ
     )
     .all(...personFilter.params) as AccountRow[];
 
-  const assetRows = db
-    .prepare(
-      `
-      SELECT
-        assets.id,
-        assets.symbol,
-        assets.name,
-        assets.currency,
-        COALESCE(positions.active_quantity, 0) AS active_quantity,
-        latest_prices.latest_price_date
-      FROM assets
-      LEFT JOIN (
-        SELECT
-          asset_id,
-          SUM(
-            CASE transaction_type
-              WHEN 'ACHAT' THEN COALESCE(quantity, 0)
-              WHEN 'VENTE' THEN -COALESCE(quantity, 0)
-              ELSE 0
-            END
-          ) AS active_quantity
-        FROM transactions
-        ${transactionAssetWhere}
-        GROUP BY asset_id
-      ) positions ON positions.asset_id = assets.id
-      LEFT JOIN (
-        SELECT asset_id, MAX(date) AS latest_price_date
-        FROM prices
-        GROUP BY asset_id
-      ) latest_prices ON latest_prices.asset_id = assets.id
-      ORDER BY assets.symbol
-    `
-    )
-    .all(...personFilter.params) as AssetRow[];
+  const assetRows = getPortfolioQualityAssets(scope);
 
   const fxRows = db
     .prepare(
@@ -212,13 +177,36 @@ function toDataQualityAccount(row: AccountRow): DataQualityAccount {
 
 function toDataQualityAsset(row: AssetRow): DataQualityAsset {
   return {
-    id: row.id,
+    id: row.assetId,
     symbol: row.symbol,
     name: row.name,
     currency: row.currency,
-    activeQuantity: row.active_quantity ?? 0,
-    latestPriceDate: row.latest_price_date,
+    activeQuantity: row.activeQuantity,
+    latestPriceDate: row.latestPriceDate,
   };
+}
+
+export function getPortfolioQualityAssets(scope: DataScope): AssetRow[] {
+  const { summary } = getPortfolioPageData(scope);
+  const qualityAssets = new Map<number, AssetRow>();
+
+  for (const position of summary.positions) {
+    if (position.quantity <= 0) {
+      continue;
+    }
+
+    const current = qualityAssets.get(position.assetId);
+    qualityAssets.set(position.assetId, {
+      assetId: position.assetId,
+      symbol: position.symbol,
+      name: position.name,
+      currency: position.currency,
+      activeQuantity: (current?.activeQuantity ?? 0) + position.quantity,
+      latestPriceDate: position.latestPriceDate,
+    });
+  }
+
+  return [...qualityAssets.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
 }
 
 function toDataQualityFxRate(row: FxRateRow): DataQualityFxRate {

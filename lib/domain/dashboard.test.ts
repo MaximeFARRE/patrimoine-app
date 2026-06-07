@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { computeAccountBalances, computeDashboardSummary } from './dashboard';
+import {
+  computeAccountBalances,
+  computeDashboardSummary,
+  type DashboardTransaction,
+} from './dashboard';
 
 const accounts = [
   { id: 1, accountType: 'checking', openingBalanceCents: 100_00 },
@@ -55,7 +59,7 @@ describe('dashboard metrics', () => {
   });
 
   it('excludes ignored categories and explicitly excluded transactions from cashflow metrics', () => {
-    const customTransactions = [
+    const customTransactions: DashboardTransaction[] = [
       // Normal transaction
       {
         accountId: 1,
