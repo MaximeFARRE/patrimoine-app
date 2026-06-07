@@ -82,4 +82,64 @@ describe('accounts queries', () => {
     expect(uncategorizedIssue).toBeDefined();
     expect(uncategorizedIssue?.severity).toBe('high');
   });
+
+  it('calculates hybrid balance for brokerage accounts correctly', () => {
+    // 1. Insert asset
+    db.prepare(
+      `
+      INSERT INTO assets (id, symbol, name, asset_type, currency)
+      VALUES (101, 'AAPL', 'Apple Inc.', 'action', 'USD')
+    `
+    ).run();
+
+    // 2. Insert price for AAPL: 150 USD on 2026-06-01
+    db.prepare(
+      `
+      INSERT INTO prices (asset_id, date, price_cents, currency, source)
+      VALUES (101, '2026-06-01', 15000, 'USD', 'test')
+    `
+    ).run();
+
+    // 3. Insert FX rate USD/EUR: 0.9 on 2026-06-01
+    db.prepare(
+      `
+      INSERT INTO fx_rates (base_ccy, quote_ccy, asof, rate)
+      VALUES ('USD', 'EUR', '2026-06-01', 0.9)
+    `
+    ).run();
+
+    // 4. Insert brokerage account
+    db.prepare(
+      `
+      INSERT INTO accounts (id, person_id, name, account_type, currency, institution, opening_balance_cents)
+      VALUES (43, 1, 'CTO Test', 'brokerage', 'EUR', 'Revolut', 100000)
+    `
+    ).run();
+
+    // 5. Insert buy transaction of 10 AAPL @ 150 USD, fee = 10 USD
+    // Cash outflow = 10 * 150 * 0.9 (EUR) + 10 * 0.9 = 1350 + 9 = 1359 EUR (135900 cents)
+    db.prepare(
+      `
+      INSERT INTO transactions (
+        account_id, person_id, booked_at, label, category, direction, amount_cents,
+        transaction_type, asset_id, quantity, unit_price_cents, fees_cents
+      )
+      VALUES (
+        43, 1, '2026-06-01', 'Achat AAPL', 'Investissement', 'outflow', 135900,
+        'ACHAT', 101, 10, 15000, 1000
+      )
+    `
+    ).run();
+
+    // Total book cash balance = 100000 (opening) - 135900 (outflow) = -35900 cents (Negative cash pocket)
+    // Securities market value = 10 AAPL * 150 USD * 0.9 = 1350 USD * 0.9 = 1215 EUR (121500 cents)
+    // Hybrid balance = -35900 + 121500 = 85600 cents (856 EUR)
+
+    const data = getAccountDetailPageData(43);
+    expect(data).not.toBeNull();
+    if (!data) return;
+
+    expect(data.account.cashBalanceCents).toBe(-35900);
+    expect(data.account.balanceCents).toBe(99100);
+  });
 });
