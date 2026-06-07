@@ -896,7 +896,7 @@ export function PortfolioPage({
                         </td>
                         <td className="px-5 py-3.5 text-right text-slate-700">
                           {pos.totalDividendsTargetCents > 0 ? (
-                            <div className="font-semibold text-amber-600">
+                            <div className="font-semibold text-emerald-600">
                               {formatEuros(pos.totalDividendsTargetCents)}
                             </div>
                           ) : (
