@@ -20,7 +20,7 @@ export default async function Page({ params, searchParams }: PageProps) {
     notFound();
   }
 
-  const data = getAccountDetailPageData(accountId);
+  const data = getAccountDetailPageData(accountId, scopeData.activeScope);
   if (!data) {
     notFound();
   }
