@@ -139,7 +139,7 @@ describe('Trade Republic CSV Import Service', () => {
     const cashTransactions = db
       .prepare(
         `
-        SELECT label, direction, amount_cents, asset_id, transaction_type
+        SELECT label, category, direction, amount_cents, asset_id, transaction_type
         FROM transactions
         WHERE asset_id IS NULL
         ORDER BY booked_at
@@ -147,6 +147,7 @@ describe('Trade Republic CSV Import Service', () => {
       )
       .all() as Array<{
       label: string;
+      category: string;
       direction: string;
       amount_cents: number;
       asset_id: number | null;
@@ -156,6 +157,7 @@ describe('Trade Republic CSV Import Service', () => {
     expect(cashTransactions).toEqual([
       {
         label: 'Entrée espèces Trade Republic - Maxime',
+        category: 'Flux financiers',
         direction: 'inflow',
         amount_cents: 20000,
         asset_id: null,
@@ -163,6 +165,7 @@ describe('Trade Republic CSV Import Service', () => {
       },
       {
         label: 'Intérêts Trade Republic - Zinsen',
+        category: 'Intérêts',
         direction: 'inflow',
         amount_cents: 187,
         asset_id: null,
@@ -170,6 +173,7 @@ describe('Trade Republic CSV Import Service', () => {
       },
       {
         label: 'Sortie espèces Trade Republic - Card Payment',
+        category: 'Flux financiers',
         direction: 'outflow',
         amount_cents: 599,
         asset_id: null,
@@ -181,6 +185,34 @@ describe('Trade Republic CSV Import Service', () => {
       .prepare("SELECT cash_balance_cents FROM accounts WHERE name = 'Trade Republic CTO'")
       .get() as { cash_balance_cents: number } | undefined;
     expect(account?.cash_balance_cents).toBe(13991);
+  });
+
+  it('recalculates Trade Republic cash balances even when a reimport is fully deduplicated', () => {
+    const csv = `Date,Type,ISIN,Name,Shares,Price,Amount,Fees,Currency,Account
+2026-06-01,Achat,CW8,Amundi MSCI World,1,100.00,100.00,0.00,EUR,PEA`;
+
+    const result = importTrCsvWithDb(db, csv, {}, 'tr_pea.csv');
+
+    expect(result.inserted).toBe(1);
+
+    const firstBalance = db
+      .prepare("SELECT cash_balance_cents FROM accounts WHERE name = 'Trade Republic PEA'")
+      .get() as { cash_balance_cents: number } | undefined;
+    expect(firstBalance?.cash_balance_cents).toBe(-10000);
+
+    db.prepare(
+      "UPDATE accounts SET cash_balance_cents = NULL WHERE name = 'Trade Republic PEA'"
+    ).run();
+
+    const secondResult = importTrCsvWithDb(db, csv, {}, 'tr_pea.csv');
+
+    expect(secondResult.inserted).toBe(0);
+    expect(secondResult.duplicates).toBe(1);
+
+    const recalculatedBalance = db
+      .prepare("SELECT cash_balance_cents FROM accounts WHERE name = 'Trade Republic PEA'")
+      .get() as { cash_balance_cents: number } | undefined;
+    expect(recalculatedBalance?.cash_balance_cents).toBe(-10000);
   });
 
   it('auto-creates missing ISIN assets during import', () => {

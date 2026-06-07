@@ -162,8 +162,6 @@ export function importTrCsvWithDb(
       VALUES (?, ?)
     `);
 
-    const importedAccountIds = new Set<number>();
-
     parsed.rows.forEach((row, index) => {
       if (isCashMovement(row.type)) {
         if (existingFingerprints.has(row.fingerprint)) {
@@ -172,9 +170,8 @@ export function importTrCsvWithDb(
         }
 
         const accountId = ensureTrAccount(db, personId, row.accountName);
-        importedAccountIds.add(accountId);
         const direction = row.type === 'CASH_OUT' ? 'outflow' : 'inflow';
-        const category = row.type === 'INTERET' ? 'Revenus passifs' : 'Flux financiers';
+        const category = row.type === 'INTERET' ? 'Intérêts' : 'Flux financiers';
         const label = buildCashLabel(row.type, row.name);
 
         const transaction = insertTransaction.run(
@@ -228,7 +225,6 @@ export function importTrCsvWithDb(
       }
 
       const accountId = ensureTrAccount(db, personId, row.accountName);
-      importedAccountIds.add(accountId);
       const direction = row.type === 'ACHAT' ? 'outflow' : 'inflow';
 
       // Build a nice label
@@ -265,7 +261,7 @@ export function importTrCsvWithDb(
         personId,
         row.date,
         label,
-        'Investissement',
+        row.type === 'DIVIDENDE' ? 'Dividendes' : 'Investissement',
         direction,
         cashAmountCents,
         row.type,
@@ -287,9 +283,7 @@ export function importTrCsvWithDb(
       insertedCount += 1;
     });
 
-    for (const accountId of importedAccountIds) {
-      refreshTradeRepublicCashBalance(db, accountId);
-    }
+    refreshTradeRepublicCashBalances(db, personId);
 
     db.prepare('UPDATE import_batches SET row_count = ? WHERE id = ?').run(insertedCount, batchId);
   });
@@ -388,7 +382,7 @@ function buildCashLabel(
   return `Entrée espèces Trade Republic - ${name}`;
 }
 
-function refreshTradeRepublicCashBalance(db: Database.Database, accountId: number): void {
+function refreshTradeRepublicCashBalances(db: Database.Database, personId: number): void {
   db.prepare(
     `
     UPDATE accounts
@@ -404,9 +398,9 @@ function refreshTradeRepublicCashBalance(db: Database.Database, accountId: numbe
         WHERE account_id = accounts.id
       ), 0)
     )
-    WHERE id = ? AND institution = 'Trade Republic'
+    WHERE person_id = ? AND institution = 'Trade Republic'
     `
-  ).run(accountId);
+  ).run(personId);
 }
 
 function resolveAsset(

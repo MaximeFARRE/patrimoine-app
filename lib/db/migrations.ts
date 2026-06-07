@@ -135,6 +135,7 @@ export function migrateDatabase(): void {
   }
 
   seedDefaultMarketData();
+  normalizeTradeRepublicFinancialData();
 }
 
 function getColumnSet(table: string): Set<string> {
@@ -147,6 +148,54 @@ function addColumnIfMissing(table: string, column: string, definition: string): 
   if (!columns.has(column)) {
     getDb().prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`).run();
   }
+}
+
+function normalizeTradeRepublicFinancialData(): void {
+  const db = getDb();
+
+  db.prepare(
+    `
+    UPDATE transactions
+    SET category = 'Intérêts'
+    WHERE source = 'trade_republic'
+      AND asset_id IS NULL
+      AND direction = 'inflow'
+      AND (
+        category = 'Revenus passifs'
+        OR lower(label) LIKE '%intérêts trade republic%'
+        OR lower(label) LIKE '%zinsen%'
+      )
+    `
+  ).run();
+
+  db.prepare(
+    `
+    UPDATE transactions
+    SET category = 'Dividendes'
+    WHERE asset_id IS NOT NULL
+      AND transaction_type = 'DIVIDENDE'
+      AND (source = 'trade_republic' OR category IN ('Revenus passifs', 'Investissement'))
+    `
+  ).run();
+
+  db.prepare(
+    `
+    UPDATE accounts
+    SET cash_balance_cents = (
+      opening_balance_cents + COALESCE((
+        SELECT SUM(
+          CASE
+            WHEN transactions.direction = 'inflow' THEN transactions.amount_cents
+            ELSE -transactions.amount_cents
+          END
+        )
+        FROM transactions
+        WHERE transactions.account_id = accounts.id
+      ), 0)
+    )
+    WHERE institution = 'Trade Republic'
+    `
+  ).run();
 }
 
 function seedDefaultMarketData(): void {
