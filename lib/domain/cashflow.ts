@@ -4,6 +4,7 @@ export type CashflowTransaction = {
   category: string | null;
   direction: 'inflow' | 'outflow';
   amountCents: number;
+  isExcludedFromCashflow?: boolean;
 };
 
 export type MonthlyCashflow = {
@@ -66,7 +67,7 @@ export function computeCashflowSummary(
   for (const tx of transactions) {
     const month = tx.bookedAt.slice(0, 7);
     const category = tx.category || 'Non classe';
-    const isIgnored = IGNORED_CATEGORIES.has(category);
+    const isIgnored = IGNORED_CATEGORIES.has(category) || tx.isExcludedFromCashflow === true;
 
     if (category === 'Non classe') {
       uncategorizedCount += 1;

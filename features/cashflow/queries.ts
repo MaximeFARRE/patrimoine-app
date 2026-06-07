@@ -13,6 +13,7 @@ type DBTransactionRow = {
   category: string | null;
   direction: 'inflow' | 'outflow';
   amount_cents: number;
+  is_excluded_from_cashflow: number;
 };
 
 export function getCashflowData(
@@ -27,7 +28,7 @@ export function getCashflowData(
   const rows = db
     .prepare(
       `
-      SELECT booked_at, label, category, direction, amount_cents
+      SELECT booked_at, label, category, direction, amount_cents, is_excluded_from_cashflow
       FROM transactions
       ${personWhere}
       ORDER BY booked_at ASC
@@ -41,6 +42,7 @@ export function getCashflowData(
     category: row.category,
     direction: row.direction,
     amountCents: row.amount_cents,
+    isExcludedFromCashflow: Boolean(row.is_excluded_from_cashflow),
   }));
 
   // Find the last transaction month as anchor, default to current month
