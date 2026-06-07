@@ -163,6 +163,7 @@ export function getProjectionsPageData(
       accounts.id,
       accounts.name,
       accounts.account_type,
+      accounts.cash_balance_cents,
       (accounts.opening_balance_cents + COALESCE(SUM(
         CASE transactions.direction
           WHEN 'inflow' THEN transactions.amount_cents
@@ -180,6 +181,7 @@ export function getProjectionsPageData(
     id: number;
     name: string;
     account_type: string;
+    cash_balance_cents: number | null;
     balance_cents: number;
   }[];
 
@@ -194,22 +196,28 @@ export function getProjectionsPageData(
 
   for (const acct of accountBalances) {
     const val = acct.balance_cents / 100.0; // convert to Euros
+    const cashVal = acct.cash_balance_cents ? acct.cash_balance_cents / 100.0 : 0;
+
+    if (acct.account_type === 'checking' || acct.account_type === 'savings') {
+      currentCash += val;
+      continue;
+    }
+
+    const investedVal = val - cashVal;
+    currentCash += cashVal;
+
     switch (acct.account_type) {
-      case 'checking':
-      case 'savings':
-        currentCash += val;
-        break;
       case 'brokerage':
-        currentEquity += val;
+        currentEquity += investedVal;
         break;
       case 'real_estate':
-        currentRealEstate += val;
+        currentRealEstate += investedVal;
         break;
       case 'private_equity':
-        currentPE += val;
+        currentPE += investedVal;
         break;
       case 'business':
-        currentBusiness += val;
+        currentBusiness += investedVal;
         break;
       case 'loan':
         // Loan balances are typically stored as negative numbers

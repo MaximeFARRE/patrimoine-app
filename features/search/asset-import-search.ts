@@ -82,6 +82,6 @@ export function searchImports(
     type: 'import',
     label: row.original_filename ?? row.source,
     description: `${row.source} · ${row.row_count} lignes · ${row.status}`,
-    href: scopedHref('/donnees', scopeValue),
+    href: scopedHref('/parametres', scopeValue, { tab: 'donnees' }),
   }));
 }

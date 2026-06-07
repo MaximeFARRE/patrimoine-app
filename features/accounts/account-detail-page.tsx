@@ -411,6 +411,28 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
                   {formatEuros(account.openingBalanceCents)}
                 </dd>
               </div>
+              {account.cashBalanceCents !== null && (
+                <>
+                  <div className="flex justify-between border-b border-slate-50 pb-2">
+                    <dt className="text-slate-400 font-medium">Poche espèces (liquidités)</dt>
+                    <dd className="font-semibold text-slate-700">
+                      {formatEuros(account.cashBalanceCents)}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between border-b border-slate-50 pb-2">
+                    <dt className="text-slate-400 font-medium">Part investie (titres / actifs)</dt>
+                    <dd className="font-semibold text-slate-700">
+                      {formatEuros(account.balanceCents - account.cashBalanceCents)}
+                    </dd>
+                  </div>
+                </>
+              )}
+              {account.interestRateAnnual !== null && (
+                <div className="flex justify-between border-b border-slate-50 pb-2">
+                  <dt className="text-slate-400 font-medium">Taux d&apos;intérêt annuel</dt>
+                  <dd className="font-semibold text-slate-700">{account.interestRateAnnual}%</dd>
+                </div>
+              )}
               <div className="flex justify-between">
                 <dt className="text-slate-400 font-medium">Identifiant du compte</dt>
                 <dd className="font-mono text-xs font-semibold text-slate-500">ID #{account.id}</dd>

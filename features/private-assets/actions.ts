@@ -15,7 +15,9 @@ const createAssetSchema = z.object({
   assetType: z.enum(['real_estate', 'company', 'private_equity']),
   currency: z.string().min(1).default('EUR'),
   ownerNote: z.string().optional(),
+  provider: z.string().optional(),
   initialValuationCents: z.number().int().min(0, 'Le montant doit être positif.'),
+  initialTotalInvestmentCents: z.number().int().min(0, 'Le montant doit être positif.').optional(),
   initialValuationDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date invalide (format AAAA-MM-JJ).'),
@@ -28,6 +30,9 @@ const updateAssetSchema = z.object({
   assetType: z.enum(['real_estate', 'company', 'private_equity']),
   currency: z.string().min(1).default('EUR'),
   ownerNote: z.string().optional(),
+  provider: z.string().optional(),
+  initialTotalInvestmentCents: z.number().int().min(0, 'Le montant doit être positif.').optional(),
+  initialValuationCents: z.number().int().min(0, 'Le montant doit être positif.').optional(),
   owners: z.array(ownerInputSchema),
 });
 
@@ -58,16 +63,20 @@ export async function createPrivateAssetAction(input: z.infer<typeof createAsset
   const db = getDb();
 
   db.transaction(() => {
+    const initialTotalInvestment = data.initialTotalInvestmentCents ?? data.initialValuationCents;
+
     // 1. Insert asset
     const assetStmt = db.prepare(`
-      INSERT INTO private_assets (name, asset_type, currency, owner_note)
-      VALUES (?, ?, ?, ?)
+      INSERT INTO private_assets (name, asset_type, currency, owner_note, provider, initial_total_investment_cents)
+      VALUES (?, ?, ?, ?, ?, ?)
     `);
     const runResult = assetStmt.run(
       data.name,
       data.assetType,
       data.currency,
-      data.ownerNote || null
+      data.ownerNote || null,
+      data.provider || null,
+      initialTotalInvestment
     );
     const assetId = Number(runResult.lastInsertRowid);
 
@@ -115,10 +124,42 @@ export async function updatePrivateAssetAction(input: z.infer<typeof updateAsset
     // 1. Update asset details
     const assetStmt = db.prepare(`
       UPDATE private_assets
-      SET name = ?, asset_type = ?, currency = ?, owner_note = ?
+      SET name = ?, asset_type = ?, currency = ?, owner_note = ?, provider = ?, initial_total_investment_cents = ?
       WHERE id = ?
     `);
-    assetStmt.run(data.name, data.assetType, data.currency, data.ownerNote || null, data.id);
+    assetStmt.run(
+      data.name,
+      data.assetType,
+      data.currency,
+      data.ownerNote || null,
+      data.provider || null,
+      data.initialTotalInvestmentCents ?? null,
+      data.id
+    );
+
+    // 1.5 Update initial valuation if provided
+    if (data.initialValuationCents !== undefined) {
+      const oldestValuation = db
+        .prepare(
+          `
+        SELECT id FROM private_asset_valuations
+        WHERE asset_id = ?
+        ORDER BY valuation_date ASC, id ASC
+        LIMIT 1
+      `
+        )
+        .get(data.id) as { id: number } | undefined;
+
+      if (oldestValuation) {
+        db.prepare(
+          `
+          UPDATE private_asset_valuations
+          SET value_cents = ?
+          WHERE id = ?
+        `
+        ).run(data.initialValuationCents, oldestValuation.id);
+      }
+    }
 
     // 2. Delete old owners
     db.prepare('DELETE FROM private_asset_owners WHERE asset_id = ?').run(data.id);

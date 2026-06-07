@@ -23,7 +23,24 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json(importTrCsv(csv, mappings, file.name));
+    const customAssetsStr = formData.get('customAssets');
+    let customAssets: Record<string, { symbol: string; name: string; currency: string }> = {};
+    if (typeof customAssetsStr === 'string') {
+      try {
+        customAssets = JSON.parse(customAssetsStr) as Record<
+          string,
+          { symbol: string; name: string; currency: string }
+        >;
+      } catch {
+        // Fallback
+      }
+    }
+
+    const personIdValue = formData.get('personId');
+    const personId =
+      typeof personIdValue === 'string' && personIdValue.length > 0 ? Number(personIdValue) : null;
+
+    return NextResponse.json(importTrCsv(csv, mappings, file.name, { personId, customAssets }));
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Import impossible' },

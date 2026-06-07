@@ -9,6 +9,7 @@ export function AddAccountButton({ personId }: { personId: number | null }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [accountType, setAccountType] = useState('checking');
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -66,6 +67,8 @@ export function AddAccountButton({ personId }: { personId: number | null }) {
               id="accountType"
               name="accountType"
               required
+              value={accountType}
+              onChange={(e) => setAccountType(e.target.value)}
               className="mt-1 block w-full h-10 rounded-md border border-slate-200 px-3 text-sm outline-none transition focus:border-slate-950 bg-white"
             >
               <option value="checking">Compte courant</option>
@@ -104,6 +107,48 @@ export function AddAccountButton({ personId }: { personId: number | null }) {
               className="mt-1 block w-full h-10 rounded-md border border-slate-200 px-3 text-sm outline-none transition focus:border-slate-950"
             />
           </div>
+
+          {['brokerage', 'real_estate', 'private_equity', 'business'].includes(accountType) && (
+            <div>
+              <label htmlFor="cashBalance" className="block text-sm font-medium text-slate-700">
+                Poche espèces / Liquidités (en €)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                id="cashBalance"
+                name="cashBalance"
+                className="mt-1 block w-full h-10 rounded-md border border-slate-200 px-3 text-sm outline-none transition focus:border-slate-950"
+                placeholder="Ex: 1500.00 (optionnel)"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                Partie liquide de ce compte d&apos;investissement, comptabilisée dans vos liquidités
+                globales.
+              </p>
+            </div>
+          )}
+
+          {accountType !== 'loan' && (
+            <div>
+              <label
+                htmlFor="interestRateAnnual"
+                className="block text-sm font-medium text-slate-700"
+              >
+                Taux d&apos;intérêt annuel (%)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                id="interestRateAnnual"
+                name="interestRateAnnual"
+                className="mt-1 block w-full h-10 rounded-md border border-slate-200 px-3 text-sm outline-none transition focus:border-slate-950"
+                placeholder="Ex: 3.0 pour 3 % (optionnel)"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                Taux de rémunération annuel appliqué aux liquidités de ce compte.
+              </p>
+            </div>
+          )}
 
           <div>
             <label htmlFor="currency" className="block text-sm font-medium text-slate-700">

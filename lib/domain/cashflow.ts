@@ -4,6 +4,7 @@ export type CashflowTransaction = {
   category: string | null;
   direction: 'inflow' | 'outflow';
   amountCents: number;
+  isExcludedFromCashflow?: boolean;
 };
 
 export type MonthlyCashflow = {
@@ -35,6 +36,7 @@ export type CashflowSummary = {
 };
 
 const IGNORED_CATEGORIES = new Set(['Epargne', 'Flux financiers']);
+const PASSIVE_INCOME_CATEGORIES = new Set(['Revenus passifs', 'Dividendes', 'Intérêts']);
 
 export function computeCashflowSummary(
   transactions: CashflowTransaction[],
@@ -66,7 +68,7 @@ export function computeCashflowSummary(
   for (const tx of transactions) {
     const month = tx.bookedAt.slice(0, 7);
     const category = tx.category || 'Non classe';
-    const isIgnored = IGNORED_CATEGORIES.has(category);
+    const isIgnored = IGNORED_CATEGORIES.has(category) || tx.isExcludedFromCashflow === true;
 
     if (category === 'Non classe') {
       uncategorizedCount += 1;
@@ -77,7 +79,7 @@ export function computeCashflowSummary(
       if (!isIgnored) {
         if (tx.direction === 'inflow') {
           current.income += tx.amountCents;
-          if (category === 'Revenus passifs') {
+          if (PASSIVE_INCOME_CATEGORIES.has(category)) {
             current.passive += tx.amountCents;
           }
         } else {

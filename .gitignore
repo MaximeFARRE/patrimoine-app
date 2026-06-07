@@ -41,6 +41,7 @@ data/*.db-wal
 data/*.db-shm
 data/backups/
 data/imports/
+all_events.json
 
 # vercel
 .vercel

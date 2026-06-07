@@ -118,6 +118,84 @@ describe('portfolio domain calculation engine', () => {
       expect(pos.fxGainTargetCents).toBe(0);
     });
 
+    it('adjusts imported quantities for stock splits while keeping historical cost unchanged', () => {
+      const transactions: PortfolioTransaction[] = [
+        {
+          id: 1,
+          accountId: 1,
+          personId: 1,
+          bookedAt: '2024-01-02',
+          label: 'Achat action avant split',
+          category: 'Investissement',
+          direction: 'outflow',
+          amountCents: 20000,
+          transactionType: 'ACHAT',
+          assetId: 2,
+          quantity: 1,
+          unitPriceCents: 20000,
+          feesCents: 0,
+        },
+      ];
+
+      const prices: Price[] = [
+        { assetId: 2, date: '2026-01-30', priceCents: 4500, currency: 'EUR' },
+      ];
+
+      const result = computePortfolioPositions(
+        transactions,
+        assets,
+        prices,
+        fxRates,
+        'EUR',
+        [],
+        [{ assetId: 2, date: '2025-01-01', ratio: 5 }]
+      );
+
+      expect(result.positions).toHaveLength(1);
+      expect(result.positions[0].quantity).toBe(5);
+      expect(result.positions[0].totalCostTargetCents).toBe(20000);
+      expect(result.positions[0].pruTargetCents).toBe(4000);
+      expect(result.positions[0].totalValuationTargetCents).toBe(22500);
+    });
+
+    it('does not apply market splits when imported quantities already match current pricing', () => {
+      const transactions: PortfolioTransaction[] = [
+        {
+          id: 1,
+          accountId: 1,
+          personId: 1,
+          bookedAt: '2025-01-02',
+          label: 'Achat action deja ajustee',
+          category: 'Investissement',
+          direction: 'outflow',
+          amountCents: 1200,
+          transactionType: 'ACHAT',
+          assetId: 2,
+          quantity: 1,
+          unitPriceCents: 1200,
+          feesCents: 0,
+        },
+      ];
+
+      const prices: Price[] = [
+        { assetId: 2, date: '2026-01-30', priceCents: 1000, currency: 'EUR' },
+      ];
+
+      const result = computePortfolioPositions(
+        transactions,
+        assets,
+        prices,
+        fxRates,
+        'EUR',
+        [],
+        [{ assetId: 2, date: '2025-06-01', ratio: 3 }]
+      );
+
+      expect(result.positions).toHaveLength(1);
+      expect(result.positions[0].quantity).toBe(1);
+      expect(result.positions[0].totalValuationTargetCents).toBe(1000);
+    });
+
     it('handles partial selling and resets position correctly', () => {
       const transactions: PortfolioTransaction[] = [
         {
@@ -361,6 +439,78 @@ describe('portfolio domain calculation engine', () => {
       expect(pos.totalValuationTargetCents).toBe(50000); // 10 * 5000
       expect(pos.isValuationCalculable).toBe(true);
       expect(pos.isPriceStale).toBe(true);
+    });
+
+    it('calculates separate positions for same asset on different accounts', () => {
+      const transactions: PortfolioTransaction[] = [
+        {
+          id: 1,
+          accountId: 1,
+          personId: 1,
+          bookedAt: '2026-01-02',
+          label: 'Achat CW8 - PEA',
+          category: 'Investissement',
+          direction: 'outflow',
+          amountCents: 40000,
+          transactionType: 'ACHAT',
+          assetId: 2,
+          quantity: 10,
+          unitPriceCents: 4000,
+          feesCents: 0,
+        },
+        {
+          id: 2,
+          accountId: 2,
+          personId: 1,
+          bookedAt: '2026-01-05',
+          label: 'Achat CW8 - CTO',
+          category: 'Investissement',
+          direction: 'outflow',
+          amountCents: 45000,
+          transactionType: 'ACHAT',
+          assetId: 2,
+          quantity: 10,
+          unitPriceCents: 4500,
+          feesCents: 0,
+        },
+      ];
+
+      const prices: Price[] = [
+        { assetId: 2, date: '2026-01-30', priceCents: 5000, currency: 'EUR' },
+      ];
+
+      const accountsList = [
+        { id: 1, name: 'PEA Alice' },
+        { id: 2, name: 'CTO Alice' },
+      ];
+
+      const result = computePortfolioPositions(
+        transactions,
+        assets,
+        prices,
+        fxRates,
+        'EUR',
+        accountsList
+      );
+
+      expect(result.positions).toHaveLength(2);
+
+      const posPea = result.positions.find((p) => p.accountId === 1);
+      const posCto = result.positions.find((p) => p.accountId === 2);
+
+      expect(posPea).toBeDefined();
+      expect(posPea!.symbol).toBe('CW8');
+      expect(posPea!.accountName).toBe('PEA Alice');
+      expect(posPea!.quantity).toBe(10);
+      expect(posPea!.totalCostTargetCents).toBe(40000);
+      expect(posPea!.totalValuationTargetCents).toBe(50000);
+
+      expect(posCto).toBeDefined();
+      expect(posCto!.symbol).toBe('CW8');
+      expect(posCto!.accountName).toBe('CTO Alice');
+      expect(posCto!.quantity).toBe(10);
+      expect(posCto!.totalCostTargetCents).toBe(45000);
+      expect(posCto!.totalValuationTargetCents).toBe(50000);
     });
   });
 });

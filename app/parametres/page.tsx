@@ -1,6 +1,6 @@
 import { AppShell } from '@/components/app-shell';
 import { getPeoplePageData } from '@/features/people/queries';
-import { PeoplePage } from '@/features/people/people-page';
+import { SettingsPage } from '@/features/settings/settings-page';
 import { getScopeSelectorData } from '@/features/scope/queries';
 
 export const dynamic = 'force-dynamic';
@@ -8,17 +8,25 @@ export const dynamic = 'force-dynamic';
 type PageProps = {
   searchParams: Promise<{
     scope?: string;
+    tab?: string;
   }>;
 };
 
 export default async function Page({ searchParams }: PageProps) {
   const resolvedSearchParams = await searchParams;
   const scopeData = getScopeSelectorData(resolvedSearchParams.scope);
-  const data = getPeoplePageData();
+  const peopleData = getPeoplePageData();
+
+  const tab = resolvedSearchParams.tab ?? 'membres';
 
   return (
-    <AppShell activeHref="/personnes" scopeData={scopeData}>
-      <PeoplePage people={data.people} />
+    <AppShell activeHref="/parametres" scopeData={scopeData}>
+      <SettingsPage
+        tab={tab}
+        scope={scopeData.activeScope}
+        scopeValue={scopeData.activeValue}
+        people={peopleData.people}
+      />
     </AppShell>
   );
 }

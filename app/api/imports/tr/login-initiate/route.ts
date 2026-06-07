@@ -19,7 +19,10 @@ export async function POST(request: Request) {
 
     const res = await initiateTrLogin(phone, pin, wafToken);
     if (!res.success) {
-      return NextResponse.json({ success: false, error: res.error }, { status: 400 });
+      return NextResponse.json(
+        { success: false, reason: res.reason, error: res.error },
+        { status: 400 }
+      );
     }
 
     return NextResponse.json({
@@ -31,6 +34,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
+        reason: 'bridge_failed',
         error: error instanceof Error ? error.message : 'Erreur initiation login',
       },
       { status: 500 }

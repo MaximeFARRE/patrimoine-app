@@ -20,6 +20,7 @@ import {
   TrendingDown,
   Landmark,
   Plus,
+  Pencil,
   Trash2,
   DollarSign,
   Wallet,
@@ -35,12 +36,15 @@ import { ChartFrame, StableResponsiveContainer } from '@/components/chart-frame'
 import { ConfirmDialog } from '@/components/dialog';
 import { formatEuros, formatPercent, formatSignedEuros } from '../../lib/domain/format';
 import type { DataQualitySummary } from '../../lib/domain/data-quality';
+import { getAssetDisplayLabel } from '../../lib/domain/portfolio';
 import {
   createAssetAction,
   createPortfolioTransactionAction,
+  updatePortfolioTransactionAction,
   deletePortfolioTransactionAction,
   createPriceAction,
   createFxRateAction,
+  updateAssetMarketDataAction,
 } from './actions';
 import { type PortfolioPageData } from './queries';
 
@@ -51,6 +55,16 @@ function formatCurrency(cents: number, currency: string): string {
     currency: currency,
     maximumFractionDigits: 2,
   }).format(cents / 100);
+}
+
+// Helper to format quantities of assets with reasonable decimals
+function formatQuantity(qty: number, assetType: string): string {
+  const isStockOrEtf = assetType === 'action' || assetType === 'etf';
+  const maxDecimals = isStockOrEtf ? 4 : 6;
+  return new Intl.NumberFormat('fr-FR', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: maxDecimals,
+  }).format(qty);
 }
 
 // Chart Colors
@@ -85,15 +99,62 @@ export function PortfolioPage({
     id: number;
     label: string;
   } | null>(null);
+  const [transactionToEdit, setTransactionToEdit] = useState<
+    PortfolioPageData['transactions'][number] | null
+  >(null);
+
+  // Sorting state for Positions
+  const [sortField, setSortField] = useState<'valuation' | 'account' | 'asset' | 'quantity'>(
+    'valuation'
+  );
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
 
   useEffect(() => {
     const handle = setTimeout(() => setIsMounted(true), 0);
     return () => clearTimeout(handle);
   }, []);
 
-  const { summary, assets, accounts, transactions, prices, fxRates, analytics } = initialData;
+  const { summary, incomeSummary, assets, accounts, transactions, prices, fxRates, analytics } =
+    initialData;
 
   const portfolioQualityIssues = dataQuality.issues.filter((issue) => issue.scope === 'portfolio');
+
+  const handleSort = (field: 'valuation' | 'account' | 'asset' | 'quantity') => {
+    if (sortField === field) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection(field === 'valuation' || field === 'quantity' ? 'desc' : 'asc');
+    }
+  };
+
+  const sortedPositions = React.useMemo(() => {
+    const activePos = summary.positions.filter((p) => p.quantity > 0);
+    return [...activePos].sort((a, b) => {
+      let valA: string | number = 0;
+      let valB: string | number = 0;
+
+      if (sortField === 'valuation') {
+        valA = a.totalValuationTargetCents ?? 0;
+        valB = b.totalValuationTargetCents ?? 0;
+      } else if (sortField === 'account') {
+        valA = a.accountName ?? '';
+        valB = b.accountName ?? '';
+      } else if (sortField === 'asset') {
+        valA = a.symbol ?? '';
+        valB = b.symbol ?? '';
+      } else if (sortField === 'quantity') {
+        valA = a.quantity ?? 0;
+        valB = b.quantity ?? 0;
+      }
+
+      if (typeof valA === 'string' && typeof valB === 'string') {
+        return sortDirection === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+      } else {
+        return sortDirection === 'asc' ? (valA > valB ? 1 : -1) : valB > valA ? 1 : -1;
+      }
+    });
+  }, [summary.positions, sortField, sortDirection]);
 
   // Handle server actions with transitions
   const handleFormSubmit = (action: (formData: FormData) => Promise<void>, successText: string) => {
@@ -135,6 +196,24 @@ export function PortfolioPage({
     });
   };
 
+  const handleEditTransactionSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    const formData = new FormData(e.currentTarget);
+
+    startTransition(async () => {
+      try {
+        await updatePortfolioTransactionAction(formData);
+        setTransactionToEdit(null);
+        setSuccessMessage('Opération corrigée avec succès.');
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : "Impossible de corriger l'opération.");
+      }
+    });
+  };
+
   // Convert chart data
   const chartDataByType = summary.allocationByType.map((item) => ({
     name: item.type.toUpperCase(),
@@ -143,10 +222,30 @@ export function PortfolioPage({
   }));
 
   const chartDataByAsset = summary.allocationByAsset.map((item) => ({
-    name: item.symbol,
+    name: item.label,
     value: item.valueCents / 100,
     percentage: item.percentage,
   }));
+
+  const formatAssetOptionLabel = (asset: { symbol: string; name: string; currency: string }) => {
+    const label = getAssetDisplayLabel(asset);
+    return `${label} (${asset.currency})`;
+  };
+
+  const formatPortfolioTransactionLabel = (tx: {
+    label: string;
+    assetSymbol: string;
+    assetName: string;
+  }) => {
+    const displayLabel = getAssetDisplayLabel({
+      symbol: tx.assetSymbol,
+      name: tx.assetName,
+    });
+
+    return tx.assetSymbol === displayLabel
+      ? tx.label
+      : tx.label.split(tx.assetSymbol).join(displayLabel);
+  };
 
   return (
     <div className="px-5 py-5 lg:px-8 lg:py-7">
@@ -241,7 +340,7 @@ export function PortfolioPage({
       {activeTab === 'synthese' && (
         <div className="space-y-6">
           {/* KPI Cards */}
-          <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
             <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
               <div className="flex items-center justify-between text-slate-500">
                 <span className="text-sm font-medium">Valeur actuelle</span>
@@ -314,13 +413,24 @@ export function PortfolioPage({
 
             <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
               <div className="flex items-center justify-between text-slate-500">
-                <span className="text-sm font-medium">Dividendes Reçus</span>
+                <span className="text-sm font-medium">Dividendes reçus</span>
                 <Sparkles className="size-4 text-amber-500" />
               </div>
               <div className="mt-2 text-2xl font-bold text-slate-950">
-                {formatEuros(summary.totalDividendsCents)}
+                {formatEuros(incomeSummary.dividendsCents)}
               </div>
-              <div className="mt-1 text-xs text-slate-500">Revenus passifs cumulés perçus</div>
+              <div className="mt-1 text-xs text-slate-500">Revenus des actions, ETF et titres</div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
+              <div className="flex items-center justify-between text-slate-500">
+                <span className="text-sm font-medium">Intérêts espèces</span>
+                <DollarSign className="size-4 text-emerald-600" />
+              </div>
+              <div className="mt-2 text-2xl font-bold text-slate-950">
+                {formatEuros(incomeSummary.interestCents)}
+              </div>
+              <div className="mt-1 text-xs text-slate-500">Revenus des liquidités rémunérées</div>
             </div>
           </section>
 
@@ -661,120 +771,156 @@ export function PortfolioPage({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-                    <th className="px-5 py-3">Actif</th>
+                    <th
+                      className="px-5 py-3 cursor-pointer select-none hover:bg-slate-100/80 transition"
+                      onClick={() => handleSort('asset')}
+                    >
+                      <div className="flex items-center gap-1">
+                        Actif {sortField === 'asset' && (sortDirection === 'asc' ? '▲' : '▼')}
+                      </div>
+                    </th>
+                    <th
+                      className="px-5 py-3 cursor-pointer select-none hover:bg-slate-100/80 transition"
+                      onClick={() => handleSort('account')}
+                    >
+                      <div className="flex items-center gap-1">
+                        Compte {sortField === 'account' && (sortDirection === 'asc' ? '▲' : '▼')}
+                      </div>
+                    </th>
                     <th className="px-5 py-3">Type</th>
-                    <th className="px-5 py-3 text-right">Quantité</th>
+                    <th
+                      className="px-5 py-3 text-right cursor-pointer select-none hover:bg-slate-100/80 transition"
+                      onClick={() => handleSort('quantity')}
+                    >
+                      <div className="flex items-center justify-end gap-1">
+                        Quantité {sortField === 'quantity' && (sortDirection === 'asc' ? '▲' : '▼')}
+                      </div>
+                    </th>
                     <th className="px-5 py-3 text-right">PRU (Devise / EUR)</th>
                     <th className="px-5 py-3 text-right">Dernier cours</th>
-                    <th className="px-5 py-3 text-right">Valeur actuelle (EUR)</th>
+                    <th
+                      className="px-5 py-3 text-right cursor-pointer select-none hover:bg-slate-100/80 transition"
+                      onClick={() => handleSort('valuation')}
+                    >
+                      <div className="flex items-center justify-end gap-1">
+                        Valeur actuelle (EUR){' '}
+                        {sortField === 'valuation' && (sortDirection === 'asc' ? '▲' : '▼')}
+                      </div>
+                    </th>
                     <th className="px-5 py-3 text-right">Plus-value latente (EUR)</th>
                     <th className="px-5 py-3 text-right">Effet change</th>
                     <th className="px-5 py-3 text-right">Dividendes</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
-                  {summary.positions
-                    .filter((p) => p.quantity > 0)
-                    .map((pos) => {
-                      const isProfit =
-                        pos.totalGainTargetCents !== null && pos.totalGainTargetCents >= 0;
-                      return (
-                        <tr key={pos.assetId} className="hover:bg-slate-50 transition">
-                          <td className="px-5 py-3.5">
-                            <div className="flex items-center gap-2">
-                              <span className="font-semibold text-slate-900">{pos.symbol}</span>
-                              {!pos.isValuationCalculable && (
-                                <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 whitespace-nowrap">
-                                  Non calculable
+                  {sortedPositions.map((pos) => {
+                    const isProfit =
+                      pos.totalGainTargetCents !== null && pos.totalGainTargetCents >= 0;
+                    return (
+                      <tr
+                        key={`${pos.assetId}-${pos.accountId}`}
+                        className="hover:bg-slate-50 transition"
+                      >
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-slate-900">
+                              {getAssetDisplayLabel(pos)}
+                            </span>
+                            {!pos.isValuationCalculable && (
+                              <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 whitespace-nowrap">
+                                Non calculable
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-slate-500">{pos.name}</div>
+                        </td>
+                        <td className="px-5 py-3.5 text-xs text-slate-600 font-medium whitespace-nowrap">
+                          {pos.accountName || '—'}
+                        </td>
+                        <td className="px-5 py-3.5 text-xs font-medium text-slate-600 capitalize">
+                          {pos.assetType.replace('_', ' ')}
+                        </td>
+                        <td className="px-5 py-3.5 text-right font-medium text-slate-700">
+                          {formatQuantity(pos.quantity, pos.assetType)}
+                        </td>
+                        <td className="px-5 py-3.5 text-right text-slate-700">
+                          <div>{formatCurrency(pos.pruNativeCents, pos.currency)}</div>
+                          <div className="text-xs text-slate-400">
+                            ({formatEuros(pos.pruTargetCents)})
+                          </div>
+                        </td>
+                        <td className="px-5 py-3.5 text-right text-slate-700 font-medium">
+                          {pos.isPriceMissing ? (
+                            <span className="text-rose-600 text-xs font-semibold whitespace-nowrap">
+                              Prix manquant
+                            </span>
+                          ) : (
+                            <div className="inline-flex flex-col items-end">
+                              <span>{formatCurrency(pos.latestPriceCents, pos.currency)}</span>
+                              {pos.isPriceStale && (
+                                <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-100 rounded px-1 mt-0.5 whitespace-nowrap">
+                                  ⚠️ Ancien
                                 </span>
                               )}
                             </div>
-                            <div className="text-xs text-slate-500">{pos.name}</div>
-                          </td>
-                          <td className="px-5 py-3.5 text-xs font-medium text-slate-600 capitalize">
-                            {pos.assetType.replace('_', ' ')}
-                          </td>
-                          <td className="px-5 py-3.5 text-right font-medium text-slate-700">
-                            {pos.quantity}
-                          </td>
-                          <td className="px-5 py-3.5 text-right text-slate-700">
-                            <div>{formatCurrency(pos.pruNativeCents, pos.currency)}</div>
-                            <div className="text-xs text-slate-400">
-                              ({formatEuros(pos.pruTargetCents)})
-                            </div>
-                          </td>
-                          <td className="px-5 py-3.5 text-right text-slate-700 font-medium">
-                            {pos.isPriceMissing ? (
-                              <span className="text-rose-600 text-xs font-semibold whitespace-nowrap">
-                                Prix manquant
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5 text-right font-semibold text-slate-900">
+                          {pos.totalValuationTargetCents !== null
+                            ? formatEuros(pos.totalValuationTargetCents)
+                            : '--'}
+                        </td>
+                        <td className="px-5 py-3.5 text-right">
+                          {pos.totalGainTargetCents !== null && pos.totalGainPercent !== null ? (
+                            <>
+                              <span
+                                className={`font-semibold ${
+                                  isProfit ? 'text-emerald-600' : 'text-rose-600'
+                                }`}
+                              >
+                                {formatSignedEuros(pos.totalGainTargetCents)}
                               </span>
-                            ) : (
-                              <div className="inline-flex flex-col items-end">
-                                <span>{formatCurrency(pos.latestPriceCents, pos.currency)}</span>
-                                {pos.isPriceStale && (
-                                  <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-100 rounded px-1 mt-0.5 whitespace-nowrap">
-                                    ⚠️ Ancien
-                                  </span>
-                                )}
+                              <div
+                                className={`text-xs ${
+                                  isProfit ? 'text-emerald-600' : 'text-rose-600'
+                                }`}
+                              >
+                                ({isProfit ? '+' : ''}
+                                {formatPercent(pos.totalGainPercent)})
                               </div>
-                            )}
-                          </td>
-                          <td className="px-5 py-3.5 text-right font-semibold text-slate-900">
-                            {pos.totalValuationTargetCents !== null
-                              ? formatEuros(pos.totalValuationTargetCents)
-                              : '--'}
-                          </td>
-                          <td className="px-5 py-3.5 text-right">
-                            {pos.totalGainTargetCents !== null && pos.totalGainPercent !== null ? (
-                              <>
-                                <span
-                                  className={`font-semibold ${
-                                    isProfit ? 'text-emerald-600' : 'text-rose-600'
-                                  }`}
-                                >
-                                  {formatSignedEuros(pos.totalGainTargetCents)}
-                                </span>
-                                <div
-                                  className={`text-xs ${
-                                    isProfit ? 'text-emerald-600' : 'text-rose-600'
-                                  }`}
-                                >
-                                  ({isProfit ? '+' : ''}
-                                  {formatPercent(pos.totalGainPercent)})
-                                </div>
-                              </>
-                            ) : (
-                              <span className="text-slate-400">--</span>
-                            )}
-                          </td>
-                          <td
-                            className={`px-5 py-3.5 text-right text-xs font-medium ${
-                              pos.fxGainTargetCents !== null
-                                ? pos.fxGainTargetCents >= 0
-                                  ? 'text-emerald-600'
-                                  : 'text-rose-600'
-                                : 'text-slate-400'
-                            }`}
-                          >
-                            {pos.fxGainTargetCents !== null
-                              ? formatSignedEuros(pos.fxGainTargetCents)
-                              : '--'}
-                          </td>
-                          <td className="px-5 py-3.5 text-right text-slate-700">
-                            {pos.totalDividendsTargetCents > 0 ? (
-                              <div className="font-semibold text-amber-600">
-                                {formatEuros(pos.totalDividendsTargetCents)}
-                              </div>
-                            ) : (
-                              <span className="text-slate-400">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  {summary.positions.filter((p) => p.quantity > 0).length === 0 && (
+                            </>
+                          ) : (
+                            <span className="text-slate-400">--</span>
+                          )}
+                        </td>
+                        <td
+                          className={`px-5 py-3.5 text-right text-xs font-medium ${
+                            pos.fxGainTargetCents !== null
+                              ? pos.fxGainTargetCents >= 0
+                                ? 'text-emerald-600'
+                                : 'text-rose-600'
+                              : 'text-slate-400'
+                          }`}
+                        >
+                          {pos.fxGainTargetCents !== null
+                            ? formatSignedEuros(pos.fxGainTargetCents)
+                            : '--'}
+                        </td>
+                        <td className="px-5 py-3.5 text-right">
+                          {pos.totalDividendsTargetCents > 0 ? (
+                            <span className="font-semibold text-emerald-600">
+                              {formatEuros(pos.totalDividendsTargetCents)}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {sortedPositions.length === 0 && (
                     <tr>
-                      <td colSpan={9} className="px-5 py-8 text-center text-slate-400 text-sm">
+                      <td colSpan={10} className="px-5 py-8 text-center text-slate-400 text-sm">
                         Aucune position ouverte actuellement. Enregistrez des achats dans
                         l&apos;onglet Opérations.
                       </td>
@@ -939,7 +1085,7 @@ export function PortfolioPage({
                     >
                       {assets.map((as) => (
                         <option key={as.id} value={as.id}>
-                          {as.symbol} - {as.name} ({as.currency})
+                          {formatAssetOptionLabel(as)}
                         </option>
                       ))}
                     </select>
@@ -1032,6 +1178,167 @@ export function PortfolioPage({
             <h3 className="bg-slate-50 px-5 py-3.5 text-sm font-semibold border-b border-slate-100 text-slate-950">
               Historique des Opérations
             </h3>
+            {transactionToEdit && (
+              <form
+                key={transactionToEdit.id}
+                onSubmit={handleEditTransactionSubmit}
+                className="border-b border-slate-100 bg-white p-5"
+              >
+                <input type="hidden" name="transactionId" value={transactionToEdit.id} />
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <h4 className="flex items-center gap-2 text-sm font-semibold text-slate-950">
+                    <Pencil className="size-4" />
+                    Corriger l&apos;opération
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => setTransactionToEdit(null)}
+                    className="h-8 rounded-md border border-slate-200 px-3 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
+                  >
+                    Annuler
+                  </button>
+                </div>
+                <div className="grid gap-3 md:grid-cols-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Compte
+                    </label>
+                    <select
+                      name="accountId"
+                      required
+                      defaultValue={transactionToEdit.accountId}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    >
+                      {accounts.map((ac) => (
+                        <option key={ac.id} value={ac.id}>
+                          {ac.name} ({ac.currency})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Date
+                    </label>
+                    <input
+                      type="date"
+                      name="bookedAt"
+                      required
+                      defaultValue={transactionToEdit.bookedAt}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Type
+                    </label>
+                    <select
+                      name="transactionType"
+                      required
+                      defaultValue={transactionToEdit.transactionType ?? ''}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    >
+                      <option value="ACHAT">ACHAT</option>
+                      <option value="VENTE">VENTE</option>
+                      <option value="DIVIDENDE">DIVIDENDE</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Actif
+                    </label>
+                    <select
+                      name="assetId"
+                      required
+                      defaultValue={transactionToEdit.assetId ?? ''}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    >
+                      {assets.map((as) => (
+                        <option key={as.id} value={as.id}>
+                          {formatAssetOptionLabel(as)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="mt-3 grid gap-3 md:grid-cols-5">
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Libellé
+                    </label>
+                    <input
+                      type="text"
+                      name="label"
+                      required
+                      defaultValue={transactionToEdit.label}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Quantité
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      name="quantity"
+                      defaultValue={transactionToEdit.quantity ?? ''}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Prix Unit.
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      name="unitPrice"
+                      defaultValue={
+                        transactionToEdit.unitPriceCents
+                          ? transactionToEdit.unitPriceCents / 100
+                          : ''
+                      }
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Frais
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      name="fees"
+                      defaultValue={transactionToEdit.feesCents / 100}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="mt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 uppercase">
+                      Montant Cash (EUR)
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      name="amount"
+                      required
+                      defaultValue={transactionToEdit.amountCents / 100}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={isPending}
+                    className="h-9 rounded-md bg-slate-950 px-4 text-sm font-medium text-white transition hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {isPending ? 'Correction...' : 'Enregistrer'}
+                  </button>
+                </div>
+              </form>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
@@ -1063,9 +1370,16 @@ export function PortfolioPage({
                           >
                             {tx.transactionType}
                           </span>
-                          <span className="font-semibold text-slate-800">{tx.assetSymbol}</span>
+                          <span className="font-semibold text-slate-800">
+                            {getAssetDisplayLabel({
+                              symbol: tx.assetSymbol,
+                              name: tx.assetName,
+                            })}
+                          </span>
                         </div>
-                        <div className="text-xs text-slate-500 mt-0.5">{tx.label}</div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          {formatPortfolioTransactionLabel(tx)}
+                        </div>
                       </td>
                       <td className="px-5 py-3 text-slate-600">{tx.accountName}</td>
                       <td className="px-5 py-3 text-right font-medium text-slate-700">
@@ -1082,13 +1396,24 @@ export function PortfolioPage({
                         {formatEuros(tx.amountCents)}
                       </td>
                       <td className="px-5 py-3 text-right">
-                        <button
-                          onClick={() => setTransactionToDelete({ id: tx.id, label: tx.label })}
-                          className="text-slate-400 hover:text-rose-600 transition p-1"
-                          type="button"
-                        >
-                          <Trash2 className="size-4" />
-                        </button>
+                        <div className="flex justify-end gap-1">
+                          <button
+                            onClick={() => setTransactionToEdit(tx)}
+                            className="text-slate-400 hover:text-slate-900 transition p-1"
+                            type="button"
+                            title="Corriger"
+                          >
+                            <Pencil className="size-4" />
+                          </button>
+                          <button
+                            onClick={() => setTransactionToDelete({ id: tx.id, label: tx.label })}
+                            className="text-slate-400 hover:text-rose-600 transition p-1"
+                            type="button"
+                            title="Supprimer"
+                          >
+                            <Trash2 className="size-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1142,7 +1467,7 @@ export function PortfolioPage({
                   >
                     {assets.map((as) => (
                       <option key={as.id} value={as.id}>
-                        {as.symbol} - {as.name} ({as.currency})
+                        {formatAssetOptionLabel(as)}
                       </option>
                     ))}
                   </select>
@@ -1180,6 +1505,60 @@ export function PortfolioPage({
                   className="w-full h-9 mt-2 rounded-md bg-slate-950 text-white font-medium text-sm transition hover:bg-slate-800 disabled:opacity-50"
                 >
                   {isPending ? 'Mise à jour...' : 'Renseigner le cours'}
+                </button>
+              </form>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="mb-4 text-base font-semibold text-slate-950 flex items-center gap-2">
+                <Activity className="size-4" />
+                Corriger le ticker Yahoo
+              </h3>
+              <form
+                onSubmit={handleFormSubmit(
+                  updateAssetMarketDataAction,
+                  'Ticker de marché mis à jour.'
+                )}
+                className="space-y-3"
+              >
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase">
+                    Actif financier
+                  </label>
+                  <select
+                    name="assetId"
+                    required
+                    className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                  >
+                    {assets.map((as) => (
+                      <option key={as.id} value={as.id}>
+                        {formatAssetOptionLabel(as)}
+                        {as.marketSymbol ? ` · ${as.marketSymbol}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase">
+                    Ticker Yahoo
+                  </label>
+                  <input
+                    type="text"
+                    name="marketSymbol"
+                    required
+                    placeholder="Ex: GOOGL, 1211.HK, MC.PA"
+                    className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-sm focus:border-slate-950 focus:outline-none"
+                  />
+                  <p className="mt-1 text-[10px] text-slate-400">
+                    Utilisé par la synchronisation automatique des cours.
+                  </p>
+                </div>
+                <button
+                  type="submit"
+                  disabled={isPending}
+                  className="w-full h-9 mt-2 rounded-md bg-slate-950 text-white font-medium text-sm transition hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {isPending ? 'Mise à jour...' : 'Enregistrer le ticker'}
                 </button>
               </form>
             </div>
@@ -1274,7 +1653,12 @@ export function PortfolioPage({
                     className="flex items-center justify-between px-4 py-2.5 text-sm hover:bg-slate-50 transition"
                   >
                     <div>
-                      <span className="font-semibold text-slate-800">{price.assetSymbol}</span>
+                      <span className="font-semibold text-slate-800">
+                        {getAssetDisplayLabel({
+                          symbol: price.assetSymbol,
+                          name: price.assetName,
+                        })}
+                      </span>
                       <span className="text-slate-400 text-xs ml-2">({price.date})</span>
                     </div>
                     <div className="font-medium text-slate-900">

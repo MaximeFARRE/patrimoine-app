@@ -4,16 +4,21 @@ import { importTrCsv } from '@/features/imports/tr-import-service';
 
 export async function POST(request: Request) {
   try {
-    const { csv, mappings } = (await request.json()) as {
+    const { csv, mappings, personId, customAssets } = (await request.json()) as {
       csv: string;
       mappings: Record<string, number>;
+      personId?: number | null;
+      customAssets?: Record<string, { symbol: string; name: string; currency: string }>;
     };
 
     if (!csv) {
       return NextResponse.json({ success: false, error: 'CSV manquant' }, { status: 400 });
     }
 
-    const importResult = importTrCsv(csv, mappings || {}, 'sync_automatique.csv');
+    const importResult = importTrCsv(csv, mappings || {}, 'sync_automatique.csv', {
+      personId,
+      customAssets,
+    });
 
     return NextResponse.json({
       success: true,

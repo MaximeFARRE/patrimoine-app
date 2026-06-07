@@ -48,7 +48,10 @@ describe('portfolio queries', () => {
       )
       VALUES
         (1, 1, '2026-06-01', 'Achat CW8', 'Epargne', 'outflow', 20000, 'ACHAT', 1, 2, 10000, 0),
-        (2, 2, '2026-06-01', 'Achat AAPL', 'Epargne', 'outflow', 18000, 'ACHAT', 2, 1, 20000, 0)
+        (1, 1, '2026-06-02', 'Dividende CW8', 'Dividendes', 'inflow', 300, 'DIVIDENDE', 1, NULL, NULL, 0),
+        (1, 1, '2026-06-03', 'Intérêts Trade Republic', 'Intérêts', 'inflow', 125, NULL, NULL, NULL, NULL, 0),
+        (2, 2, '2026-06-01', 'Achat AAPL', 'Epargne', 'outflow', 18000, 'ACHAT', 2, 1, 20000, 0),
+        (2, 2, '2026-06-03', 'Intérêts CTO Bob', 'Intérêts', 'inflow', 75, NULL, NULL, NULL, NULL, 0)
     `
     ).run();
   });
@@ -57,16 +60,26 @@ describe('portfolio queries', () => {
     const family = getPortfolioPageData({ type: 'family' });
     const alice = getPortfolioPageData({ type: 'person', personId: 1 });
 
-    expect(family.transactions.map((tx) => tx.assetSymbol)).toEqual(['AAPL', 'CW8']);
+    expect(family.transactions.map((tx) => tx.assetSymbol)).toEqual(['CW8', 'AAPL', 'CW8']);
     expect(family.summary.positions).toHaveLength(2);
     expect(family.summary.totalValuationCents).toBe(38000);
+    expect(family.incomeSummary).toEqual({
+      dividendsCents: 300,
+      interestCents: 200,
+      totalCents: 500,
+    });
     expect(family.analytics.hasHistory).toBe(true);
     expect(family.analytics.monthlyValuations).toBeDefined();
 
     expect(alice.accounts.map((account) => account.name)).toEqual(['PEA Alice']);
-    expect(alice.transactions.map((tx) => tx.assetSymbol)).toEqual(['CW8']);
+    expect(alice.transactions.map((tx) => tx.assetSymbol)).toEqual(['CW8', 'CW8']);
     expect(alice.summary.positions).toHaveLength(1);
     expect(alice.summary.totalValuationCents).toBe(20000);
+    expect(alice.incomeSummary).toEqual({
+      dividendsCents: 300,
+      interestCents: 125,
+      totalCents: 425,
+    });
     expect(alice.analytics.hasHistory).toBe(true);
     expect(alice.analytics.monthlyValuations).toBeDefined();
   });

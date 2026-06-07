@@ -33,7 +33,13 @@ const dateOnlyFormatter = new Intl.DateTimeFormat('fr-FR', {
   year: 'numeric',
 });
 
-export function DataPage({ scope }: { scope: DataScope }) {
+export function DataPage({
+  scope,
+  hideHeader = false,
+}: {
+  scope: DataScope;
+  hideHeader?: boolean;
+}) {
   const batches = getRecentImportBatches();
   const categoryMappings = getBankinCategoryMappings();
   const backups = getBackupsPageData();
@@ -41,12 +47,14 @@ export function DataPage({ scope }: { scope: DataScope }) {
   const assets = getExistingAssets();
   const { summary } = dataQuality;
 
-  return (
-    <div className="px-5 py-5 lg:px-8 lg:py-7">
-      <header className="mb-7 border-b border-slate-200 pb-5">
-        <p className="text-sm font-medium text-slate-500">Imports et qualité</p>
-        <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">Données</h2>
-      </header>
+  const content = (
+    <>
+      {!hideHeader && (
+        <header className="mb-7 border-b border-slate-200 pb-5">
+          <p className="text-sm font-medium text-slate-500">Imports et qualité</p>
+          <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">Données</h2>
+        </header>
+      )}
 
       <section
         className="grid gap-3 md:grid-cols-2 xl:grid-cols-4"
@@ -99,7 +107,7 @@ export function DataPage({ scope }: { scope: DataScope }) {
       </div>
 
       <div className="mt-6">
-        <TrImportClient assets={assets} />
+        <TrImportClient assets={assets} scope={scope} />
       </div>
 
       <section className="mt-6 rounded-lg border border-slate-200 bg-white">
@@ -168,8 +176,14 @@ export function DataPage({ scope }: { scope: DataScope }) {
           )}
         </div>
       </section>
-    </div>
+    </>
   );
+
+  if (hideHeader) {
+    return <div className="space-y-6">{content}</div>;
+  }
+
+  return <div className="px-5 py-5 lg:px-8 lg:py-7">{content}</div>;
 }
 
 function BankinCategoryMappingRow({ mapping }: { mapping: BankinCategoryMappingItem }) {

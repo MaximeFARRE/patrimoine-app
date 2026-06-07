@@ -4,6 +4,76 @@ import os
 import sqlite3
 import yfinance as yf
 
+DEFAULT_TICKER_MAP = {
+    'CW8': 'CW8.PA',
+    'BTC': 'BTC-USD',
+    'AAPL': 'AAPL',
+    'US02079K3059': 'GOOGL',
+    'US0231351067': 'AMZN',
+    'US0846707026': 'BRK-B',
+    'US09247X1019': 'BLK',
+    'US09857L1089': 'BKNG',
+    'US11135F1012': 'AVGO',
+    'US19260Q1076': 'COIN',
+    'US2546871060': 'DIS',
+    'US30303M1027': 'META',
+    'US5949181045': 'MSFT',
+    'US67066G1040': 'NVDA',
+    'US88160R1014': 'TSLA',
+    'US8923561067': 'TSCO',
+    'US92826C8394': 'V',
+    'CNE100000296': '1211.HK',
+    'FR0000120644': 'BN.PA',
+    'FR0010221234': 'ETL.PA',
+    'FR0000121014': 'MC.PA',
+    'FR0011550193': 'ETZ.PA',
+    'FR0013412020': 'PAEEM.PA',
+    'FR001400U5Q4': 'WPEA.PA',
+    'IE00B5M1WJ87': 'EUDI.DE',
+}
+
+def ensure_market_table(cursor):
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS asset_market_data (
+          asset_id INTEGER PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+          market_symbol TEXT NOT NULL,
+          note TEXT,
+          updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    for symbol, ticker in DEFAULT_TICKER_MAP.items():
+        cursor.execute("""
+            INSERT OR IGNORE INTO asset_market_data(asset_id, market_symbol, note)
+            SELECT id, ?, 'default'
+            FROM assets
+            WHERE symbol = ?
+        """, (ticker, symbol))
+
+def normalize_market_currency(currency, price):
+    if currency in ("GBp", "GBX"):
+        return "GBP", price / 100
+    return (currency or "").upper(), price
+
+def fetch_fx_rate(cursor, base_ccy, quote_ccy):
+    if base_ccy == quote_ccy:
+        return 1.0, None
+
+    ticker = f"{base_ccy}{quote_ccy}=X"
+    ticker_obj = yf.Ticker(ticker)
+    df = ticker_obj.history(period="5d")
+    if df.empty:
+        inverse_ticker = f"{quote_ccy}{base_ccy}=X"
+        inverse_obj = yf.Ticker(inverse_ticker)
+        inverse_df = inverse_obj.history(period="5d")
+        if inverse_df.empty:
+            raise ValueError(f"No FX data returned for {ticker} or {inverse_ticker}")
+        latest = inverse_df.iloc[-1]
+        return 1 / float(latest['Close']), latest.name.strftime('%Y-%m-%d')
+
+    latest = df.iloc[-1]
+    return float(latest['Close']), latest.name.strftime('%Y-%m-%d')
+
 def sync_market_data():
     # Resolve SQLite database path
     if len(sys.argv) > 1:
@@ -26,28 +96,28 @@ def sync_market_data():
         print(f"Error connecting to database: {e}", file=sys.stderr)
         sys.exit(1)
 
+    ensure_market_table(cursor)
+    conn.commit()
+
     # 1. Sync Asset Prices
     try:
-        cursor.execute("SELECT id, symbol, currency, asset_type FROM assets")
+        cursor.execute("""
+            SELECT assets.id, assets.symbol, assets.currency, assets.asset_type, asset_market_data.market_symbol
+            FROM assets
+            LEFT JOIN asset_market_data ON asset_market_data.asset_id = assets.id
+        """)
         assets = cursor.fetchall()
     except Exception as e:
         print(f"Error querying assets table: {e}", file=sys.stderr)
         conn.close()
         sys.exit(1)
 
-    # Predefined ticker mappings for demo out-of-the-box support
-    TICKER_MAP = {
-        'CW8': 'CW8.PA',
-        'BTC': 'BTC-USD',
-        'AAPL': 'AAPL',
-    }
-
     print(f"Found {len(assets)} assets to update.")
     success_count = 0
     failure_count = 0
 
-    for asset_id, symbol, currency, asset_type in assets:
-        ticker = TICKER_MAP.get(symbol, symbol)
+    for asset_id, symbol, currency, asset_type, market_symbol in assets:
+        ticker = market_symbol or DEFAULT_TICKER_MAP.get(symbol, symbol)
         # Standard fallback rules:
         # Crypto: if ticker is 3 chars, Yahoo usually uses SYMBOL-USD
         if asset_type == 'crypto' and '-' not in ticker:
@@ -65,13 +135,31 @@ def sync_market_data():
             latest_row = df.iloc[-1]
             price = float(latest_row['Close'])
             date_str = latest_row.name.strftime('%Y-%m-%d')
-            price_cents = int(round(price * 100))
+            market_currency, normalized_price = normalize_market_currency(
+                ticker_obj.fast_info.get('currency'),
+                price,
+            )
+
+            converted_price = normalized_price
+            if market_currency and market_currency != currency:
+                rate, fx_date = fetch_fx_rate(cursor, market_currency, currency)
+                converted_price = normalized_price * rate
+                if fx_date:
+                    cursor.execute("""
+                        INSERT OR REPLACE INTO fx_rates (base_ccy, quote_ccy, asof, rate)
+                        VALUES (?, ?, ?, ?)
+                    """, (market_currency, currency, fx_date, rate))
+                print(
+                    f"-> converted {price:.4f} {market_currency} to {converted_price:.4f} {currency}"
+                )
+
+            price_cents = int(round(converted_price * 100))
 
             cursor.execute("""
                 INSERT OR REPLACE INTO prices (asset_id, date, price_cents, currency, source)
                 VALUES (?, ?, ?, ?, 'yfinance')
             """, (asset_id, date_str, price_cents, currency))
-            print(f"-> {symbol} price updated to {price:.2f} {currency} ({date_str})")
+            print(f"-> {symbol} price updated to {converted_price:.2f} {currency} ({date_str})")
             success_count += 1
         except Exception as e:
             print(f"-> Error syncing {symbol}: {e}", file=sys.stderr)

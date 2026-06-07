@@ -53,13 +53,20 @@ describe('cashflow domain calculations', () => {
       direction: 'inflow',
       amountCents: 100000,
     },
-    // Passive Income
+    // Passive income
     {
       bookedAt: '2026-02-20',
       label: 'Dividende',
-      category: 'Revenus passifs',
+      category: 'Dividendes',
       direction: 'inflow',
       amountCents: 5000,
+    },
+    {
+      bookedAt: '2026-02-21',
+      label: 'Intérêts',
+      category: 'Intérêts',
+      direction: 'inflow',
+      amountCents: 2000,
     },
   ];
 
@@ -76,24 +83,24 @@ describe('cashflow domain calculations', () => {
     expect(jan.savingsCents).toBe(330000);
     expect(jan.savingsRate).toBe(0.66);
 
-    // Feb 2026: Income = 5050 (5000 + 50 passive), Expenses = 80, Savings = 4970
+    // Feb 2026: Income = 5070 (5000 + 70 passive), Expenses = 80, Savings = 4990
     const feb = result.monthlySeries[1];
     expect(feb.month).toBe('2026-02');
-    expect(feb.incomeCents).toBe(505000);
+    expect(feb.incomeCents).toBe(507000);
     expect(feb.expensesCents).toBe(8000);
-    expect(feb.savingsCents).toBe(497000);
-    expect(feb.passiveIncomeCents).toBe(5000);
+    expect(feb.savingsCents).toBe(499000);
+    expect(feb.passiveIncomeCents).toBe(7000);
   });
 
   it('calculates averages over the period', () => {
     const result = computeCashflowSummary(transactions, '2026-02', 2);
 
-    // Avg Income = (5000 + 5050) / 2 = 5025
-    expect(result.averages12m.incomeCents).toBe(502500);
+    // Avg Income = (5000 + 5070) / 2 = 5035
+    expect(result.averages12m.incomeCents).toBe(503500);
     // Avg Expenses = (1700 + 80) / 2 = 890
     expect(result.averages12m.expensesCents).toBe(89000);
-    // Avg Savings = (3300 + 4970) / 2 = 4135
-    expect(result.averages12m.savingsCents).toBe(413500);
+    // Avg Savings = (3300 + 4990) / 2 = 4145
+    expect(result.averages12m.savingsCents).toBe(414500);
   });
 
   it('generates correct sorted category breakdown', () => {
@@ -106,10 +113,11 @@ describe('cashflow domain calculations', () => {
       { name: 'Restaurants', amountCents: 8000, percentage: 8000 / 178000 },
     ]);
 
-    // Income Categories: Salaire (10000), Revenus passifs (50)
+    // Income Categories: Salaire (10000), Dividendes (50), Intérêts (20)
     expect(result.incomesBreakdown).toEqual([
-      { name: 'Salaire', amountCents: 1000000, percentage: 1000000 / 1005000 },
-      { name: 'Revenus passifs', amountCents: 5000, percentage: 5000 / 1005000 },
+      { name: 'Salaire', amountCents: 1000000, percentage: 1000000 / 1007000 },
+      { name: 'Dividendes', amountCents: 5000, percentage: 5000 / 1007000 },
+      { name: 'Intérêts', amountCents: 2000, percentage: 2000 / 1007000 },
     ]);
   });
 

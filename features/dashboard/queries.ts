@@ -14,6 +14,7 @@ type AccountRow = {
   id: number;
   account_type: string;
   opening_balance_cents: number;
+  cash_balance_cents: number | null;
 };
 
 type TransactionRow = {
@@ -64,7 +65,7 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
   const accountRows = db
     .prepare(
       `
-      SELECT id, account_type, opening_balance_cents
+      SELECT id, account_type, opening_balance_cents, cash_balance_cents
       FROM accounts
       ${personWhere}
       ORDER BY id
@@ -99,6 +100,7 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
     id: row.id,
     accountType: row.account_type,
     openingBalanceCents: row.opening_balance_cents,
+    cashBalanceCents: row.cash_balance_cents,
   }));
 
   const transactions: DashboardTransaction[] = transactionRows.map((row) => ({

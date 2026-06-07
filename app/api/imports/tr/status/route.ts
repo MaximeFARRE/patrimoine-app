@@ -12,12 +12,14 @@ export async function GET() {
       connected: !!statusRes.connected,
       phone_no: statusRes.phone_no || null,
       version: versionRes.version || 'Inconnue',
+      reason: statusRes.reason || versionRes.reason || null,
       error: statusRes.error || versionRes.error || null,
     });
   } catch (error) {
     return NextResponse.json(
       {
         success: false,
+        reason: 'bridge_failed',
         error: error instanceof Error ? error.message : 'Erreur statut',
       },
       { status: 500 }

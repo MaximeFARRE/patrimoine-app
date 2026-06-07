@@ -4,7 +4,7 @@ import { previewBankinCsv } from '@/features/imports/bankin-import-service';
 
 export async function POST(request: Request) {
   try {
-    const file = await readCsvFile(request);
+    const file = await readImportFile(request);
     return NextResponse.json(previewBankinCsv(file));
   } catch (error) {
     return NextResponse.json(
@@ -14,12 +14,12 @@ export async function POST(request: Request) {
   }
 }
 
-async function readCsvFile(request: Request): Promise<string> {
+async function readImportFile(request: Request): Promise<string> {
   const formData = await request.formData();
   const file = formData.get('file');
 
   if (!(file instanceof File)) {
-    throw new Error('Fichier CSV manquant');
+    throw new Error('Fichier Bankin manquant');
   }
 
   return file.text();

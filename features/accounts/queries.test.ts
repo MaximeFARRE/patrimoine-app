@@ -58,6 +58,8 @@ describe('accounts queries', () => {
       balanceCents: 240000, // 100000 + 200000 - 50000 - 10000
       transactionCount: 3,
       latestTransactionDate: '2026-05-15',
+      cashBalanceCents: null,
+      interestRateAnnual: null,
     });
 
     // Validate transactions list (sorted DESC by bookedAt)

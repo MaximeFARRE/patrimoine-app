@@ -2,8 +2,6 @@
 
 import {
   Upload,
-  AlertTriangle,
-  HelpCircle,
   RefreshCw,
   KeyRound,
   ShieldCheck,
@@ -15,23 +13,70 @@ import {
   Cookie,
   CheckCircle2,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useState, useEffect } from 'react';
 
 import { formatEuros } from '@/lib/domain/format';
+import type { DataScope } from '@/lib/domain/scope';
 
 type PreviewResponse = {
   parsed: number;
   skipped: number;
+  skippedReasons: Record<string, number>;
+  autoCreatedAssets: Array<{ rawIdentifier: string; name: string; currency: string }>;
   unknownAssets: Array<{ rawIdentifier: string; name: string }>;
   sample: Array<{
     date: string;
-    type: 'ACHAT' | 'VENTE' | 'DIVIDENDE';
-    rawIdentifier: string;
+    type: 'ACHAT' | 'VENTE' | 'DIVIDENDE' | 'CASH_IN' | 'CASH_OUT' | 'INTERET';
+    rawIdentifier: string | null;
     name: string;
     quantity: number;
     unitPriceCents: number;
     amountCents: number;
     resolvedAssetSymbol: string | null;
+    willCreateAsset: boolean;
+  }>;
+  accounts: Array<{
+    accountName: string;
+    currency: string;
+    currentCashCents: number;
+    netCashChangeCents: number;
+    projectedCashCents: number;
+    currentAssetsValuationCents: number;
+    projectedAssetsValuationCents: number;
+    projectedTotalValuationCents: number;
+  }>;
+  positions: Array<{
+    accountName: string;
+    rawIdentifier: string;
+    rawName: string;
+    symbol: string;
+    name: string;
+    currency: string;
+    currentQuantity: number;
+    netQuantityChange: number;
+    projectedQuantity: number;
+    latestPriceCents: number;
+    priceCurrency: string;
+    projectedValuationCents: number;
+    isMapped: boolean;
+    mappedAssetId: number | null;
+    mappedAssetSymbol: string | null;
+    willCreateAsset: boolean;
+  }>;
+  transactions: Array<{
+    date: string;
+    type: 'ACHAT' | 'VENTE' | 'DIVIDENDE' | 'CASH_IN' | 'CASH_OUT' | 'INTERET';
+    accountName: string;
+    name: string;
+    rawIdentifier: string | null;
+    quantity: number;
+    unitPriceCents: number;
+    amountCents: number;
+    feesCents: number;
+    isDuplicate: boolean;
+    resolvedAssetSymbol: string | null;
+    willCreateAsset: boolean;
   }>;
   error?: string;
 };
@@ -40,6 +85,7 @@ type ImportResponse = PreviewResponse & {
   batchId: number;
   inserted: number;
   duplicates: number;
+  message?: string;
 };
 
 type AssetOption = {
@@ -48,7 +94,42 @@ type AssetOption = {
   name: string;
 };
 
-export function TrImportClient({ assets }: { assets: AssetOption[] }) {
+type TrApiPayload = {
+  success?: boolean;
+  reason?:
+    | 'credentials_required'
+    | 'session_expired'
+    | 'waf_required'
+    | 'two_factor_failed'
+    | 'pytr_missing'
+    | 'sync_failed'
+    | 'bridge_failed';
+  error?: string;
+};
+
+function getTrErrorMessage(payload: TrApiPayload, fallback: string): string {
+  switch (payload.reason) {
+    case 'credentials_required':
+      return 'Identifiants requis. Reconnectez votre compte Trade Republic.';
+    case 'session_expired':
+      return 'Session expirée. Reconnectez Trade Republic avant de relancer la synchronisation.';
+    case 'waf_required':
+      return 'Protection WAF détectée. Essayez le mode automatique ou collez un cookie WAF valide.';
+    case 'two_factor_failed':
+      return 'Code de vérification invalide ou expiré. Relancez la connexion.';
+    case 'pytr_missing':
+      return 'pytr est indisponible localement. Vérifiez l’environnement Python ou relancez la mise à jour.';
+    case 'sync_failed':
+      return 'Synchronisation impossible pour le moment. Réessayez après avoir vérifié la session.';
+    case 'bridge_failed':
+      return 'Le bridge local Trade Republic ne répond pas correctement.';
+    default:
+      return payload.error ?? fallback;
+  }
+}
+
+export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope: DataScope }) {
+  const router = useRouter();
   const [tab, setTab] = useState<'sync' | 'manual'>('sync');
 
   // Manual File State
@@ -71,6 +152,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
   const [isStatusChecked, setIsStatusChecked] = useState(false);
   const [updatingPytr, setUpdatingPytr] = useState(false);
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
   // General workflow state
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
@@ -79,6 +161,16 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [mappings, setMappings] = useState<Record<string, number>>({});
+  const [customAssets, setCustomAssets] = useState<
+    Record<string, { symbol: string; name: string; currency: string }>
+  >({});
+
+  const connectionLabel = !isStatusChecked
+    ? 'Vérification'
+    : isConnected
+      ? 'Connecté'
+      : 'Non connecté';
+  const scopedPersonId = scope.type === 'person' ? scope.personId : null;
 
   // Check connection status on load
   useEffect(() => {
@@ -119,7 +211,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
       const payload = await response.json();
 
       if (!response.ok || !payload.success) {
-        setError(payload.error ?? 'Échec de la connexion.');
+        setError(getTrErrorMessage(payload, 'Échec de la connexion.'));
         return;
       }
 
@@ -152,7 +244,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
       const payload = await response.json();
 
       if (!response.ok || !payload.success) {
-        setError(payload.error ?? 'Code de vérification invalide.');
+        setError(getTrErrorMessage(payload, 'Code de vérification invalide.'));
         return;
       }
 
@@ -163,6 +255,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
       setPin('');
       setWafToken('');
       setIsConnected(true);
+      setSavedPhone(payload.phone_no ?? null);
       await checkConnectionStatus();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
@@ -178,33 +271,51 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
     setPreview(null);
     setSyncCsv('');
     setMappings({});
+    setCustomAssets({});
     setIsBusy(true);
 
     try {
-      const response = await fetch('/api/imports/tr/sync', { method: 'POST' });
+      const response = await fetch('/api/imports/tr/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ personId: scopedPersonId }),
+      });
       const payload = await response.json();
 
       if (!response.ok || !payload.success) {
         if (payload.reason === 'credentials_required') {
           setIsConnected(false);
-          setError('Session expirée ou invalide. Veuillez vous reconnecter.');
-        } else {
-          setError(payload.error ?? 'La synchronisation a échoué.');
         }
+        setError(getTrErrorMessage(payload, 'La synchronisation a échoué.'));
         return;
       }
 
-      if (payload.status === 'mapping_required') {
+      if (payload.status === 'verification_required' || payload.status === 'mapping_required') {
         setSyncCsv(payload.csv);
-        setPreview(payload.preview);
+        const pr = payload.preview as PreviewResponse;
+        setPreview(pr);
+
+        const initialCustom: Record<string, { symbol: string; name: string; currency: string }> =
+          {};
         const initialMappings: Record<string, number> = {};
-        payload.preview.unknownAssets.forEach((asset: { rawIdentifier: string }) => {
-          initialMappings[asset.rawIdentifier] = 0;
+
+        pr.positions.forEach((pos) => {
+          initialMappings[pos.rawIdentifier] = pos.mappedAssetId || 0;
+          if (pos.willCreateAsset) {
+            initialCustom[pos.rawIdentifier] = {
+              symbol: pos.symbol,
+              name: pos.name,
+              currency: pos.currency,
+            };
+            initialMappings[pos.rawIdentifier] = -1; // -1 represents "Create New"
+          }
         });
+
+        setCustomAssets(initialCustom);
         setMappings(initialMappings);
       } else if (payload.status === 'imported') {
         setResult(payload);
-        window.location.reload();
+        router.refresh();
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
@@ -215,11 +326,20 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
 
   // Commit sync (after mapping unknown assets)
   async function commitSync() {
-    const unmappedList =
-      preview?.unknownAssets.filter((asset) => !mappings[asset.rawIdentifier]) || [];
+    const cleanMappings: Record<string, number> = {};
+    const unmappedList: string[] = [];
+
+    preview?.positions.forEach((pos) => {
+      const val = mappings[pos.rawIdentifier];
+      if (val === undefined || val === 0) {
+        unmappedList.push(pos.rawIdentifier);
+      } else if (val > 0) {
+        cleanMappings[pos.rawIdentifier] = val;
+      }
+    });
 
     if (unmappedList.length > 0) {
-      setError('Veuillez associer tous les actifs inconnus avant d’importer.');
+      setError('Veuillez associer ou configurer tous les actifs avant d’importer.');
       return;
     }
 
@@ -232,18 +352,20 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           csv: syncCsv,
-          mappings,
+          mappings: cleanMappings,
+          personId: scopedPersonId,
+          customAssets,
         }),
       });
       const payload = await response.json();
 
       if (!response.ok || !payload.success) {
-        setError(payload.error ?? "L'importation de la synchronisation a échoué.");
+        setError(getTrErrorMessage(payload, "L'importation de la synchronisation a échoué."));
         return;
       }
 
       setResult(payload);
-      window.location.reload();
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
     } finally {
@@ -264,8 +386,10 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
         setIsConnected(false);
         setSavedPhone(null);
         setLoginStep('idle');
+        setResetConfirmOpen(false);
+        setUpdateMessage('Session Trade Republic réinitialisée.');
       } else {
-        setError(payload.error ?? 'Erreur lors de la réinitialisation.');
+        setError(getTrErrorMessage(payload, 'Erreur lors de la réinitialisation.'));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
@@ -286,9 +410,9 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
 
       if (response.ok && payload.success) {
         setPytrVersion(payload.version);
-        setUpdateMessage('pytr a été mis à jour avec succès !');
+        setUpdateMessage('pytr a été mis à jour avec succès.');
       } else {
-        setError(payload.error ?? 'Erreur lors de la mise à jour.');
+        setError(getTrErrorMessage(payload, 'Erreur lors de la mise à jour.'));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
@@ -304,6 +428,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
     setPreview(null);
     setSyncCsv('');
     setMappings({});
+    setCustomAssets({});
 
     if (!file) {
       setError('Choisis un fichier CSV Trade Republic.');
@@ -313,6 +438,9 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
     setIsBusy(true);
     const formData = new FormData();
     formData.append('file', file);
+    if (scopedPersonId) {
+      formData.append('personId', String(scopedPersonId));
+    }
 
     try {
       const response = await fetch('/api/imports/tr/preview', {
@@ -326,11 +454,25 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
         return;
       }
 
-      setPreview(payload);
+      const pr = payload as PreviewResponse;
+      setPreview(pr);
+
+      const initialCustom: Record<string, { symbol: string; name: string; currency: string }> = {};
       const initialMappings: Record<string, number> = {};
-      payload.unknownAssets.forEach((asset) => {
-        initialMappings[asset.rawIdentifier] = 0;
+
+      pr.positions.forEach((pos) => {
+        initialMappings[pos.rawIdentifier] = pos.mappedAssetId || 0;
+        if (pos.willCreateAsset) {
+          initialCustom[pos.rawIdentifier] = {
+            symbol: pos.symbol,
+            name: pos.name,
+            currency: pos.currency,
+          };
+          initialMappings[pos.rawIdentifier] = -1; // -1 represents "Create New"
+        }
       });
+
+      setCustomAssets(initialCustom);
       setMappings(initialMappings);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
@@ -343,11 +485,20 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
   async function importFile() {
     if (!file) return;
 
-    const unmappedList =
-      preview?.unknownAssets.filter((asset) => !mappings[asset.rawIdentifier]) || [];
+    const cleanMappings: Record<string, number> = {};
+    const unmappedList: string[] = [];
+
+    preview?.positions.forEach((pos) => {
+      const val = mappings[pos.rawIdentifier];
+      if (val === undefined || val === 0) {
+        unmappedList.push(pos.rawIdentifier);
+      } else if (val > 0) {
+        cleanMappings[pos.rawIdentifier] = val;
+      }
+    });
 
     if (unmappedList.length > 0) {
-      setError('Veuillez associer tous les actifs inconnus avant d’importer.');
+      setError('Veuillez associer ou configurer tous les actifs avant d’importer.');
       return;
     }
 
@@ -356,7 +507,11 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
 
     const formData = new FormData();
     formData.append('file', file);
-    formData.append('mappings', JSON.stringify(mappings));
+    formData.append('mappings', JSON.stringify(cleanMappings));
+    formData.append('customAssets', JSON.stringify(customAssets));
+    if (scopedPersonId) {
+      formData.append('personId', String(scopedPersonId));
+    }
 
     try {
       const response = await fetch('/api/imports/tr/commit', {
@@ -371,7 +526,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
       }
 
       setResult(payload);
-      window.location.reload();
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
     } finally {
@@ -383,6 +538,32 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
     setMappings((prev) => ({
       ...prev,
       [rawIdentifier]: assetId,
+    }));
+
+    if (assetId === -1 && !customAssets[rawIdentifier]) {
+      const pos = preview?.positions.find((p) => p.rawIdentifier === rawIdentifier);
+      setCustomAssets((prev) => ({
+        ...prev,
+        [rawIdentifier]: {
+          symbol: pos?.symbol || rawIdentifier,
+          name: pos?.name || rawIdentifier,
+          currency: pos?.currency || 'EUR',
+        },
+      }));
+    }
+  };
+
+  const handleCustomAssetChange = (
+    rawIdentifier: string,
+    field: 'symbol' | 'name' | 'currency',
+    value: string
+  ) => {
+    setCustomAssets((prev) => ({
+      ...prev,
+      [rawIdentifier]: {
+        ...prev[rawIdentifier],
+        [field]: value,
+      },
     }));
   };
 
@@ -405,7 +586,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
               <span
                 className={`size-1.5 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-slate-400'}`}
               />
-              {isConnected ? 'Connecté' : 'Non connecté'}
+              {connectionLabel}
             </span>
           </div>
         )}
@@ -467,6 +648,22 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
       {/* Synchronisation Automatique Tab */}
       {tab === 'sync' && (
         <div className="space-y-5">
+          <div className="grid gap-2 sm:grid-cols-5">
+            <SyncStep
+              active={!isConnected && loginStep === 'idle'}
+              done={isConnected}
+              label="Connexion"
+            />
+            <SyncStep active={loginStep === '2fa'} done={isConnected} label="2FA" />
+            <SyncStep
+              active={isConnected && !preview && !result}
+              done={!!preview || !!result}
+              label="Sync"
+            />
+            <SyncStep active={!!preview && !result} done={!!result} label="Vérification" />
+            <SyncStep active={!!result} done={!!result} label="Résultat" />
+          </div>
+
           {!isConnected ? (
             loginStep === 'idle' ? (
               <div className="space-y-4">
@@ -637,7 +834,7 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
                   <h4 className="text-sm font-semibold text-emerald-950">Accès sécurisé activé</h4>
                   <p className="text-xs text-emerald-700 mt-0.5">
                     Connecté avec le numéro :{' '}
-                    <strong className="font-mono">{savedPhone || phone}</strong>
+                    <strong className="font-mono">{savedPhone || 'numéro masqué'}</strong>
                   </p>
                 </div>
               </div>
@@ -654,13 +851,43 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
                 </button>
                 <button
                   className="flex items-center justify-center gap-2 rounded-md border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 transition"
-                  onClick={handleResetCredentials}
+                  onClick={() => setResetConfirmOpen(true)}
                   title="Déconnexion"
                   type="button"
                 >
                   <LogOut className="size-4" />
                 </button>
               </div>
+
+              {resetConfirmOpen && (
+                <div className="rounded-md border border-red-200 bg-red-50 p-4">
+                  <h4 className="text-sm font-semibold text-red-900">
+                    Réinitialiser la session Trade Republic ?
+                  </h4>
+                  <p className="mt-1 text-xs text-red-700">
+                    Cette action supprime les identifiants et cookies pytr stockés localement. Une
+                    nouvelle connexion 2FA sera nécessaire.
+                  </p>
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      className="rounded-md bg-red-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-red-800 disabled:opacity-50"
+                      disabled={isBusy}
+                      onClick={handleResetCredentials}
+                      type="button"
+                    >
+                      Réinitialiser
+                    </button>
+                    <button
+                      className="rounded-md border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50"
+                      disabled={isBusy}
+                      onClick={() => setResetConfirmOpen(false)}
+                      type="button"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -708,165 +935,394 @@ export function TrImportClient({ assets }: { assets: AssetOption[] }) {
         </div>
       )}
 
-      {/* Mapping Section if there are unknown assets */}
+      {/* Detailed Verification Screen */}
       {preview && (
-        <div className="mt-6 border-t border-slate-100 pt-6 space-y-5">
+        <div className="mt-6 border-t border-slate-150 pt-6 space-y-6">
           {/* Metrics summary */}
-          <div className="grid gap-3 sm:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-4">
             <PreviewMetric label="Lignes lues" value={String(preview.parsed)} />
             <PreviewMetric label="Ignorées" value={String(preview.skipped)} />
-            <PreviewMetric label="Actifs inconnus" value={String(preview.unknownAssets.length)} />
+            <PreviewMetric
+              label="Créés / Mappés"
+              value={`${Object.values(mappings).filter((v) => v === -1).length} / ${Object.values(mappings).filter((v) => v > 0).length}`}
+            />
             <PreviewMetric
               label="Statut"
-              value={preview.unknownAssets.length > 0 ? 'Mapping requis' : 'Prêt'}
+              value={Object.values(mappings).some((v) => v === 0) ? 'Mapping requis' : 'Prêt'}
             />
           </div>
 
-          {preview.unknownAssets.length > 0 && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-4">
-              <h4 className="flex items-center gap-2 text-sm font-semibold text-amber-900">
-                <AlertTriangle className="size-4 text-amber-600" />
-                Mapping des actifs requis
-              </h4>
-              <p className="mt-1 text-xs text-amber-700">
-                Certains ISIN ou tickers de votre fichier CSV ne sont pas configurés. Veuillez les
-                associer à un actif local existant.
-              </p>
-
-              <div className="mt-4 space-y-3">
-                {preview.unknownAssets.map((asset) => (
-                  <div
-                    key={asset.rawIdentifier}
-                    className="flex flex-col gap-2 rounded border border-amber-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div>
-                      <span className="font-semibold text-slate-900 text-xs sm:text-sm">
-                        {asset.rawIdentifier}
-                      </span>
-                      <span className="text-slate-500 text-xs ml-2">({asset.name})</span>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <select
-                        aria-label={`Associer ${asset.rawIdentifier}`}
-                        className="rounded border border-slate-200 bg-white px-2 py-1 text-xs text-slate-900 outline-none focus:border-slate-400"
-                        value={mappings[asset.rawIdentifier] || 0}
-                        onChange={(e) =>
-                          handleMappingChange(asset.rawIdentifier, Number(e.target.value))
-                        }
-                      >
-                        <option value={0}>-- Choisir un actif --</option>
-                        {assets.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.symbol} - {a.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Commit Sync Action Button when mappings resolved */}
-              {syncCsv && (
-                <div className="mt-4 flex justify-end">
-                  <button
-                    className="rounded-md bg-slate-950 px-5 py-2 text-xs font-semibold text-white transition hover:bg-slate-900 disabled:opacity-50"
-                    disabled={isBusy}
-                    onClick={commitSync}
-                    type="button"
-                  >
-                    Confirmer l&apos;importation automatique
-                  </button>
-                </div>
-              )}
-
-              <div className="mt-3 flex items-start gap-1.5 text-[11px] text-amber-700">
-                <HelpCircle className="size-3.5 shrink-0 mt-0.5" />
-                <span>
-                  Si l&apos;actif de destination n&apos;existe pas encore dans la liste, veuillez
-                  d&apos;abord le créer dans l&apos;onglet <strong>Opérations &amp; Actifs</strong>{' '}
-                  de la page Portefeuille, puis relancez la synchronisation.
-                </span>
-              </div>
+          {preview.skipped > 0 && (
+            <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+              <span className="font-semibold text-slate-800">Lignes ignorées : </span>
+              {Object.entries(preview.skippedReasons ?? {})
+                .map(([reason, count]) => `${formatSkippedReason(reason)} (${count})`)
+                .join(', ')}
             </div>
           )}
 
-          {/* Sample preview list */}
-          <div className="mt-5">
-            <h4 className="mb-2 text-xs font-semibold uppercase text-slate-500">
-              Aperçu des premières opérations
+          {/* Account valuations and cash balances (Global messages) */}
+          <div className="space-y-3">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Valorisation globale des comptes
             </h4>
-            <div className="divide-y divide-slate-100">
-              {preview.sample.map((row, idx) => (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {preview.accounts.map((acc) => (
                 <div
-                  className="grid gap-2 py-3 text-sm md:grid-cols-[100px_100px_1fr_160px_120px]"
-                  key={idx}
+                  key={acc.accountName}
+                  className="rounded-lg border border-slate-200 bg-slate-50/50 p-4 shadow-sm space-y-3"
                 >
-                  <span className="text-slate-500">{row.date}</span>
-                  <span className="font-semibold uppercase text-slate-600 text-xs">{row.type}</span>
-                  <span className="font-medium text-slate-950">
-                    {row.name}{' '}
-                    <span className="text-xs text-slate-400 font-normal">
-                      ({row.rawIdentifier})
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <span className="font-bold text-slate-800 text-sm">{acc.accountName}</span>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600">
+                      {acc.currency}
                     </span>
-                  </span>
-                  <span className="text-slate-500 text-xs">
-                    {row.resolvedAssetSymbol ? (
-                      <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700 border border-emerald-100">
-                        Lié : {row.resolvedAssetSymbol}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-xs text-slate-500">
+                      <span>Liquidités :</span>
+                      <span className="font-medium text-slate-700">
+                        {formatEuros(acc.currentCashCents)} ➔{' '}
+                        <strong className="text-slate-900 font-bold">
+                          {formatEuros(acc.projectedCashCents)}
+                        </strong>{' '}
+                        ({acc.netCashChangeCents >= 0 ? '+' : ''}
+                        {formatEuros(acc.netCashChangeCents)})
                       </span>
-                    ) : (
-                      <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700 border border-amber-100">
-                        Mapping requis
+                    </div>
+
+                    <div className="flex justify-between text-xs text-slate-500">
+                      <span>Titres :</span>
+                      <span className="font-medium text-slate-700">
+                        {formatEuros(acc.currentAssetsValuationCents)} ➔{' '}
+                        <strong className="text-slate-900 font-bold">
+                          {formatEuros(acc.projectedAssetsValuationCents)}
+                        </strong>
                       </span>
-                    )}
-                  </span>
-                  <span className={row.type === 'ACHAT' ? 'text-slate-700' : 'text-emerald-700'}>
-                    {row.type === 'ACHAT' ? '-' : '+'}
-                    {formatEuros(row.amountCents)}
-                  </span>
+                    </div>
+
+                    <div className="flex justify-between border-t border-slate-100 pt-2 text-sm">
+                      <span className="font-semibold text-slate-700">Valorisation totale :</span>
+                      <strong className="text-slate-950 font-extrabold text-base">
+                        {formatEuros(acc.projectedTotalValuationCents)}
+                      </strong>
+                    </div>
+                  </div>
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* Positions Table */}
+          <div className="space-y-3">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Vérification des positions
+            </h4>
+            <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 bg-slate-50 text-slate-500 font-semibold uppercase">
+                    <th className="px-4 py-3">Actif CSV (ISIN/Nom)</th>
+                    <th className="px-4 py-3">Quantité</th>
+                    <th className="px-4 py-3">Cours</th>
+                    <th className="px-4 py-3">Valorisation</th>
+                    <th className="px-4 py-3">Mapping / Configuration de l&apos;actif</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {preview.positions.map((pos) => {
+                    const isNew = mappings[pos.rawIdentifier] === -1;
+                    return (
+                      <tr
+                        key={`${pos.accountName}-${pos.rawIdentifier}`}
+                        className="hover:bg-slate-50/50"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-slate-900">{pos.rawIdentifier}</div>
+                          <div
+                            className="text-slate-400 text-[10px] max-w-[200px] truncate"
+                            title={pos.rawName}
+                          >
+                            {pos.rawName}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-slate-600 font-medium">
+                          {pos.currentQuantity.toFixed(4)} ➔{' '}
+                          <span
+                            className={
+                              pos.netQuantityChange >= 0
+                                ? 'text-emerald-600 font-bold'
+                                : 'text-rose-600 font-bold'
+                            }
+                          >
+                            {pos.projectedQuantity.toFixed(4)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-slate-500 font-mono">
+                          {(pos.latestPriceCents / 100).toFixed(2)} {pos.priceCurrency}
+                        </td>
+                        <td className="px-4 py-3 font-bold text-slate-900 font-mono">
+                          {formatEuros(pos.projectedValuationCents)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                            <select
+                              aria-label={`Mapping pour ${pos.rawIdentifier}`}
+                              className="rounded border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800 outline-none focus:border-slate-400 w-48"
+                              value={mappings[pos.rawIdentifier] ?? 0}
+                              onChange={(e) =>
+                                handleMappingChange(pos.rawIdentifier, Number(e.target.value))
+                              }
+                            >
+                              <option value={0}>-- Choisir un actif existant --</option>
+                              <option value={-1}>-- Créer un nouvel actif --</option>
+                              {assets.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.symbol} - {a.name}
+                                </option>
+                              ))}
+                            </select>
+
+                            {isNew && (
+                              <div className="flex gap-1.5 items-center bg-slate-50 p-1.5 rounded border border-slate-100">
+                                <div className="flex flex-col gap-0.5">
+                                  <label className="text-[9px] font-bold text-slate-400">
+                                    Symbole
+                                  </label>
+                                  <input
+                                    aria-label="Symbole"
+                                    type="text"
+                                    className="w-16 px-1.5 py-0.5 border border-slate-200 rounded text-xs outline-none bg-white font-bold"
+                                    value={customAssets[pos.rawIdentifier]?.symbol || ''}
+                                    onChange={(e) =>
+                                      handleCustomAssetChange(
+                                        pos.rawIdentifier,
+                                        'symbol',
+                                        e.target.value
+                                      )
+                                    }
+                                  />
+                                </div>
+                                <div className="flex flex-col gap-0.5">
+                                  <label className="text-[9px] font-bold text-slate-400">Nom</label>
+                                  <input
+                                    aria-label="Nom de l'actif"
+                                    type="text"
+                                    className="w-28 px-1.5 py-0.5 border border-slate-200 rounded text-xs outline-none bg-white"
+                                    value={customAssets[pos.rawIdentifier]?.name || ''}
+                                    onChange={(e) =>
+                                      handleCustomAssetChange(
+                                        pos.rawIdentifier,
+                                        'name',
+                                        e.target.value
+                                      )
+                                    }
+                                  />
+                                </div>
+                                <div className="flex flex-col gap-0.5">
+                                  <label className="text-[9px] font-bold text-slate-400">
+                                    Devise
+                                  </label>
+                                  <select
+                                    aria-label="Devise"
+                                    className="px-1.5 py-0.5 border border-slate-200 rounded bg-white text-xs outline-none w-16"
+                                    value={customAssets[pos.rawIdentifier]?.currency || 'EUR'}
+                                    onChange={(e) =>
+                                      handleCustomAssetChange(
+                                        pos.rawIdentifier,
+                                        'currency',
+                                        e.target.value
+                                      )
+                                    }
+                                  >
+                                    <option value="EUR">EUR</option>
+                                    <option value="USD">USD</option>
+                                    <option value="CHF">CHF</option>
+                                    <option value="GBP">GBP</option>
+                                  </select>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Transactions List */}
+          <div className="space-y-3">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Détails des opérations lues
+            </h4>
+            <div className="max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 bg-slate-50 text-slate-500 font-semibold uppercase sticky top-0">
+                    <th className="px-4 py-2 bg-slate-50">Date</th>
+                    <th className="px-4 py-2 bg-slate-50">Compte</th>
+                    <th className="px-4 py-2 bg-slate-50">Opération</th>
+                    <th className="px-4 py-2 bg-slate-50">Actif</th>
+                    <th className="px-4 py-2 bg-slate-50">Quantité</th>
+                    <th className="px-4 py-2 bg-slate-50">Prix Unit.</th>
+                    <th className="px-4 py-2 bg-slate-50">Montant Net</th>
+                    <th className="px-4 py-2 bg-slate-50">Statut</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {preview.transactions.map((tx, idx) => (
+                    <tr
+                      key={idx}
+                      className={`hover:bg-slate-50/50 ${tx.isDuplicate ? 'opacity-50 bg-slate-50/20' : ''}`}
+                    >
+                      <td className="px-4 py-2 font-mono text-slate-500">{tx.date}</td>
+                      <td className="px-4 py-2 text-slate-500">{tx.accountName}</td>
+                      <td className="px-4 py-2">
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                          {tx.type}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2 font-medium text-slate-950">
+                        {tx.name}{' '}
+                        {tx.rawIdentifier && (
+                          <span className="text-slate-400 font-normal">({tx.rawIdentifier})</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2 font-mono text-slate-600">
+                        {tx.quantity > 0 ? tx.quantity.toFixed(4) : '--'}
+                      </td>
+                      <td className="px-4 py-2 font-mono text-slate-500">
+                        {tx.unitPriceCents > 0 ? `${(tx.unitPriceCents / 100).toFixed(2)}` : '--'}
+                      </td>
+                      <td
+                        className={`px-4 py-2 font-bold font-mono ${
+                          tx.type === 'ACHAT' || tx.type === 'CASH_OUT'
+                            ? 'text-slate-700'
+                            : 'text-emerald-700'
+                        }`}
+                      >
+                        {tx.type === 'ACHAT' || tx.type === 'CASH_OUT' ? '-' : '+'}
+                        {formatEuros(tx.amountCents)}
+                      </td>
+                      <td className="px-4 py-2">
+                        {tx.isDuplicate ? (
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">
+                            Déjà importée
+                          </span>
+                        ) : (
+                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-100">
+                            Nouvelle
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Import Button */}
+          <div className="mt-4 flex justify-end gap-3 border-t border-slate-100 pt-4">
+            <button
+              className="rounded-md border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+              onClick={() => {
+                setPreview(null);
+                setSyncCsv('');
+                setError(null);
+                setResult(null);
+              }}
+              type="button"
+            >
+              Annuler
+            </button>
+            <button
+              className="rounded-md bg-slate-950 px-5 py-2 text-xs font-semibold text-white transition hover:bg-slate-900 disabled:opacity-50"
+              disabled={isBusy || Object.values(mappings).some((v) => v === 0)}
+              onClick={syncCsv ? commitSync : importFile}
+              type="button"
+            >
+              Confirmer l&apos;importation
+            </button>
           </div>
         </div>
       )}
 
       {/* pytr Library Management Panel */}
       <div className="mt-8 border-t border-slate-150 pt-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-lg bg-slate-50 p-4 border border-slate-100">
-          <div className="flex items-start gap-2.5">
-            <Settings className="size-5 text-slate-500 shrink-0 mt-0.5" />
-            <div>
-              <h4 className="text-sm font-semibold text-slate-900">Administration Pytr (CLI)</h4>
-              <p className="text-xs text-slate-500 mt-1">
-                Version installée localement :{' '}
-                <strong className="font-mono text-slate-700">
-                  {pytrVersion || 'Recherche...'}
-                </strong>
-              </p>
-              {updateMessage && (
-                <p className="text-[11px] font-medium text-emerald-700 mt-1 flex items-center gap-1">
-                  <CheckCircle2 className="size-3" />
-                  {updateMessage}
+        <details className="rounded-lg bg-slate-50 p-4 border border-slate-100">
+          <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-slate-900">
+            <Settings className="size-4 text-slate-500" />
+            Maintenance pytr
+          </summary>
+          <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <div>
+                <p className="text-xs text-slate-500 mt-1">
+                  Version installée localement :{' '}
+                  <strong className="font-mono text-slate-700">
+                    {pytrVersion || 'Recherche...'}
+                  </strong>
                 </p>
-              )}
+                {updateMessage && (
+                  <p className="text-[11px] font-medium text-emerald-700 mt-1 flex items-center gap-1">
+                    <CheckCircle2 className="size-3" />
+                    {updateMessage}
+                  </p>
+                )}
+              </div>
             </div>
+            <button
+              className="flex items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 shrink-0"
+              disabled={updatingPytr}
+              onClick={handleUpdatePytr}
+              type="button"
+            >
+              <RefreshCw className={`size-3 ${updatingPytr ? 'animate-spin' : ''}`} />
+              Mettre à jour pytr
+            </button>
           </div>
-          <button
-            className="flex items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 shrink-0"
-            disabled={updatingPytr}
-            onClick={handleUpdatePytr}
-            type="button"
-          >
-            <RefreshCw className={`size-3 ${updatingPytr ? 'animate-spin' : ''}`} />
-            Mettre à jour pytr
-          </button>
-        </div>
+        </details>
       </div>
     </div>
   );
+}
+
+function SyncStep({ active, done, label }: { active: boolean; done: boolean; label: string }) {
+  return (
+    <div
+      className={`rounded-md border px-3 py-2 text-center text-xs font-semibold ${
+        done
+          ? 'border-emerald-100 bg-emerald-50 text-emerald-700'
+          : active
+            ? 'border-slate-300 bg-white text-slate-950'
+            : 'border-slate-100 bg-slate-50 text-slate-400'
+      }`}
+    >
+      {label}
+    </div>
+  );
+}
+
+function formatSkippedReason(reason: string): string {
+  if (reason.startsWith('unsupported_type:')) {
+    const type = reason.replace('unsupported_type:', '');
+    return `type non portefeuille "${type}"`;
+  }
+
+  const labels: Record<string, string> = {
+    invalid_date: 'date invalide',
+    missing_amount: 'montant manquant',
+    missing_identifier: 'identifiant manquant',
+    missing_quantity: 'quantité manquante',
+    missing_required_columns: 'colonnes requises manquantes',
+  };
+
+  return labels[reason] ?? reason;
 }
 
 function PreviewMetric({ label, value }: { label: string; value: string }) {

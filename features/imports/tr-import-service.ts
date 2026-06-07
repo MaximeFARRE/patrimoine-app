@@ -4,10 +4,12 @@ import { getDb } from '../../lib/db/client';
 import { migrateDatabase } from '../../lib/db/migrations';
 import { parseTrCsv } from './tr-parser';
 
+import { getFxRate } from '../../lib/domain/portfolio';
+
 export type TRPreviewRow = {
   date: string;
-  type: 'ACHAT' | 'VENTE' | 'DIVIDENDE';
-  rawIdentifier: string;
+  type: ReturnType<typeof parseTrCsv>['rows'][number]['type'];
+  rawIdentifier: string | null;
   name: string;
   quantity: number;
   unitPriceCents: number;
@@ -15,13 +17,64 @@ export type TRPreviewRow = {
   feesCents: number;
   resolvedAssetSymbol: string | null;
   resolvedAssetId: number | null;
+  willCreateAsset: boolean;
+};
+
+export type TRAccountPreview = {
+  accountName: string;
+  currency: string;
+  currentCashCents: number;
+  netCashChangeCents: number;
+  projectedCashCents: number;
+  currentAssetsValuationCents: number;
+  projectedAssetsValuationCents: number;
+  projectedTotalValuationCents: number;
+};
+
+export type TRPositionPreview = {
+  accountName: string;
+  rawIdentifier: string;
+  rawName: string;
+  symbol: string;
+  name: string;
+  currency: string;
+  currentQuantity: number;
+  netQuantityChange: number;
+  projectedQuantity: number;
+  latestPriceCents: number;
+  priceCurrency: string;
+  projectedValuationCents: number;
+  isMapped: boolean;
+  mappedAssetId: number | null;
+  mappedAssetSymbol: string | null;
+  willCreateAsset: boolean;
+};
+
+export type TRTransactionPreview = {
+  date: string;
+  type: 'ACHAT' | 'VENTE' | 'DIVIDENDE' | 'CASH_IN' | 'CASH_OUT' | 'INTERET';
+  accountName: string;
+  name: string;
+  rawIdentifier: string | null;
+  quantity: number;
+  unitPriceCents: number;
+  amountCents: number;
+  feesCents: number;
+  isDuplicate: boolean;
+  resolvedAssetSymbol: string | null;
+  willCreateAsset: boolean;
 };
 
 export type TRPreview = {
   parsed: number;
   skipped: number;
+  skippedReasons: Record<string, number>;
+  autoCreatedAssets: Array<{ rawIdentifier: string; name: string; currency: string }>;
   unknownAssets: Array<{ rawIdentifier: string; name: string }>;
   sample: TRPreviewRow[];
+  accounts: TRAccountPreview[];
+  positions: TRPositionPreview[];
+  transactions: TRTransactionPreview[];
 };
 
 export type TRImportResult = TRPreview & {
@@ -30,21 +83,166 @@ export type TRImportResult = TRPreview & {
   duplicates: number;
 };
 
-export function previewTrCsv(csv: string): TRPreview {
+export function previewTrCsv(csv: string, options: { personId?: number | null } = {}): TRPreview {
   migrateDatabase();
-  return previewTrCsvWithDb(getDb(), csv);
+  return previewTrCsvWithDb(getDb(), csv, options);
 }
 
-export function previewTrCsvWithDb(db: Database.Database, csv: string): TRPreview {
+function isLikelyIsin(value: string): boolean {
+  return /^[A-Z]{2}[A-Z0-9]{9}\d$/.test(value);
+}
+
+export function previewTrCsvWithDb(
+  db: Database.Database,
+  csv: string,
+  options: { personId?: number | null } = {}
+): TRPreview {
   const parsed = parseTrCsv(csv);
-  const assets = getExistingAssets(db);
+  const personId = resolveImportPerson(db, options.personId);
+  const existingFingerprints = getExistingFingerprints(db);
+
+  const assets = db
+    .prepare(
+      `
+    SELECT id, symbol, name, currency, asset_type AS assetType
+    FROM assets
+    ORDER BY symbol
+  `
+    )
+    .all() as Array<{
+    id: number;
+    symbol: string;
+    name: string;
+    currency: string;
+    assetType: string;
+  }>;
+
   const aliases = getStoredAliases(db);
 
-  const sample: TRPreviewRow[] = [];
+  const fxRates = db
+    .prepare(
+      `
+    SELECT base_ccy AS baseCcy, quote_ccy AS quoteCcy, rate, asof
+    FROM fx_rates
+  `
+    )
+    .all() as Array<{
+    baseCcy: string;
+    quoteCcy: string;
+    rate: number;
+    asof: string;
+  }>;
+
+  const priceRows = db
+    .prepare(
+      `
+    SELECT p.asset_id AS assetId, p.price_cents AS priceCents, p.currency
+    FROM prices p
+    JOIN (
+      SELECT asset_id, MAX(date) as max_date
+      FROM prices
+      GROUP BY asset_id
+    ) latest ON p.asset_id = latest.asset_id AND p.date = latest.max_date
+  `
+    )
+    .all() as Array<{ assetId: number; priceCents: number; currency: string }>;
+
+  const pricesMap = new Map<number, { priceCents: number; currency: string }>();
+  for (const pr of priceRows) {
+    pricesMap.set(pr.assetId, pr);
+  }
+
+  const dbAccounts = db
+    .prepare(
+      `
+    SELECT id, name, currency, cash_balance_cents AS cashBalanceCents, opening_balance_cents AS openingBalanceCents
+    FROM accounts
+    WHERE person_id = ? AND institution = 'Trade Republic'
+  `
+    )
+    .all(personId) as Array<{
+    id: number;
+    name: string;
+    currency: string;
+    cashBalanceCents: number | null;
+    openingBalanceCents: number;
+  }>;
+
+  const csvAccountNames = new Set<string>();
+  for (const row of parsed.rows) {
+    csvAccountNames.add(row.accountName || 'Trade Republic CTO');
+  }
+
+  const accountsMap = new Map<
+    string,
+    {
+      id: number | null;
+      name: string;
+      currency: string;
+      currentCashCents: number;
+    }
+  >();
+
+  for (const acc of dbAccounts) {
+    accountsMap.set(acc.name, {
+      id: acc.id,
+      name: acc.name,
+      currency: acc.currency,
+      currentCashCents: acc.cashBalanceCents ?? acc.openingBalanceCents,
+    });
+  }
+
+  for (const actName of csvAccountNames) {
+    if (!accountsMap.has(actName)) {
+      accountsMap.set(actName, {
+        id: null,
+        name: actName,
+        currency: 'EUR',
+        currentCashCents: 0,
+      });
+    }
+  }
+
+  const holdingsMap = new Map<string, Map<number, number>>();
+  for (const acc of dbAccounts) {
+    const holdings = db
+      .prepare(
+        `
+      SELECT
+        asset_id AS assetId,
+        SUM(CASE WHEN direction = 'inflow' THEN quantity ELSE -quantity END) as qty
+      FROM transactions
+      WHERE account_id = ? AND asset_id IS NOT NULL AND transaction_type IN ('ACHAT', 'VENTE')
+      GROUP BY asset_id
+    `
+      )
+      .all(acc.id) as Array<{ assetId: number; qty: number }>;
+
+    const accHoldings = new Map<number, number>();
+    for (const h of holdings) {
+      if (h.qty > 0) {
+        accHoldings.set(h.assetId, h.qty);
+      }
+    }
+    holdingsMap.set(acc.name, accHoldings);
+  }
+
+  const netCashChangeMap = new Map<string, number>();
+  const netQtyChangeMap = new Map<string, Map<string, number>>();
+
+  const transactions: TRTransactionPreview[] = [];
   const unknownAssetsMap = new Map<string, string>();
+  const autoCreatedAssetsMap = new Map<string, { name: string; currency: string }>();
+  const sample: TRPreviewRow[] = [];
 
   for (const row of parsed.rows) {
-    const resolved = resolveAsset(row.rawIdentifier, assets, aliases);
+    const isDuplicate = existingFingerprints.has(row.fingerprint);
+    const accountName = row.accountName || 'Trade Republic CTO';
+
+    const resolved = row.rawIdentifier
+      ? resolveAsset(row.rawIdentifier, row.name, assets, aliases)
+      : null;
+    const willCreateAsset = !resolved && row.autoCreatableAsset;
 
     const previewRow: TRPreviewRow = {
       date: row.date,
@@ -57,47 +255,266 @@ export function previewTrCsvWithDb(db: Database.Database, csv: string): TRPrevie
       feesCents: row.feesCents,
       resolvedAssetSymbol: resolved ? resolved.symbol : null,
       resolvedAssetId: resolved ? resolved.id : null,
+      willCreateAsset,
     };
 
     if (sample.length < 10) {
       sample.push(previewRow);
     }
 
-    if (!resolved) {
+    if (willCreateAsset && row.rawIdentifier) {
+      autoCreatedAssetsMap.set(row.rawIdentifier, { name: row.name, currency: row.currency });
+    } else if (row.rawIdentifier && !resolved) {
       unknownAssetsMap.set(row.rawIdentifier, row.name);
+    }
+
+    transactions.push({
+      date: row.date,
+      type: row.type,
+      accountName,
+      name: row.name,
+      rawIdentifier: row.rawIdentifier,
+      quantity: row.quantity,
+      unitPriceCents: row.unitPriceCents,
+      amountCents: row.amountCents,
+      feesCents: row.feesCents,
+      isDuplicate,
+      resolvedAssetSymbol: resolved ? resolved.symbol : null,
+      willCreateAsset,
+    });
+
+    if (!isDuplicate) {
+      let cashFlow = 0;
+      if (row.type === 'CASH_IN' || row.type === 'INTERET' || row.type === 'DIVIDENDE') {
+        cashFlow = row.amountCents;
+      } else if (row.type === 'CASH_OUT') {
+        cashFlow = -row.amountCents;
+      } else if (row.type === 'ACHAT') {
+        const cashAmountCents = Math.max(
+          row.amountCents,
+          Math.round(row.quantity * row.unitPriceCents + row.feesCents)
+        );
+        cashFlow = -cashAmountCents;
+      } else if (row.type === 'VENTE') {
+        const cashAmountCents = Math.max(
+          row.amountCents,
+          0,
+          Math.round(row.quantity * row.unitPriceCents - row.feesCents)
+        );
+        cashFlow = cashAmountCents;
+      }
+      netCashChangeMap.set(accountName, (netCashChangeMap.get(accountName) ?? 0) + cashFlow);
+
+      if (row.rawIdentifier && (row.type === 'ACHAT' || row.type === 'VENTE')) {
+        if (!netQtyChangeMap.has(accountName)) {
+          netQtyChangeMap.set(accountName, new Map());
+        }
+        const accQtyMap = netQtyChangeMap.get(accountName)!;
+        const qtyDelta = row.type === 'ACHAT' ? row.quantity : -row.quantity;
+        accQtyMap.set(row.rawIdentifier, (accQtyMap.get(row.rawIdentifier) ?? 0) + qtyDelta);
+      }
     }
   }
 
+  const autoCreatedAssets = [...autoCreatedAssetsMap.entries()].map(
+    ([rawIdentifier, { name, currency }]) => ({
+      rawIdentifier,
+      name,
+      currency,
+    })
+  );
   const unknownAssets = [...unknownAssetsMap.entries()].map(([rawIdentifier, name]) => ({
     rawIdentifier,
     name,
   }));
 
+  const positions: TRPositionPreview[] = [];
+  const processedDbPositions = new Set<string>();
+
+  const csvAssetsByAccount = new Map<string, Set<string>>();
+  for (const row of parsed.rows) {
+    if (row.rawIdentifier) {
+      const accountName = row.accountName || 'Trade Republic CTO';
+      if (!csvAssetsByAccount.has(accountName)) {
+        csvAssetsByAccount.set(accountName, new Set());
+      }
+      csvAssetsByAccount.get(accountName)!.add(row.rawIdentifier);
+    }
+  }
+
+  for (const [accountName, rawIdentifiers] of csvAssetsByAccount.entries()) {
+    for (const rawIdentifier of rawIdentifiers) {
+      const resolved = resolveAsset(rawIdentifier, '', assets, aliases);
+      const isMapped = resolved !== null;
+      const mappedAssetId = resolved ? resolved.id : null;
+      const mappedAssetSymbol = resolved ? resolved.symbol : null;
+
+      let currentQuantity = 0;
+      if (mappedAssetId !== null && holdingsMap.has(accountName)) {
+        currentQuantity = holdingsMap.get(accountName)!.get(mappedAssetId) ?? 0;
+        processedDbPositions.add(`${accountName}|${mappedAssetId}`);
+      }
+
+      const netChangeMap = netQtyChangeMap.get(accountName);
+      const netQuantityChange = netChangeMap ? (netChangeMap.get(rawIdentifier) ?? 0) : 0;
+      const projectedQuantity = currentQuantity + netQuantityChange;
+
+      let latestPriceCents = 0;
+      let priceCurrency = resolved ? resolved.currency : 'EUR';
+      if (mappedAssetId !== null && pricesMap.has(mappedAssetId)) {
+        latestPriceCents = pricesMap.get(mappedAssetId)!.priceCents;
+        priceCurrency = pricesMap.get(mappedAssetId)!.currency;
+      } else {
+        const matchingRows = parsed.rows.filter(
+          (r) => r.rawIdentifier === rawIdentifier && r.unitPriceCents > 0
+        );
+        if (matchingRows.length > 0) {
+          latestPriceCents = matchingRows[matchingRows.length - 1].unitPriceCents;
+          priceCurrency = matchingRows[matchingRows.length - 1].currency;
+        }
+      }
+
+      const rate = getFxRate(fxRates, priceCurrency, 'EUR', new Date().toISOString().slice(0, 10));
+      const projectedValuationCents = Math.round(projectedQuantity * latestPriceCents * rate);
+      const willCreateAsset = !isMapped && isLikelyIsin(rawIdentifier);
+
+      const symbol = rawIdentifier;
+      const name =
+        parsed.rows.find((r) => r.rawIdentifier === rawIdentifier)?.name || rawIdentifier;
+      const currency =
+        parsed.rows.find((r) => r.rawIdentifier === rawIdentifier)?.currency || 'EUR';
+
+      positions.push({
+        accountName,
+        rawIdentifier,
+        rawName: name,
+        symbol,
+        name,
+        currency,
+        currentQuantity,
+        netQuantityChange,
+        projectedQuantity,
+        latestPriceCents,
+        priceCurrency,
+        projectedValuationCents,
+        isMapped,
+        mappedAssetId,
+        mappedAssetSymbol,
+        willCreateAsset,
+      });
+    }
+  }
+
+  for (const [accountName, accHoldings] of holdingsMap.entries()) {
+    for (const [assetId, currentQuantity] of accHoldings.entries()) {
+      if (processedDbPositions.has(`${accountName}|${assetId}`)) {
+        continue;
+      }
+
+      const asset = assets.find((a) => a.id === assetId);
+      if (!asset) continue;
+
+      let latestPriceCents = 0;
+      let priceCurrency = asset.currency;
+      if (pricesMap.has(assetId)) {
+        latestPriceCents = pricesMap.get(assetId)!.priceCents;
+        priceCurrency = pricesMap.get(assetId)!.currency;
+      }
+
+      const rate = getFxRate(fxRates, priceCurrency, 'EUR', new Date().toISOString().slice(0, 10));
+      const projectedValuationCents = Math.round(currentQuantity * latestPriceCents * rate);
+
+      positions.push({
+        accountName,
+        rawIdentifier: asset.symbol,
+        rawName: asset.name,
+        symbol: asset.symbol,
+        name: asset.name,
+        currency: asset.currency,
+        currentQuantity,
+        netQuantityChange: 0,
+        projectedQuantity: currentQuantity,
+        latestPriceCents,
+        priceCurrency,
+        projectedValuationCents,
+        isMapped: true,
+        mappedAssetId: asset.id,
+        mappedAssetSymbol: asset.symbol,
+        willCreateAsset: false,
+      });
+    }
+  }
+
+  const accounts: TRAccountPreview[] = [];
+  for (const [name, acc] of accountsMap.entries()) {
+    const netCashChangeCents = netCashChangeMap.get(name) ?? 0;
+    const projectedCashCents = acc.currentCashCents + netCashChangeCents;
+
+    let currentAssetsValuationCents = 0;
+    let projectedAssetsValuationCents = 0;
+
+    const accPositions = positions.filter((p) => p.accountName === name);
+    for (const pos of accPositions) {
+      const rate = getFxRate(
+        fxRates,
+        pos.priceCurrency,
+        'EUR',
+        new Date().toISOString().slice(0, 10)
+      );
+      currentAssetsValuationCents += Math.round(pos.currentQuantity * pos.latestPriceCents * rate);
+      projectedAssetsValuationCents += pos.projectedValuationCents;
+    }
+
+    accounts.push({
+      accountName: name,
+      currency: acc.currency,
+      currentCashCents: acc.currentCashCents,
+      netCashChangeCents,
+      projectedCashCents,
+      currentAssetsValuationCents,
+      projectedAssetsValuationCents,
+      projectedTotalValuationCents: projectedCashCents + projectedAssetsValuationCents,
+    });
+  }
+
   return {
     parsed: parsed.rows.length,
     skipped: parsed.skippedRows,
+    skippedReasons: parsed.skippedReasons,
+    autoCreatedAssets,
     unknownAssets,
     sample,
+    accounts,
+    positions,
+    transactions,
   };
 }
 
 export function importTrCsv(
   csv: string,
   assetMappings: Record<string, number>,
-  filename: string | null = null
+  filename: string | null = null,
+  options: {
+    personId?: number | null;
+    customAssets?: Record<string, { symbol: string; name: string; currency: string }>;
+  } = {}
 ): TRImportResult {
   migrateDatabase();
-  return importTrCsvWithDb(getDb(), csv, assetMappings, filename);
+  return importTrCsvWithDb(getDb(), csv, assetMappings, filename, options);
 }
 
 export function importTrCsvWithDb(
   db: Database.Database,
   csv: string,
   assetMappings: Record<string, number>,
-  filename: string | null = null
+  filename: string | null = null,
+  options: {
+    personId?: number | null;
+    customAssets?: Record<string, { symbol: string; name: string; currency: string }>;
+  } = {}
 ): TRImportResult {
   const parsed = parseTrCsv(csv);
-  const personId = ensureDefaultPerson(db);
+  const personId = resolveImportPerson(db, options.personId);
   const existingFingerprints = getExistingFingerprints(db);
   const batchId = createImportBatch(db, filename, parsed.rows.length);
 
@@ -115,7 +532,9 @@ export function importTrCsvWithDb(
   });
   insertMappings();
 
-  // Reload assets and aliases
+  ensureAutoCreatedAssets(db, parsed.rows, assetMappings, options.customAssets);
+
+  // Reload assets and aliases after explicit mappings and automatic ISIN creation.
   const assets = getExistingAssets(db);
   const aliases = getStoredAliases(db);
 
@@ -134,11 +553,59 @@ export function importTrCsvWithDb(
       )
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'trade_republic', ?)
     `);
+    const insertResolvedAlias = db.prepare(`
+      INSERT OR IGNORE INTO asset_aliases(raw_identifier, asset_id)
+      VALUES (?, ?)
+    `);
 
     parsed.rows.forEach((row, index) => {
+      if (isCashMovement(row.type)) {
+        if (existingFingerprints.has(row.fingerprint)) {
+          duplicateCount += 1;
+          return;
+        }
+
+        const accountId = ensureTrAccount(db, personId, row.accountName);
+        const direction = row.type === 'CASH_OUT' ? 'outflow' : 'inflow';
+        const category = row.type === 'INTERET' ? 'Intérêts' : 'Flux financiers';
+        const label = buildCashLabel(row.type, row.name);
+
+        const transaction = insertTransaction.run(
+          accountId,
+          personId,
+          row.date,
+          label,
+          category,
+          direction,
+          row.amountCents,
+          null,
+          null,
+          null,
+          null,
+          row.feesCents,
+          batchId
+        );
+
+        insertImportRow.run(
+          batchId,
+          index,
+          row.fingerprint,
+          JSON.stringify(row.raw),
+          Number(transaction.lastInsertRowid)
+        );
+
+        insertedCount += 1;
+        return;
+      }
+
+      if (!row.rawIdentifier) {
+        duplicateCount += 1;
+        return;
+      }
+
       // Resolve asset ID
-      const resolved = resolveAsset(row.rawIdentifier, assets, aliases);
-      const assetId = resolved ? resolved.id : assetMappings[row.rawIdentifier];
+      const resolved = resolveAsset(row.rawIdentifier, row.name, assets, aliases);
+      const assetId = assetMappings[row.rawIdentifier] || (resolved ? resolved.id : null);
 
       if (!assetId) {
         // Can't import without resolved asset
@@ -146,22 +613,25 @@ export function importTrCsvWithDb(
         return;
       }
 
+      insertResolvedAlias.run(row.rawIdentifier, assetId);
+
       if (existingFingerprints.has(row.fingerprint)) {
         duplicateCount += 1;
         return;
       }
 
-      const accountId = ensureTrAccount(db, personId);
+      const accountId = ensureTrAccount(db, personId, row.accountName);
       const direction = row.type === 'ACHAT' ? 'outflow' : 'inflow';
 
       // Build a nice label
+      const assetLabel = resolved?.name || row.name;
       let label = '';
       if (row.type === 'ACHAT') {
-        label = `Achat ${row.quantity} ${resolved?.symbol || row.rawIdentifier} @ ${(row.unitPriceCents / 100).toFixed(2)} EUR`;
+        label = `Achat ${row.quantity} ${assetLabel} @ ${(row.unitPriceCents / 100).toFixed(2)} EUR`;
       } else if (row.type === 'VENTE') {
-        label = `Vente ${row.quantity} ${resolved?.symbol || row.rawIdentifier} @ ${(row.unitPriceCents / 100).toFixed(2)} EUR`;
+        label = `Vente ${row.quantity} ${assetLabel} @ ${(row.unitPriceCents / 100).toFixed(2)} EUR`;
       } else {
-        label = `Dividende ${resolved?.name || row.name}`;
+        label = `Dividende ${assetLabel}`;
       }
 
       // Cash amount of the transaction
@@ -170,9 +640,13 @@ export function importTrCsvWithDb(
       // For DIVIDENDE: cash inflow = amountCents
       let cashAmountCents = row.amountCents;
       if (row.type === 'ACHAT') {
-        cashAmountCents = Math.round(row.quantity * row.unitPriceCents + row.feesCents);
+        cashAmountCents = Math.max(
+          row.amountCents,
+          Math.round(row.quantity * row.unitPriceCents + row.feesCents)
+        );
       } else if (row.type === 'VENTE') {
         cashAmountCents = Math.max(
+          row.amountCents,
           0,
           Math.round(row.quantity * row.unitPriceCents - row.feesCents)
         );
@@ -183,7 +657,7 @@ export function importTrCsvWithDb(
         personId,
         row.date,
         label,
-        'Investissement',
+        row.type === 'DIVIDENDE' ? 'Dividendes' : 'Investissement',
         direction,
         cashAmountCents,
         row.type,
@@ -205,6 +679,8 @@ export function importTrCsvWithDb(
       insertedCount += 1;
     });
 
+    refreshTradeRepublicCashBalances(db, personId);
+
     db.prepare('UPDATE import_batches SET row_count = ? WHERE id = ?').run(insertedCount, batchId);
   });
 
@@ -221,11 +697,124 @@ export function importTrCsvWithDb(
   };
 }
 
+function ensureAutoCreatedAssets(
+  db: Database.Database,
+  rows: ReturnType<typeof parseTrCsv>['rows'],
+  assetMappings: Record<string, number>,
+  customAssets?: Record<string, { symbol: string; name: string; currency: string }>
+) {
+  const createAssets = db.transaction(() => {
+    let assets = getExistingAssets(db);
+    let aliases = getStoredAliases(db);
+    const insertAsset = db.prepare(`
+      INSERT OR IGNORE INTO assets(symbol, name, asset_type, currency)
+      VALUES (?, ?, ?, ?)
+    `);
+    const insertAlias = db.prepare(`
+      INSERT OR IGNORE INTO asset_aliases(raw_identifier, asset_id)
+      VALUES (?, ?)
+    `);
+
+    for (const row of rows) {
+      const hasCustom = customAssets && row.rawIdentifier && customAssets[row.rawIdentifier];
+      if (
+        (!row.autoCreatableAsset && !hasCustom) ||
+        !row.rawIdentifier ||
+        (assetMappings[row.rawIdentifier] && assetMappings[row.rawIdentifier] > 0) ||
+        resolveAsset(row.rawIdentifier, row.name, assets, aliases)
+      ) {
+        continue;
+      }
+
+      const custom = customAssets?.[row.rawIdentifier];
+      const symbol = custom?.symbol || row.rawIdentifier;
+      const name = custom?.name || row.name;
+      const currency = custom?.currency || row.currency;
+
+      insertAsset.run(symbol, name, inferAssetType(name), currency);
+      const asset = db.prepare('SELECT id FROM assets WHERE symbol = ?').get(symbol) as
+        | { id: number }
+        | undefined;
+
+      if (asset) {
+        insertAlias.run(row.rawIdentifier, asset.id);
+        if (symbol !== row.rawIdentifier) {
+          insertAlias.run(symbol, asset.id);
+        }
+        assets = getExistingAssets(db);
+        aliases = getStoredAliases(db);
+      }
+    }
+  });
+
+  createAssets();
+}
+
+function inferAssetType(name: string): string {
+  const normalized = name.toLowerCase();
+  if (
+    normalized.includes('crypto') ||
+    normalized.includes('bitcoin') ||
+    normalized.includes('ethereum')
+  ) {
+    return 'crypto';
+  }
+  if (
+    normalized.includes('etf') ||
+    normalized.includes('msci') ||
+    normalized.includes('ucits') ||
+    normalized.includes('stoxx') ||
+    normalized.includes('s&p')
+  ) {
+    return 'etf';
+  }
+  return 'action';
+}
+
+function isCashMovement(type: ReturnType<typeof parseTrCsv>['rows'][number]['type']): boolean {
+  return type === 'CASH_IN' || type === 'CASH_OUT' || type === 'INTERET';
+}
+
+function buildCashLabel(
+  type: ReturnType<typeof parseTrCsv>['rows'][number]['type'],
+  name: string
+): string {
+  if (type === 'INTERET') {
+    return `Intérêts Trade Republic - ${name}`;
+  }
+  if (type === 'CASH_OUT') {
+    return `Sortie espèces Trade Republic - ${name}`;
+  }
+  return `Entrée espèces Trade Republic - ${name}`;
+}
+
+function refreshTradeRepublicCashBalances(db: Database.Database, personId: number): void {
+  db.prepare(
+    `
+    UPDATE accounts
+    SET cash_balance_cents = (
+      opening_balance_cents + COALESCE((
+        SELECT SUM(
+          CASE
+            WHEN direction = 'inflow' THEN amount_cents
+            ELSE -amount_cents
+          END
+        )
+        FROM transactions
+        WHERE account_id = accounts.id
+      ), 0)
+    )
+    WHERE person_id = ? AND institution = 'Trade Republic'
+    `
+  ).run(personId);
+}
+
 function resolveAsset(
   rawIdentifier: string,
-  assets: Array<{ id: number; symbol: string; name: string }>,
+  name: string,
+  assets: Array<{ id: number; symbol: string; name: string; currency: string }>,
   aliases: Map<string, number>
-): { id: number; symbol: string; name: string } | null {
+): { id: number; symbol: string; name: string; currency: string } | null {
   const cleanId = rawIdentifier.toUpperCase().trim();
 
   // 1. Direct match by symbol
@@ -239,10 +828,67 @@ function resolveAsset(
     if (aliasAsset) return aliasAsset;
   }
 
+  const normalizedName = normalizeAssetName(name);
+  const nameMatch = assets.find((asset) => {
+    const assetName = normalizeAssetName(asset.name);
+    return (
+      normalizedName.length > 0 &&
+      assetName.length > 0 &&
+      (assetName === normalizedName ||
+        assetName.includes(normalizedName) ||
+        normalizedName.includes(assetName))
+    );
+  });
+  if (nameMatch) return nameMatch;
+
   return null;
 }
 
-function ensureDefaultPerson(db: Database.Database): number {
+function normalizeAssetName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\b(inc|corp|sa|se|ag|plc|ltd|nv|spa|class|a|b)\b/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function resolveImportPerson(db: Database.Database, requestedPersonId?: number | null): number {
+  if (requestedPersonId) {
+    const requested = db.prepare('SELECT id FROM persons WHERE id = ?').get(requestedPersonId) as
+      | { id: number }
+      | undefined;
+
+    if (requested) {
+      return requested.id;
+    }
+  }
+
+  const existingTradeRepublicAccount = db
+    .prepare(
+      `
+      SELECT person_id AS personId
+      FROM accounts
+      WHERE institution = 'Trade Republic' OR name LIKE 'Trade Republic%'
+      ORDER BY id
+      LIMIT 1
+      `
+    )
+    .get() as { personId: number } | undefined;
+
+  if (existingTradeRepublicAccount) {
+    return existingTradeRepublicAccount.personId;
+  }
+
+  const nonDemo = db
+    .prepare(
+      "SELECT id FROM persons WHERE lower(display_name) NOT LIKE '%demo%' ORDER BY display_name, id LIMIT 1"
+    )
+    .get() as { id: number } | undefined;
+
+  if (nonDemo) {
+    return nonDemo.id;
+  }
+
   const existing = db.prepare('SELECT id FROM persons ORDER BY id LIMIT 1').get() as
     | { id: number }
     | undefined;
@@ -255,10 +901,15 @@ function ensureDefaultPerson(db: Database.Database): number {
   return Number(created.lastInsertRowid);
 }
 
-function ensureTrAccount(db: Database.Database, personId: number): number {
+function ensureTrAccount(
+  db: Database.Database,
+  personId: number,
+  accountName: string | null = null
+): number {
+  const name = accountName ?? 'Trade Republic CTO';
   const existing = db
-    .prepare("SELECT id FROM accounts WHERE person_id = ? AND name = 'Trade Republic'")
-    .get(personId) as { id: number } | undefined;
+    .prepare('SELECT id FROM accounts WHERE person_id = ? AND name = ?')
+    .get(personId, name) as { id: number } | undefined;
 
   if (existing) {
     return existing.id;
@@ -268,10 +919,10 @@ function ensureTrAccount(db: Database.Database, personId: number): number {
     .prepare(
       `
       INSERT INTO accounts(person_id, name, account_type, currency, institution)
-      VALUES (?, 'Trade Republic', 'brokerage', 'EUR', 'Trade Republic')
+      VALUES (?, ?, 'brokerage', 'EUR', 'Trade Republic')
     `
     )
-    .run(personId);
+    .run(personId, name);
 
   return Number(created.lastInsertRowid);
 }
@@ -308,11 +959,14 @@ function getExistingFingerprints(db: Database.Database): Set<string> {
 
 function getExistingAssets(
   db: Database.Database
-): Array<{ id: number; symbol: string; name: string }> {
-  return db.prepare('SELECT id, symbol, name FROM assets ORDER BY symbol').all() as Array<{
+): Array<{ id: number; symbol: string; name: string; currency: string }> {
+  return db
+    .prepare('SELECT id, symbol, name, currency FROM assets ORDER BY symbol')
+    .all() as Array<{
     id: number;
     symbol: string;
     name: string;
+    currency: string;
   }>;
 }
 

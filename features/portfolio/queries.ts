@@ -7,6 +7,7 @@ import {
   type FxRate,
   type PortfolioTransaction,
   type PortfolioSummary,
+  type AssetSplit,
 } from '../../lib/domain/portfolio';
 import {
   computePortfolioAnalytics,
@@ -16,11 +17,21 @@ import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 
 export type PortfolioPageData = {
   summary: PortfolioSummary;
-  assets: Asset[];
+  incomeSummary: {
+    dividendsCents: number;
+    interestCents: number;
+    totalCents: number;
+  };
+  assets: (Asset & { marketSymbol: string | null })[];
   accounts: { id: number; name: string; currency: string }[];
-  transactions: (PortfolioTransaction & { assetSymbol: string; accountName: string })[];
-  prices: (Price & { assetSymbol: string })[];
+  transactions: (PortfolioTransaction & {
+    assetSymbol: string;
+    assetName: string;
+    accountName: string;
+  })[];
+  prices: (Price & { assetSymbol: string; assetName: string })[];
   fxRates: FxRate[];
+  splits: AssetSplit[];
   analytics: PortfolioAnalytics;
 };
 
@@ -36,24 +47,38 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
   const assetRows = db
     .prepare(
       `
-    SELECT id, symbol, name, asset_type AS assetType, currency
+    SELECT
+      assets.id,
+      assets.symbol,
+      assets.name,
+      assets.asset_type AS assetType,
+      assets.currency,
+      asset_market_data.market_symbol AS marketSymbol
     FROM assets
+    LEFT JOIN asset_market_data ON asset_market_data.asset_id = assets.id
     ORDER BY symbol
   `
     )
-    .all() as Asset[];
+    .all() as (Asset & { marketSymbol: string | null })[];
 
   // 2. Fetch prices
   const priceRows = db
     .prepare(
       `
-    SELECT p.id, p.asset_id AS assetId, p.date, p.price_cents AS priceCents, p.currency, a.symbol AS assetSymbol
+    SELECT
+      p.id,
+      p.asset_id AS assetId,
+      p.date,
+      p.price_cents AS priceCents,
+      p.currency,
+      a.symbol AS assetSymbol,
+      a.name AS assetName
     FROM prices p
     JOIN assets a ON p.asset_id = a.id
     ORDER BY p.date DESC, a.symbol
   `
     )
-    .all() as (Price & { assetSymbol: string })[];
+    .all() as (Price & { assetSymbol: string; assetName: string })[];
 
   // 3. Fetch FX rates
   const fxRows = db
@@ -65,6 +90,16 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
   `
     )
     .all() as FxRate[];
+
+  const splitRows = db
+    .prepare(
+      `
+    SELECT id, asset_id AS assetId, date, ratio
+    FROM asset_splits
+    ORDER BY date DESC, asset_id
+  `
+    )
+    .all() as AssetSplit[];
 
   // 4. Fetch accounts
   const accountRows = db
@@ -97,6 +132,7 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
       t.unit_price_cents AS unitPriceCents,
       t.fees_cents AS feesCents,
       a.symbol AS assetSymbol,
+      a.name AS assetName,
       ac.name AS accountName
     FROM transactions t
     JOIN assets a ON t.asset_id = a.id
@@ -108,6 +144,7 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
     )
     .all(...txFilter.params) as (PortfolioTransaction & {
     assetSymbol: string;
+    assetName: string;
     accountName: string;
   })[];
 
@@ -138,7 +175,9 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
       currency: p.currency,
     })),
     fxRows,
-    'EUR'
+    'EUR',
+    accountRows,
+    splitRows
   );
 
   const analytics = computePortfolioAnalytics(
@@ -151,16 +190,40 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
       currency: p.currency,
     })),
     fxRows,
-    'EUR'
+    'EUR',
+    undefined,
+    splitRows
   );
+
+  const interestRow = db
+    .prepare(
+      `
+    SELECT COALESCE(SUM(t.amount_cents), 0) AS interestCents
+    FROM transactions t
+    JOIN accounts ac ON t.account_id = ac.id
+    WHERE t.asset_id IS NULL
+      AND t.direction = 'inflow'
+      AND t.category = 'Intérêts'
+      ${txWhere}
+  `
+    )
+    .get(...txFilter.params) as { interestCents: number };
+
+  const incomeSummary = {
+    dividendsCents: summary.totalDividendsCents,
+    interestCents: interestRow.interestCents,
+    totalCents: summary.totalDividendsCents + interestRow.interestCents,
+  };
 
   return {
     summary,
+    incomeSummary,
     assets: assetRows,
     accounts: accountRows,
     transactions: txRows,
     prices: priceRows,
     fxRates: fxRows,
+    splits: splitRows,
     analytics,
   };
 }

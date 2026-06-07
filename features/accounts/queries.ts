@@ -9,6 +9,8 @@ type AccountRow = {
   currency: string;
   institution: string | null;
   opening_balance_cents: number;
+  cash_balance_cents: number | null;
+  interest_rate_annual: number | null;
   transaction_balance_cents: number | null;
   transaction_count: number;
   latest_transaction_date: string | null;
@@ -35,6 +37,8 @@ export type AccountListItem = {
   balanceCents: number;
   transactionCount: number;
   latestTransactionDate: string | null;
+  cashBalanceCents: number | null;
+  interestRateAnnual: number | null;
 };
 
 export type TransactionListItem = {
@@ -82,6 +86,8 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
         accounts.currency,
         accounts.institution,
         accounts.opening_balance_cents,
+        accounts.cash_balance_cents,
+        accounts.interest_rate_annual,
         COALESCE(SUM(
           CASE transactions.direction
             WHEN 'inflow' THEN transactions.amount_cents
@@ -151,6 +157,8 @@ function toAccountListItem(row: AccountRow): AccountListItem {
     balanceCents: row.opening_balance_cents + (row.transaction_balance_cents ?? 0),
     transactionCount: row.transaction_count,
     latestTransactionDate: row.latest_transaction_date,
+    cashBalanceCents: row.cash_balance_cents,
+    interestRateAnnual: row.interest_rate_annual,
   };
 }
 
@@ -164,7 +172,9 @@ function computeTotals(accounts: AccountListItem[]): AccountsPageData['totals'] 
       }
 
       if (INVESTED_TYPES.has(account.type)) {
-        totals.investedBalanceCents += account.balanceCents;
+        const cashPocket = account.cashBalanceCents ?? 0;
+        totals.liquidBalanceCents += cashPocket;
+        totals.investedBalanceCents += account.balanceCents - cashPocket;
       }
 
       if (DEBT_TYPES.has(account.type) && account.balanceCents < 0) {
@@ -204,6 +214,8 @@ export type AccountDetailData = {
     balanceCents: number;
     transactionCount: number;
     latestTransactionDate: string | null;
+    cashBalanceCents: number | null;
+    interestRateAnnual: number | null;
   };
   transactions: TransactionListItem[];
   monthlyBalances: { month: string; balanceCents: number }[];
@@ -230,6 +242,8 @@ export function getAccountDetailPageData(accountId: number): AccountDetailData |
         accounts.currency,
         accounts.institution,
         accounts.opening_balance_cents,
+        accounts.cash_balance_cents,
+        accounts.interest_rate_annual,
         COALESCE(SUM(
           CASE transactions.direction
             WHEN 'inflow' THEN transactions.amount_cents
@@ -381,6 +395,8 @@ export function getAccountDetailPageData(accountId: number): AccountDetailData |
       balanceCents: accountRow.opening_balance_cents + (accountRow.transaction_balance_cents ?? 0),
       transactionCount: accountRow.transaction_count,
       latestTransactionDate: accountRow.latest_transaction_date,
+      cashBalanceCents: accountRow.cash_balance_cents,
+      interestRateAnnual: accountRow.interest_rate_annual,
     },
     transactions,
     monthlyBalances,

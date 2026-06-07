@@ -22,6 +22,13 @@ export interface FxRate {
   rate: number;
 }
 
+export interface AssetSplit {
+  id?: number;
+  assetId: number;
+  date: string; // YYYY-MM-DD
+  ratio: number;
+}
+
 export interface PortfolioTransaction {
   id: number;
   accountId: number;
@@ -40,6 +47,8 @@ export interface PortfolioTransaction {
 
 export interface Position {
   assetId: number;
+  accountId: number;
+  accountName?: string;
   symbol: string;
   name: string;
   assetType: string;
@@ -88,7 +97,11 @@ export interface PortfolioSummary {
   fxGainCents: number; // Target currency
   totalDividendsCents: number; // Target currency
   allocationByType: { type: string; valueCents: number; percentage: number }[];
-  allocationByAsset: { symbol: string; valueCents: number; percentage: number }[];
+  allocationByAsset: { symbol: string; label: string; valueCents: number; percentage: number }[];
+}
+
+export function getAssetDisplayLabel(asset: { symbol: string; name: string }): string {
+  return isLikelyIsin(asset.symbol) ? asset.name : asset.symbol;
 }
 
 /**
@@ -134,7 +147,9 @@ export function computePortfolioPositions(
   assets: Asset[],
   prices: Price[],
   fxRates: FxRate[],
-  targetCurrency: string = 'EUR'
+  targetCurrency: string = 'EUR',
+  accounts: { id: number; name: string }[] = [],
+  splits: AssetSplit[] = []
 ): PortfolioSummary {
   // Sort transactions chronologically
   const sortedTx = [...transactions]
@@ -159,21 +174,54 @@ export function computePortfolioPositions(
     pricesByAsset.get(price.assetId)!.push(price);
   }
 
-  // Group transactions by asset
-  const txByAsset = new Map<number, PortfolioTransaction[]>();
+  // Group transactions by asset and account
+  const txByAssetAndAccount = new Map<string, PortfolioTransaction[]>();
   for (const tx of sortedTx) {
-    const assetId = tx.assetId!;
-    if (!txByAsset.has(assetId)) {
-      txByAsset.set(assetId, []);
+    const key = `${tx.assetId}-${tx.accountId}`;
+    if (!txByAssetAndAccount.has(key)) {
+      txByAssetAndAccount.set(key, []);
     }
-    txByAsset.get(assetId)!.push(tx);
+    txByAssetAndAccount.get(key)!.push(tx);
   }
 
   const positions: Position[] = [];
+  const splitsByAsset = new Map<number, AssetSplit[]>();
+  for (const split of splits) {
+    if (!splitsByAsset.has(split.assetId)) {
+      splitsByAsset.set(split.assetId, []);
+    }
+    splitsByAsset.get(split.assetId)!.push(split);
+  }
 
-  for (const asset of assets) {
-    const txs = txByAsset.get(asset.id) || [];
-    if (txs.length === 0) continue;
+  const accountMap = new Map<number, { id: number; name: string }>();
+  for (const acc of accounts) {
+    accountMap.set(acc.id, acc);
+  }
+
+  for (const [key, txs] of txByAssetAndAccount.entries()) {
+    const [assetIdStr, accountIdStr] = key.split('-');
+    const assetId = parseInt(assetIdStr, 10);
+    const accountId = parseInt(accountIdStr, 10);
+    const asset = assetMap.get(assetId);
+    if (!asset) continue;
+
+    const assetPrices = pricesByAsset.get(asset.id) || [];
+    let latestPriceCents: number | null = null;
+    let latestPriceDate: string | null = null;
+
+    if (assetPrices.length > 0) {
+      const sortedPrices = [...assetPrices].sort((a, b) => b.date.localeCompare(a.date));
+      latestPriceCents = sortedPrices[0].priceCents;
+      latestPriceDate = sortedPrices[0].date;
+    } else {
+      const achats = txs.filter((t) => t.transactionType === 'ACHAT');
+      if (achats.length > 0) {
+        latestPriceCents = achats[achats.length - 1].unitPriceCents || null;
+      }
+    }
+
+    const assetSplits = splitsByAsset.get(asset.id) || [];
+    const shouldApplySplits = shouldApplySplitAdjustments(txs, assetSplits, latestPriceCents);
 
     let currentQty = 0;
     let totalCostNative = 0; // cumulative cost in native asset currency (cents)
@@ -182,8 +230,9 @@ export function computePortfolioPositions(
     let totalDividendsTarget = 0;
 
     for (const tx of txs) {
-      const qty = tx.quantity || 0;
-      const unitPrice = tx.unitPriceCents || 0;
+      const splitFactor = shouldApplySplits ? getSplitFactorAfterDate(assetSplits, tx.bookedAt) : 1;
+      const qty = (tx.quantity || 0) * splitFactor;
+      const unitPrice = splitFactor > 0 ? (tx.unitPriceCents || 0) / splitFactor : 0;
       const fees = tx.feesCents || 0;
 
       const rate = getFxRate(fxRates, asset.currency, targetCurrency, tx.bookedAt);
@@ -223,24 +272,6 @@ export function computePortfolioPositions(
 
     if (currentQty <= 0 && totalDividendsTarget <= 0) {
       continue; // No active holding and no historical dividends, skip
-    }
-
-    // Get latest price
-    const assetPrices = pricesByAsset.get(asset.id) || [];
-    let latestPriceCents: number | null = null;
-    let latestPriceDate: string | null = null;
-
-    if (assetPrices.length > 0) {
-      // Sort by date descending
-      const sortedPrices = [...assetPrices].sort((a, b) => b.date.localeCompare(a.date));
-      latestPriceCents = sortedPrices[0].priceCents;
-      latestPriceDate = sortedPrices[0].date;
-    } else {
-      // Fallback to last ACHAT price if any
-      const achats = txs.filter((t) => t.transactionType === 'ACHAT');
-      if (achats.length > 0) {
-        latestPriceCents = achats[achats.length - 1].unitPriceCents || null;
-      }
     }
 
     const isPriceMissing = latestPriceCents === null;
@@ -296,8 +327,13 @@ export function computePortfolioPositions(
       fxGainTarget = totalGainTarget - marketGainTarget;
     }
 
+    const account = accountMap.get(accountId);
+    const accountName = account ? account.name : `Compte ${accountId}`;
+
     positions.push({
       assetId: asset.id,
+      accountId: accountId,
+      accountName: accountName,
       symbol: asset.symbol,
       name: asset.name,
       assetType: asset.assetType,
@@ -347,15 +383,17 @@ export function computePortfolioPositions(
 
   // Chart series
   const typeMap = new Map<string, number>();
-  const assetValMap = new Map<string, number>();
+  const assetValMap = new Map<number, { symbol: string; label: string; valueCents: number }>();
 
   for (const pos of activePositions) {
     if (pos.totalValuationTargetCents !== null) {
       typeMap.set(pos.assetType, (typeMap.get(pos.assetType) || 0) + pos.totalValuationTargetCents);
-      assetValMap.set(
-        pos.symbol,
-        (assetValMap.get(pos.symbol) || 0) + pos.totalValuationTargetCents
-      );
+      const existing = assetValMap.get(pos.assetId);
+      assetValMap.set(pos.assetId, {
+        symbol: pos.symbol,
+        label: getAssetDisplayLabel(pos),
+        valueCents: (existing?.valueCents ?? 0) + pos.totalValuationTargetCents,
+      });
     }
   }
 
@@ -367,11 +405,12 @@ export function computePortfolioPositions(
     }))
     .sort((a, b) => b.valueCents - a.valueCents);
 
-  const allocationByAsset = [...assetValMap.entries()]
-    .map(([symbol, valueCents]) => ({
-      symbol,
-      valueCents,
-      percentage: totalValuationCents > 0 ? valueCents / totalValuationCents : 0,
+  const allocationByAsset = [...assetValMap.values()]
+    .map((asset) => ({
+      symbol: asset.symbol,
+      label: asset.label,
+      valueCents: asset.valueCents,
+      percentage: totalValuationCents > 0 ? asset.valueCents / totalValuationCents : 0,
     }))
     .sort((a, b) => b.valueCents - a.valueCents);
 
@@ -389,6 +428,10 @@ export function computePortfolioPositions(
   };
 }
 
+function isLikelyIsin(value: string): boolean {
+  return /^[A-Z]{2}[A-Z0-9]{9}\d$/.test(value);
+}
+
 function daysBetween(startDate: string, endDate: string): number {
   const start = Date.parse(`${startDate.slice(0, 10)}T00:00:00.000Z`);
   const end = Date.parse(`${endDate.slice(0, 10)}T00:00:00.000Z`);
@@ -398,4 +441,40 @@ function daysBetween(startDate: string, endDate: string): number {
   }
 
   return Math.floor((end - start) / 86_400_000);
+}
+
+function getSplitFactorAfterDate(splits: AssetSplit[], date: string): number {
+  return splits
+    .filter((split) => split.date > date)
+    .reduce((factor, split) => factor * split.ratio, 1);
+}
+
+function shouldApplySplitAdjustments(
+  transactions: PortfolioTransaction[],
+  splits: AssetSplit[],
+  latestPriceCents: number | null
+): boolean {
+  if (splits.length === 0 || latestPriceCents === null || latestPriceCents <= 0) {
+    return false;
+  }
+
+  let quantity = 0;
+  let netCostCents = 0;
+
+  for (const tx of transactions) {
+    if (tx.transactionType === 'ACHAT') {
+      quantity += tx.quantity || 0;
+      netCostCents += tx.amountCents;
+    } else if (tx.transactionType === 'VENTE') {
+      quantity -= tx.quantity || 0;
+      netCostCents -= tx.amountCents;
+    }
+  }
+
+  if (quantity <= 0 || netCostCents <= 0) {
+    return false;
+  }
+
+  const unadjustedValuationCents = quantity * latestPriceCents;
+  return unadjustedValuationCents / netCostCents < 0.5;
 }

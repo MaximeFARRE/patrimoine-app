@@ -6,6 +6,7 @@ import shutil
 import io
 import os
 import asyncio
+import csv
 from pathlib import Path
 from importlib.metadata import version
 
@@ -51,6 +52,7 @@ def cmd_initiate(args):
         countdown = tr.initiate_weblogin()
         
         # Save temporary session cookies containing WAF token
+        BASE_DIR.mkdir(parents=True, exist_ok=True)
         tr.save_websession()
         
         print(json.dumps({
@@ -109,10 +111,23 @@ def cmd_sync(args):
         asyncio.run(tl.tl_loop())
         events = tl.events
         
-        # Export as CSV using the TransactionExporter
+        # Export as CSV using the TransactionExporter and enrich it with account information
+        # from the raw Trade Republic event details when available.
         exporter = TransactionExporter(lang="en", date_with_time=True, decimal_localization=False)
         f = io.StringIO()
-        exporter.export(f, [Event.from_dict(item) for item in events], sort=True, format="csv")
+        writer = csv.DictWriter(
+            f,
+            fieldnames=[*exporter.fields(), "Account"],
+            delimiter=";",
+            lineterminator="\n",
+        )
+        writer.writeheader()
+        sorted_events = sorted(events, key=lambda item: item.get("timestamp", ""))
+        for item in sorted_events:
+            account_name = infer_account_name(item)
+            event = Event.from_dict(item)
+            for row in exporter.from_event(event):
+                writer.writerow({**row, "Account": account_name})
         csv_content = f.getvalue()
         
         # We output a success envelope wrapping the CSV content
@@ -135,6 +150,26 @@ def cmd_reset(args):
         print(json.dumps({"success": True}))
     except Exception as e:
         print(json.dumps({"success": False, "error": str(e)}))
+
+def infer_account_name(event):
+    for section in event.get("details", {}).get("sections", []):
+        if section.get("title") not in ["Übersicht", "Overview"]:
+            continue
+        for item in section.get("data", []):
+            if item.get("title") in ["Portfolio", "Depot", "Account"]:
+                text = item.get("detail", {}).get("text") or item.get("detail", {}).get("displayValue", {}).get("text")
+                if text:
+                    if "pea" in text.lower():
+                        return "Trade Republic PEA"
+                    if text.lower() in ["brokerage", "cto"] or "titre" in text.lower():
+                        return "Trade Republic CTO"
+                    return f"Trade Republic {text}"
+
+    title = str(event.get("title", ""))
+    if "PEA" in title.upper():
+        return "Trade Republic PEA"
+
+    return ""
 
 def cmd_version(args):
     try:

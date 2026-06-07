@@ -8,7 +8,7 @@ const RESTORE_CONFIRMATION = 'RESTAURER';
 
 export async function createBackupAction() {
   createManualBackup();
-  revalidatePath('/donnees');
+  revalidatePath('/parametres');
 }
 
 export async function restoreBackupAction(formData: FormData) {
@@ -23,9 +23,8 @@ export async function restoreBackupAction(formData: FormData) {
 
   revalidatePath('/');
   revalidatePath('/comptes');
-  revalidatePath('/donnees');
+  revalidatePath('/parametres');
   revalidatePath('/flux');
-  revalidatePath('/personnes');
   revalidatePath('/portefeuille');
   revalidatePath('/projections');
   revalidatePath('/recherche');

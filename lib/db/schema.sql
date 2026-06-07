@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS accounts (
   currency TEXT NOT NULL DEFAULT 'EUR',
   institution TEXT,
   opening_balance_cents INTEGER NOT NULL DEFAULT 0,
+  cash_balance_cents INTEGER DEFAULT NULL,
+  interest_rate_annual REAL DEFAULT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -33,6 +35,9 @@ CREATE TABLE IF NOT EXISTS transactions (
   quantity REAL,
   unit_price_cents INTEGER CHECK (unit_price_cents >= 0),
   fees_cents INTEGER NOT NULL DEFAULT 0,
+  is_internal_transfer INTEGER NOT NULL DEFAULT 0,
+  is_excluded_from_cashflow INTEGER NOT NULL DEFAULT 0,
+  transfer_group_id TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -51,6 +56,11 @@ CREATE TABLE IF NOT EXISTS import_rows (
   row_index INTEGER NOT NULL,
   normalized_hash TEXT NOT NULL,
   raw_json TEXT NOT NULL,
+  source_row_id TEXT,
+  source_account_id TEXT,
+  source_category_id TEXT,
+  transaction_hash TEXT,
+  status TEXT NOT NULL DEFAULT 'imported',
   transaction_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL
 );
 
@@ -59,16 +69,30 @@ CREATE TABLE IF NOT EXISTS category_mappings (
   source TEXT NOT NULL,
   source_category TEXT NOT NULL,
   source_parent_category TEXT NOT NULL DEFAULT '',
+  source_category_id TEXT,
   target_category TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE(source, source_category, source_parent_category)
+);
+
+CREATE TABLE IF NOT EXISTS external_account_mappings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source TEXT NOT NULL,
+  source_account_id TEXT NOT NULL,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  source_account_name TEXT NOT NULL DEFAULT '',
+  currency TEXT NOT NULL DEFAULT 'EUR',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(source, source_account_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_accounts_person_id ON accounts(person_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_person_date ON transactions(person_id, booked_at);
 CREATE INDEX IF NOT EXISTS idx_transactions_account_date ON transactions(account_id, booked_at);
 CREATE INDEX IF NOT EXISTS idx_import_rows_batch ON import_rows(import_batch_id);
+CREATE INDEX IF NOT EXISTS idx_import_rows_source_row ON import_rows(source_row_id);
 CREATE INDEX IF NOT EXISTS idx_category_mappings_source ON category_mappings(source);
+CREATE INDEX IF NOT EXISTS idx_external_account_mappings_source ON external_account_mappings(source);
 
 CREATE TABLE IF NOT EXISTS credits (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -131,6 +155,16 @@ CREATE TABLE IF NOT EXISTS prices (
   UNIQUE(asset_id, date)
 );
 
+CREATE TABLE IF NOT EXISTS asset_splits (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  asset_id    INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  date        TEXT NOT NULL, -- YYYY-MM-DD
+  ratio       REAL NOT NULL CHECK (ratio > 0),
+  source      TEXT NOT NULL DEFAULT 'manual',
+  created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(asset_id, date)
+);
+
 CREATE TABLE IF NOT EXISTS fx_rates (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   base_ccy    TEXT NOT NULL,
@@ -141,6 +175,7 @@ CREATE TABLE IF NOT EXISTS fx_rates (
 );
 
 CREATE INDEX IF NOT EXISTS idx_prices_asset_date ON prices(asset_id, date);
+CREATE INDEX IF NOT EXISTS idx_asset_splits_asset_date ON asset_splits(asset_id, date);
 CREATE INDEX IF NOT EXISTS idx_fx_pair_date ON fx_rates(base_ccy, quote_ccy, asof);
 CREATE INDEX IF NOT EXISTS idx_transactions_asset ON transactions(asset_id);
 
@@ -198,6 +233,8 @@ CREATE TABLE IF NOT EXISTS private_assets (
   asset_type TEXT NOT NULL CHECK(asset_type IN ('real_estate', 'company', 'private_equity')),
   currency TEXT NOT NULL DEFAULT 'EUR',
   owner_note TEXT,
+  provider TEXT,
+  initial_total_investment_cents INTEGER,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -229,3 +266,10 @@ CREATE TABLE IF NOT EXISTS asset_aliases (
 );
 
 CREATE INDEX IF NOT EXISTS idx_asset_aliases_identifier ON asset_aliases(raw_identifier);
+
+CREATE TABLE IF NOT EXISTS asset_market_data (
+  asset_id INTEGER PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+  market_symbol TEXT NOT NULL,
+  note TEXT,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
