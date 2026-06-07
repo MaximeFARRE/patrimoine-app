@@ -321,6 +321,25 @@ describe('bankin import service', () => {
 
     expect(() => rollbackImportBatchWithDb(db, 999)).toThrow('Import introuvable.');
   });
+
+  it('imports transactions and associates accounts to the specified personId', () => {
+    const db = createTestDb();
+
+    db.prepare("INSERT INTO persons (id, display_name) VALUES (1, 'Alice'), (2, 'Bob')").run();
+
+    const imported = importBankinCsvWithDb(db, csv, 'bankin.csv', {}, { personId: 2 });
+
+    expect(imported.inserted).toBe(2);
+
+    const transactions = db.prepare('SELECT person_id, label, direction FROM transactions').all();
+    expect(transactions).toEqual([
+      { person_id: 2, label: 'Salaire', direction: 'inflow' },
+      { person_id: 2, label: 'Supermarche', direction: 'outflow' },
+    ]);
+
+    const accounts = db.prepare('SELECT person_id, name FROM accounts').all();
+    expect(accounts).toEqual([{ person_id: 2, name: 'Compte courant' }]);
+  });
 });
 
 function createTestDb(): Database.Database {
