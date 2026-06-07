@@ -53,4 +53,68 @@ describe('dashboard metrics', () => {
     expect(summary.cashflowCoverageMonths).toBe(2);
     expect(summary.latestTransactionDate).toBe('2026-02-04');
   });
+
+  it('excludes ignored categories and explicitly excluded transactions from cashflow metrics', () => {
+    const customTransactions = [
+      // Normal transaction
+      {
+        accountId: 1,
+        bookedAt: '2026-02-01',
+        direction: 'inflow',
+        amountCents: 1000_00,
+        category: 'Salaire',
+      },
+      // Ignored category: Epargne
+      {
+        accountId: 1,
+        bookedAt: '2026-02-02',
+        direction: 'outflow',
+        amountCents: 200_00,
+        category: 'Epargne',
+      },
+      // Ignored category: Flux financiers
+      {
+        accountId: 1,
+        bookedAt: '2026-02-03',
+        direction: 'inflow',
+        amountCents: 500_00,
+        category: 'Flux financiers',
+      },
+      // Explicitly excluded transaction
+      {
+        accountId: 1,
+        bookedAt: '2026-02-04',
+        direction: 'outflow',
+        amountCents: 100_00,
+        category: 'Alimentation',
+        isExcludedFromCashflow: true,
+      },
+      // Normal outflow transaction
+      {
+        accountId: 1,
+        bookedAt: '2026-02-05',
+        direction: 'outflow',
+        amountCents: 300_00,
+        category: 'Alimentation',
+      },
+    ];
+
+    const summary = computeDashboardSummary(accounts, customTransactions, '2026-02');
+
+    // Net worth and balances should still include everything (ignored or not for cashflow)
+    // Checking balance = 100_00 (opening) + 1000_00 - 200_00 + 500_00 - 100_00 - 300_00 = 1000_00 cents
+    // Total net worth = 1000 (checking) + 1000 (savings) + 2000 (brokerage) - 5000 (loan) = -1000.
+    expect(summary.netWorthCents).toBe(-1000_00);
+
+    // Cashflow metrics must exclude the ignored/excluded items
+    // Inflow: only 1000_00 (excluding 500_00 from 'Flux financiers')
+    expect(summary.monthInflowCents).toBe(1000_00);
+    // Outflow: only 300_00 (excluding 200_00 from 'Epargne' and 100_00 marked excluded)
+    expect(summary.monthOutflowCents).toBe(300_00);
+    // Savings: 1000_00 - 300_00 = 700_00
+    expect(summary.monthSavingsCents).toBe(700_00);
+
+    // Covered months should also only count months that have active (non-excluded) transactions
+    expect(summary.cashflowCoverageMonths).toBe(1);
+  });
 });
