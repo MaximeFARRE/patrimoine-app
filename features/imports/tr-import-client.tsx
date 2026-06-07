@@ -2,8 +2,6 @@
 
 import {
   Upload,
-  AlertTriangle,
-  HelpCircle,
   RefreshCw,
   KeyRound,
   ShieldCheck,
@@ -35,6 +33,48 @@ type PreviewResponse = {
     quantity: number;
     unitPriceCents: number;
     amountCents: number;
+    resolvedAssetSymbol: string | null;
+    willCreateAsset: boolean;
+  }>;
+  accounts: Array<{
+    accountName: string;
+    currency: string;
+    currentCashCents: number;
+    netCashChangeCents: number;
+    projectedCashCents: number;
+    currentAssetsValuationCents: number;
+    projectedAssetsValuationCents: number;
+    projectedTotalValuationCents: number;
+  }>;
+  positions: Array<{
+    accountName: string;
+    rawIdentifier: string;
+    rawName: string;
+    symbol: string;
+    name: string;
+    currency: string;
+    currentQuantity: number;
+    netQuantityChange: number;
+    projectedQuantity: number;
+    latestPriceCents: number;
+    priceCurrency: string;
+    projectedValuationCents: number;
+    isMapped: boolean;
+    mappedAssetId: number | null;
+    mappedAssetSymbol: string | null;
+    willCreateAsset: boolean;
+  }>;
+  transactions: Array<{
+    date: string;
+    type: 'ACHAT' | 'VENTE' | 'DIVIDENDE' | 'CASH_IN' | 'CASH_OUT' | 'INTERET';
+    accountName: string;
+    name: string;
+    rawIdentifier: string | null;
+    quantity: number;
+    unitPriceCents: number;
+    amountCents: number;
+    feesCents: number;
+    isDuplicate: boolean;
     resolvedAssetSymbol: string | null;
     willCreateAsset: boolean;
   }>;
@@ -121,6 +161,9 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [mappings, setMappings] = useState<Record<string, number>>({});
+  const [customAssets, setCustomAssets] = useState<
+    Record<string, { symbol: string; name: string; currency: string }>
+  >({});
 
   const connectionLabel = !isStatusChecked
     ? 'Vérification'
@@ -228,6 +271,7 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
     setPreview(null);
     setSyncCsv('');
     setMappings({});
+    setCustomAssets({});
     setIsBusy(true);
 
     try {
@@ -246,13 +290,28 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
         return;
       }
 
-      if (payload.status === 'mapping_required') {
+      if (payload.status === 'verification_required' || payload.status === 'mapping_required') {
         setSyncCsv(payload.csv);
-        setPreview(payload.preview);
+        const pr = payload.preview as PreviewResponse;
+        setPreview(pr);
+
+        const initialCustom: Record<string, { symbol: string; name: string; currency: string }> =
+          {};
         const initialMappings: Record<string, number> = {};
-        payload.preview.unknownAssets.forEach((asset: { rawIdentifier: string }) => {
-          initialMappings[asset.rawIdentifier] = 0;
+
+        pr.positions.forEach((pos) => {
+          initialMappings[pos.rawIdentifier] = pos.mappedAssetId || 0;
+          if (pos.willCreateAsset) {
+            initialCustom[pos.rawIdentifier] = {
+              symbol: pos.symbol,
+              name: pos.name,
+              currency: pos.currency,
+            };
+            initialMappings[pos.rawIdentifier] = -1; // -1 represents "Create New"
+          }
         });
+
+        setCustomAssets(initialCustom);
         setMappings(initialMappings);
       } else if (payload.status === 'imported') {
         setResult(payload);
@@ -267,11 +326,20 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
 
   // Commit sync (after mapping unknown assets)
   async function commitSync() {
-    const unmappedList =
-      preview?.unknownAssets.filter((asset) => !mappings[asset.rawIdentifier]) || [];
+    const cleanMappings: Record<string, number> = {};
+    const unmappedList: string[] = [];
+
+    preview?.positions.forEach((pos) => {
+      const val = mappings[pos.rawIdentifier];
+      if (val === undefined || val === 0) {
+        unmappedList.push(pos.rawIdentifier);
+      } else if (val > 0) {
+        cleanMappings[pos.rawIdentifier] = val;
+      }
+    });
 
     if (unmappedList.length > 0) {
-      setError('Veuillez associer tous les actifs inconnus avant d’importer.');
+      setError('Veuillez associer ou configurer tous les actifs avant d’importer.');
       return;
     }
 
@@ -284,8 +352,9 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           csv: syncCsv,
-          mappings,
+          mappings: cleanMappings,
           personId: scopedPersonId,
+          customAssets,
         }),
       });
       const payload = await response.json();
@@ -359,6 +428,7 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
     setPreview(null);
     setSyncCsv('');
     setMappings({});
+    setCustomAssets({});
 
     if (!file) {
       setError('Choisis un fichier CSV Trade Republic.');
@@ -368,6 +438,9 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
     setIsBusy(true);
     const formData = new FormData();
     formData.append('file', file);
+    if (scopedPersonId) {
+      formData.append('personId', String(scopedPersonId));
+    }
 
     try {
       const response = await fetch('/api/imports/tr/preview', {
@@ -381,11 +454,25 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
         return;
       }
 
-      setPreview(payload);
+      const pr = payload as PreviewResponse;
+      setPreview(pr);
+
+      const initialCustom: Record<string, { symbol: string; name: string; currency: string }> = {};
       const initialMappings: Record<string, number> = {};
-      payload.unknownAssets.forEach((asset) => {
-        initialMappings[asset.rawIdentifier] = 0;
+
+      pr.positions.forEach((pos) => {
+        initialMappings[pos.rawIdentifier] = pos.mappedAssetId || 0;
+        if (pos.willCreateAsset) {
+          initialCustom[pos.rawIdentifier] = {
+            symbol: pos.symbol,
+            name: pos.name,
+            currency: pos.currency,
+          };
+          initialMappings[pos.rawIdentifier] = -1; // -1 represents "Create New"
+        }
       });
+
+      setCustomAssets(initialCustom);
       setMappings(initialMappings);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
@@ -398,11 +485,20 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
   async function importFile() {
     if (!file) return;
 
-    const unmappedList =
-      preview?.unknownAssets.filter((asset) => !mappings[asset.rawIdentifier]) || [];
+    const cleanMappings: Record<string, number> = {};
+    const unmappedList: string[] = [];
+
+    preview?.positions.forEach((pos) => {
+      const val = mappings[pos.rawIdentifier];
+      if (val === undefined || val === 0) {
+        unmappedList.push(pos.rawIdentifier);
+      } else if (val > 0) {
+        cleanMappings[pos.rawIdentifier] = val;
+      }
+    });
 
     if (unmappedList.length > 0) {
-      setError('Veuillez associer tous les actifs inconnus avant d’importer.');
+      setError('Veuillez associer ou configurer tous les actifs avant d’importer.');
       return;
     }
 
@@ -411,7 +507,8 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
 
     const formData = new FormData();
     formData.append('file', file);
-    formData.append('mappings', JSON.stringify(mappings));
+    formData.append('mappings', JSON.stringify(cleanMappings));
+    formData.append('customAssets', JSON.stringify(customAssets));
     if (scopedPersonId) {
       formData.append('personId', String(scopedPersonId));
     }
@@ -441,6 +538,32 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
     setMappings((prev) => ({
       ...prev,
       [rawIdentifier]: assetId,
+    }));
+
+    if (assetId === -1 && !customAssets[rawIdentifier]) {
+      const pos = preview?.positions.find((p) => p.rawIdentifier === rawIdentifier);
+      setCustomAssets((prev) => ({
+        ...prev,
+        [rawIdentifier]: {
+          symbol: pos?.symbol || rawIdentifier,
+          name: pos?.name || rawIdentifier,
+          currency: pos?.currency || 'EUR',
+        },
+      }));
+    }
+  };
+
+  const handleCustomAssetChange = (
+    rawIdentifier: string,
+    field: 'symbol' | 'name' | 'currency',
+    value: string
+  ) => {
+    setCustomAssets((prev) => ({
+      ...prev,
+      [rawIdentifier]: {
+        ...prev[rawIdentifier],
+        [field]: value,
+      },
     }));
   };
 
@@ -537,11 +660,7 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
               done={!!preview || !!result}
               label="Sync"
             />
-            <SyncStep
-              active={!!preview && preview.unknownAssets.length > 0}
-              done={!!result}
-              label="Mapping"
-            />
+            <SyncStep active={!!preview && !result} done={!!result} label="Vérification" />
             <SyncStep active={!!result} done={!!result} label="Résultat" />
           </div>
 
@@ -816,20 +935,20 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
         </div>
       )}
 
-      {/* Mapping Section if there are unknown assets */}
+      {/* Detailed Verification Screen */}
       {preview && (
-        <div className="mt-6 border-t border-slate-100 pt-6 space-y-5">
+        <div className="mt-6 border-t border-slate-150 pt-6 space-y-6">
           {/* Metrics summary */}
-          <div className="grid gap-3 sm:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-4">
             <PreviewMetric label="Lignes lues" value={String(preview.parsed)} />
             <PreviewMetric label="Ignorées" value={String(preview.skipped)} />
             <PreviewMetric
-              label="Créés auto"
-              value={String(preview.autoCreatedAssets?.length ?? 0)}
+              label="Créés / Mappés"
+              value={`${Object.values(mappings).filter((v) => v === -1).length} / ${Object.values(mappings).filter((v) => v > 0).length}`}
             />
             <PreviewMetric
               label="Statut"
-              value={preview.unknownAssets.length > 0 ? 'Mapping requis' : 'Prêt'}
+              value={Object.values(mappings).some((v) => v === 0) ? 'Mapping requis' : 'Prêt'}
             />
           </div>
 
@@ -842,132 +961,293 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
             </div>
           )}
 
-          {(preview.autoCreatedAssets?.length ?? 0) > 0 && (
-            <div className="rounded-md border border-emerald-100 bg-emerald-50 p-3 text-xs text-emerald-800">
-              <span className="font-semibold">Actifs créés automatiquement à la validation : </span>
-              {preview.autoCreatedAssets
-                .map((asset) => `${asset.name} (${asset.rawIdentifier}, ${asset.currency})`)
-                .join(', ')}
-            </div>
-          )}
+          {/* Account valuations and cash balances (Global messages) */}
+          <div className="space-y-3">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Valorisation globale des comptes
+            </h4>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {preview.accounts.map((acc) => (
+                <div
+                  key={acc.accountName}
+                  className="rounded-lg border border-slate-200 bg-slate-50/50 p-4 shadow-sm space-y-3"
+                >
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <span className="font-bold text-slate-800 text-sm">{acc.accountName}</span>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600">
+                      {acc.currency}
+                    </span>
+                  </div>
 
-          {preview.unknownAssets.length > 0 && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-4">
-              <h4 className="flex items-center gap-2 text-sm font-semibold text-amber-900">
-                <AlertTriangle className="size-4 text-amber-600" />
-                Mapping des actifs requis
-              </h4>
-              <p className="mt-1 text-xs text-amber-700">
-                Certains ISIN ou tickers de votre fichier CSV ne sont pas configurés. Veuillez les
-                associer à un actif local existant.
-              </p>
-
-              <div className="mt-4 space-y-3">
-                {preview.unknownAssets.map((asset) => (
-                  <div
-                    key={asset.rawIdentifier}
-                    className="flex flex-col gap-2 rounded border border-amber-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div>
-                      <span className="font-semibold text-slate-900 text-xs sm:text-sm">
-                        {asset.rawIdentifier}
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-xs text-slate-500">
+                      <span>Liquidités :</span>
+                      <span className="font-medium text-slate-700">
+                        {formatEuros(acc.currentCashCents)} ➔{' '}
+                        <strong className="text-slate-900 font-bold">
+                          {formatEuros(acc.projectedCashCents)}
+                        </strong>{' '}
+                        ({acc.netCashChangeCents >= 0 ? '+' : ''}
+                        {formatEuros(acc.netCashChangeCents)})
                       </span>
-                      <span className="text-slate-500 text-xs ml-2">({asset.name})</span>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <select
-                        aria-label={`Associer ${asset.rawIdentifier}`}
-                        className="rounded border border-slate-200 bg-white px-2 py-1 text-xs text-slate-900 outline-none focus:border-slate-400"
-                        value={mappings[asset.rawIdentifier] || 0}
-                        onChange={(e) =>
-                          handleMappingChange(asset.rawIdentifier, Number(e.target.value))
-                        }
-                      >
-                        <option value={0}>-- Choisir un actif --</option>
-                        {assets.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.symbol} - {a.name}
-                          </option>
-                        ))}
-                      </select>
+                    <div className="flex justify-between text-xs text-slate-500">
+                      <span>Titres :</span>
+                      <span className="font-medium text-slate-700">
+                        {formatEuros(acc.currentAssetsValuationCents)} ➔{' '}
+                        <strong className="text-slate-900 font-bold">
+                          {formatEuros(acc.projectedAssetsValuationCents)}
+                        </strong>
+                      </span>
+                    </div>
+
+                    <div className="flex justify-between border-t border-slate-100 pt-2 text-sm">
+                      <span className="font-semibold text-slate-700">Valorisation totale :</span>
+                      <strong className="text-slate-950 font-extrabold text-base">
+                        {formatEuros(acc.projectedTotalValuationCents)}
+                      </strong>
                     </div>
                   </div>
-                ))}
-              </div>
-
-              {/* Commit Sync Action Button when mappings resolved */}
-              {syncCsv && (
-                <div className="mt-4 flex justify-end">
-                  <button
-                    className="rounded-md bg-slate-950 px-5 py-2 text-xs font-semibold text-white transition hover:bg-slate-900 disabled:opacity-50"
-                    disabled={isBusy}
-                    onClick={commitSync}
-                    type="button"
-                  >
-                    Confirmer l&apos;importation automatique
-                  </button>
-                </div>
-              )}
-
-              <div className="mt-3 flex items-start gap-1.5 text-[11px] text-amber-700">
-                <HelpCircle className="size-3.5 shrink-0 mt-0.5" />
-                <span>
-                  Si l&apos;actif de destination n&apos;existe pas encore dans la liste, veuillez
-                  d&apos;abord le créer dans l&apos;onglet <strong>Opérations &amp; Actifs</strong>{' '}
-                  de la page Portefeuille, puis relancez la synchronisation.
-                </span>
-              </div>
-            </div>
-          )}
-
-          {/* Sample preview list */}
-          <div className="mt-5">
-            <h4 className="mb-2 text-xs font-semibold uppercase text-slate-500">
-              Aperçu des premières opérations
-            </h4>
-            <div className="divide-y divide-slate-100">
-              {preview.sample.map((row, idx) => (
-                <div
-                  className="grid gap-2 py-3 text-sm md:grid-cols-[100px_100px_1fr_160px_120px]"
-                  key={idx}
-                >
-                  <span className="text-slate-500">{row.date}</span>
-                  <span className="font-semibold uppercase text-slate-600 text-xs">{row.type}</span>
-                  <span className="font-medium text-slate-950">
-                    {row.name}{' '}
-                    {row.rawIdentifier && (
-                      <span className="text-xs text-slate-400 font-normal">
-                        ({row.rawIdentifier})
-                      </span>
-                    )}
-                  </span>
-                  <span className="text-slate-500 text-xs">
-                    {!row.rawIdentifier ? (
-                      <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-700 border border-sky-100">
-                        Mouvement espèces
-                      </span>
-                    ) : row.resolvedAssetSymbol ? (
-                      <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700 border border-emerald-100">
-                        Lié : {row.resolvedAssetSymbol}
-                      </span>
-                    ) : row.willCreateAsset ? (
-                      <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700 border border-emerald-100">
-                        Créé automatiquement
-                      </span>
-                    ) : (
-                      <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700 border border-amber-100">
-                        Mapping requis
-                      </span>
-                    )}
-                  </span>
-                  <span className={row.type === 'ACHAT' ? 'text-slate-700' : 'text-emerald-700'}>
-                    {row.type === 'ACHAT' ? '-' : '+'}
-                    {formatEuros(row.amountCents)}
-                  </span>
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* Positions Table */}
+          <div className="space-y-3">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Vérification des positions
+            </h4>
+            <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 bg-slate-50 text-slate-500 font-semibold uppercase">
+                    <th className="px-4 py-3">Actif CSV (ISIN/Nom)</th>
+                    <th className="px-4 py-3">Quantité</th>
+                    <th className="px-4 py-3">Cours</th>
+                    <th className="px-4 py-3">Valorisation</th>
+                    <th className="px-4 py-3">Mapping / Configuration de l&apos;actif</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {preview.positions.map((pos) => {
+                    const isNew = mappings[pos.rawIdentifier] === -1;
+                    return (
+                      <tr
+                        key={`${pos.accountName}-${pos.rawIdentifier}`}
+                        className="hover:bg-slate-50/50"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-slate-900">{pos.rawIdentifier}</div>
+                          <div
+                            className="text-slate-400 text-[10px] max-w-[200px] truncate"
+                            title={pos.rawName}
+                          >
+                            {pos.rawName}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-slate-600 font-medium">
+                          {pos.currentQuantity.toFixed(4)} ➔{' '}
+                          <span
+                            className={
+                              pos.netQuantityChange >= 0
+                                ? 'text-emerald-600 font-bold'
+                                : 'text-rose-600 font-bold'
+                            }
+                          >
+                            {pos.projectedQuantity.toFixed(4)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-slate-500 font-mono">
+                          {(pos.latestPriceCents / 100).toFixed(2)} {pos.priceCurrency}
+                        </td>
+                        <td className="px-4 py-3 font-bold text-slate-900 font-mono">
+                          {formatEuros(pos.projectedValuationCents)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                            <select
+                              aria-label={`Mapping pour ${pos.rawIdentifier}`}
+                              className="rounded border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800 outline-none focus:border-slate-400 w-48"
+                              value={mappings[pos.rawIdentifier] ?? 0}
+                              onChange={(e) =>
+                                handleMappingChange(pos.rawIdentifier, Number(e.target.value))
+                              }
+                            >
+                              <option value={0}>-- Choisir un actif existant --</option>
+                              <option value={-1}>-- Créer un nouvel actif --</option>
+                              {assets.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.symbol} - {a.name}
+                                </option>
+                              ))}
+                            </select>
+
+                            {isNew && (
+                              <div className="flex gap-1.5 items-center bg-slate-50 p-1.5 rounded border border-slate-100">
+                                <div className="flex flex-col gap-0.5">
+                                  <label className="text-[9px] font-bold text-slate-400">
+                                    Symbole
+                                  </label>
+                                  <input
+                                    aria-label="Symbole"
+                                    type="text"
+                                    className="w-16 px-1.5 py-0.5 border border-slate-200 rounded text-xs outline-none bg-white font-bold"
+                                    value={customAssets[pos.rawIdentifier]?.symbol || ''}
+                                    onChange={(e) =>
+                                      handleCustomAssetChange(
+                                        pos.rawIdentifier,
+                                        'symbol',
+                                        e.target.value
+                                      )
+                                    }
+                                  />
+                                </div>
+                                <div className="flex flex-col gap-0.5">
+                                  <label className="text-[9px] font-bold text-slate-400">Nom</label>
+                                  <input
+                                    aria-label="Nom de l'actif"
+                                    type="text"
+                                    className="w-28 px-1.5 py-0.5 border border-slate-200 rounded text-xs outline-none bg-white"
+                                    value={customAssets[pos.rawIdentifier]?.name || ''}
+                                    onChange={(e) =>
+                                      handleCustomAssetChange(
+                                        pos.rawIdentifier,
+                                        'name',
+                                        e.target.value
+                                      )
+                                    }
+                                  />
+                                </div>
+                                <div className="flex flex-col gap-0.5">
+                                  <label className="text-[9px] font-bold text-slate-400">
+                                    Devise
+                                  </label>
+                                  <select
+                                    aria-label="Devise"
+                                    className="px-1.5 py-0.5 border border-slate-200 rounded bg-white text-xs outline-none w-16"
+                                    value={customAssets[pos.rawIdentifier]?.currency || 'EUR'}
+                                    onChange={(e) =>
+                                      handleCustomAssetChange(
+                                        pos.rawIdentifier,
+                                        'currency',
+                                        e.target.value
+                                      )
+                                    }
+                                  >
+                                    <option value="EUR">EUR</option>
+                                    <option value="USD">USD</option>
+                                    <option value="CHF">CHF</option>
+                                    <option value="GBP">GBP</option>
+                                  </select>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Transactions List */}
+          <div className="space-y-3">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Détails des opérations lues
+            </h4>
+            <div className="max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 bg-slate-50 text-slate-500 font-semibold uppercase sticky top-0">
+                    <th className="px-4 py-2 bg-slate-50">Date</th>
+                    <th className="px-4 py-2 bg-slate-50">Compte</th>
+                    <th className="px-4 py-2 bg-slate-50">Opération</th>
+                    <th className="px-4 py-2 bg-slate-50">Actif</th>
+                    <th className="px-4 py-2 bg-slate-50">Quantité</th>
+                    <th className="px-4 py-2 bg-slate-50">Prix Unit.</th>
+                    <th className="px-4 py-2 bg-slate-50">Montant Net</th>
+                    <th className="px-4 py-2 bg-slate-50">Statut</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {preview.transactions.map((tx, idx) => (
+                    <tr
+                      key={idx}
+                      className={`hover:bg-slate-50/50 ${tx.isDuplicate ? 'opacity-50 bg-slate-50/20' : ''}`}
+                    >
+                      <td className="px-4 py-2 font-mono text-slate-500">{tx.date}</td>
+                      <td className="px-4 py-2 text-slate-500">{tx.accountName}</td>
+                      <td className="px-4 py-2">
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                          {tx.type}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2 font-medium text-slate-950">
+                        {tx.name}{' '}
+                        {tx.rawIdentifier && (
+                          <span className="text-slate-400 font-normal">({tx.rawIdentifier})</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2 font-mono text-slate-600">
+                        {tx.quantity > 0 ? tx.quantity.toFixed(4) : '--'}
+                      </td>
+                      <td className="px-4 py-2 font-mono text-slate-500">
+                        {tx.unitPriceCents > 0 ? `${(tx.unitPriceCents / 100).toFixed(2)}` : '--'}
+                      </td>
+                      <td
+                        className={`px-4 py-2 font-bold font-mono ${
+                          tx.type === 'ACHAT' || tx.type === 'CASH_OUT'
+                            ? 'text-slate-700'
+                            : 'text-emerald-700'
+                        }`}
+                      >
+                        {tx.type === 'ACHAT' || tx.type === 'CASH_OUT' ? '-' : '+'}
+                        {formatEuros(tx.amountCents)}
+                      </td>
+                      <td className="px-4 py-2">
+                        {tx.isDuplicate ? (
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">
+                            Déjà importée
+                          </span>
+                        ) : (
+                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-100">
+                            Nouvelle
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Import Button */}
+          <div className="mt-4 flex justify-end gap-3 border-t border-slate-100 pt-4">
+            <button
+              className="rounded-md border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+              onClick={() => {
+                setPreview(null);
+                setSyncCsv('');
+                setError(null);
+                setResult(null);
+              }}
+              type="button"
+            >
+              Annuler
+            </button>
+            <button
+              className="rounded-md bg-slate-950 px-5 py-2 text-xs font-semibold text-white transition hover:bg-slate-900 disabled:opacity-50"
+              disabled={isBusy || Object.values(mappings).some((v) => v === 0)}
+              onClick={syncCsv ? commitSync : importFile}
+              type="button"
+            >
+              Confirmer l&apos;importation
+            </button>
           </div>
         </div>
       )}
