@@ -23,6 +23,8 @@ type TransactionRow = {
   booked_at: string;
   direction: 'inflow' | 'outflow';
   amount_cents: number;
+  category: string | null;
+  is_excluded_from_cashflow: number;
 };
 
 type RecentTransactionRow = TransactionRow & {
@@ -77,7 +79,7 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
   const transactionRows = db
     .prepare(
       `
-      SELECT account_id, booked_at, direction, amount_cents
+      SELECT account_id, booked_at, direction, amount_cents, category, is_excluded_from_cashflow
       FROM transactions
       ${personWhere}
       ORDER BY booked_at
@@ -112,6 +114,8 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
     bookedAt: row.booked_at,
     direction: row.direction,
     amountCents: row.amount_cents,
+    category: row.category,
+    isExcludedFromCashflow: Boolean(row.is_excluded_from_cashflow),
   }));
 
   const month =
