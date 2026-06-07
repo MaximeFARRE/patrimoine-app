@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   computeAccountBalances,
   computeDashboardSummary,
+  computeWealthBreakdown,
   type DashboardTransaction,
 } from './dashboard';
 
@@ -142,5 +143,43 @@ describe('dashboard metrics', () => {
       { label: 'Investi', valueCents: 3950_00, share: expect.closeTo(3950 / 10650) },
       { label: 'Dette', valueCents: 5000_00, share: expect.closeTo(5000 / 10650) },
     ]);
+  });
+
+  it('centralizes wealth class breakdown rules for cross-feature aggregates', () => {
+    const breakdown = computeWealthBreakdown(
+      [
+        {
+          accountType: 'checking',
+          balanceCents: 1_000_00,
+        },
+        {
+          accountType: 'brokerage',
+          balanceCents: 2_000_00,
+          cashBalanceCents: null,
+          securitiesValuationCents: 3_000_00,
+        },
+        {
+          accountType: 'loan',
+          balanceCents: -5_000_00,
+        },
+      ],
+      {
+        realEstateCents: 10_000_00,
+        privateEquityCents: 2_000_00,
+        companyCents: 1_500_00,
+      }
+    );
+
+    expect(breakdown).toEqual({
+      liquidAssetsCents: 3_000_00,
+      equityCents: 3_000_00,
+      realEstateCents: 10_000_00,
+      privateEquityCents: 2_000_00,
+      businessCents: 1_500_00,
+      cryptoCents: 0,
+      investedAssetsCents: 16_500_00,
+      debtCents: 5_000_00,
+      netWorthCents: 14_500_00,
+    });
   });
 });

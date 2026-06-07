@@ -49,6 +49,31 @@ export type AllocationSlice = {
   share: number;
 };
 
+type WealthAccount = {
+  accountType: string;
+  balanceCents: number;
+  cashBalanceCents?: number | null;
+  securitiesValuationCents?: number;
+};
+
+type PrivateAssetsBreakdown = {
+  realEstateCents?: number;
+  privateEquityCents?: number;
+  companyCents?: number;
+};
+
+export type WealthBreakdown = {
+  liquidAssetsCents: number;
+  equityCents: number;
+  realEstateCents: number;
+  privateEquityCents: number;
+  businessCents: number;
+  cryptoCents: number;
+  investedAssetsCents: number;
+  debtCents: number;
+  netWorthCents: number;
+};
+
 const LIQUID_ACCOUNT_TYPES = new Set(['checking', 'savings']);
 const INVESTED_ACCOUNT_TYPES = new Set(['brokerage', 'real_estate', 'private_equity', 'business']);
 const DEBT_ACCOUNT_TYPES = new Set(['loan']);
@@ -70,12 +95,7 @@ export function computeAccountBalances(
 }
 
 export function computeWealthAggregates(
-  accounts: ReadonlyArray<{
-    accountType: string;
-    balanceCents: number;
-    cashBalanceCents?: number | null;
-    securitiesValuationCents?: number;
-  }>,
+  accounts: ReadonlyArray<WealthAccount>,
   privateAssetsCents: number = 0
 ): {
   liquidAssetsCents: number;
@@ -83,8 +103,28 @@ export function computeWealthAggregates(
   debtCents: number;
   netWorthCents: number;
 } {
+  const breakdown = computeWealthBreakdown(accounts, {
+    realEstateCents: privateAssetsCents,
+  });
+
+  return {
+    liquidAssetsCents: breakdown.liquidAssetsCents,
+    investedAssetsCents: breakdown.investedAssetsCents,
+    debtCents: breakdown.debtCents,
+    netWorthCents: breakdown.netWorthCents,
+  };
+}
+
+export function computeWealthBreakdown(
+  accounts: ReadonlyArray<WealthAccount>,
+  privateAssets: PrivateAssetsBreakdown = {}
+): WealthBreakdown {
   let liquidAssetsCents = 0;
-  let investedAssetsCents = 0;
+  let equityCents = 0;
+  let realEstateCents = privateAssets.realEstateCents ?? 0;
+  let privateEquityCents = privateAssets.privateEquityCents ?? 0;
+  let businessCents = privateAssets.companyCents ?? 0;
+  const cryptoCents = 0;
   let debtCents = 0;
 
   for (const account of accounts) {
@@ -104,7 +144,17 @@ export function computeWealthAggregates(
             : 0;
       const securitiesVal = account.securitiesValuationCents ?? 0;
       liquidAssetsCents += cash;
-      investedAssetsCents += balance - cash + securitiesVal;
+      const investedBalanceCents = balance - cash + securitiesVal;
+
+      if (account.accountType === 'brokerage') {
+        equityCents += investedBalanceCents;
+      } else if (account.accountType === 'real_estate') {
+        realEstateCents += investedBalanceCents;
+      } else if (account.accountType === 'private_equity') {
+        privateEquityCents += investedBalanceCents;
+      } else if (account.accountType === 'business') {
+        businessCents += investedBalanceCents;
+      }
     }
 
     if (DEBT_ACCOUNT_TYPES.has(account.accountType) && balance < 0) {
@@ -112,12 +162,18 @@ export function computeWealthAggregates(
     }
   }
 
-  investedAssetsCents += privateAssetsCents;
+  const investedAssetsCents =
+    equityCents + realEstateCents + privateEquityCents + businessCents + cryptoCents;
 
   const netWorthCents = liquidAssetsCents + investedAssetsCents - debtCents;
 
   return {
     liquidAssetsCents,
+    equityCents,
+    realEstateCents,
+    privateEquityCents,
+    businessCents,
+    cryptoCents,
     investedAssetsCents,
     debtCents,
     netWorthCents,
