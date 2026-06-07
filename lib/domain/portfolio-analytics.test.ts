@@ -112,6 +112,21 @@ describe('portfolio performance analytics domain module', () => {
         unitPriceCents: 0,
         feesCents: 0,
       },
+      {
+        id: 4,
+        accountId: 1,
+        personId: 1,
+        bookedAt: '2026-01-21',
+        label: 'Intérêts Trade Republic',
+        category: 'Intérêts',
+        direction: 'inflow',
+        amountCents: 250,
+        transactionType: null,
+        assetId: null,
+        quantity: null,
+        unitPriceCents: null,
+        feesCents: 0,
+      },
     ];
 
     it('calculates cash flows and dividends in target currency correctly', () => {
@@ -119,6 +134,7 @@ describe('portfolio performance analytics domain module', () => {
       // For VENTE: 5 * 1100 = 5500 USD cents. * 0.9 = 4950 EUR cents.
       // Net Cash Flow = 9000 - 4950 = 4050 EUR cents.
       // Dividends = 500 EUR cents.
+      // Interest on remunerated cash is not a portfolio asset return.
       const flows = computeMonthlyFlows(
         '2026-01-01',
         '2026-01-31',

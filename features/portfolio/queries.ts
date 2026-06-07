@@ -17,6 +17,11 @@ import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 
 export type PortfolioPageData = {
   summary: PortfolioSummary;
+  incomeSummary: {
+    dividendsCents: number;
+    interestCents: number;
+    totalCents: number;
+  };
   assets: (Asset & { marketSymbol: string | null })[];
   accounts: { id: number; name: string; currency: string }[];
   transactions: (PortfolioTransaction & {
@@ -190,8 +195,29 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
     splitRows
   );
 
+  const interestRow = db
+    .prepare(
+      `
+    SELECT COALESCE(SUM(t.amount_cents), 0) AS interestCents
+    FROM transactions t
+    JOIN accounts ac ON t.account_id = ac.id
+    WHERE t.asset_id IS NULL
+      AND t.direction = 'inflow'
+      AND t.category = 'Intérêts'
+      ${txWhere}
+  `
+    )
+    .get(...txFilter.params) as { interestCents: number };
+
+  const incomeSummary = {
+    dividendsCents: summary.totalDividendsCents,
+    interestCents: interestRow.interestCents,
+    totalCents: summary.totalDividendsCents + interestRow.interestCents,
+  };
+
   return {
     summary,
+    incomeSummary,
     assets: assetRows,
     accounts: accountRows,
     transactions: txRows,

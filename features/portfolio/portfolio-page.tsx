@@ -114,7 +114,8 @@ export function PortfolioPage({
     return () => clearTimeout(handle);
   }, []);
 
-  const { summary, assets, accounts, transactions, prices, fxRates, analytics } = initialData;
+  const { summary, incomeSummary, assets, accounts, transactions, prices, fxRates, analytics } =
+    initialData;
 
   const portfolioQualityIssues = dataQuality.issues.filter((issue) => issue.scope === 'portfolio');
 
@@ -339,7 +340,7 @@ export function PortfolioPage({
       {activeTab === 'synthese' && (
         <div className="space-y-6">
           {/* KPI Cards */}
-          <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
             <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
               <div className="flex items-center justify-between text-slate-500">
                 <span className="text-sm font-medium">Valeur actuelle</span>
@@ -412,13 +413,24 @@ export function PortfolioPage({
 
             <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
               <div className="flex items-center justify-between text-slate-500">
-                <span className="text-sm font-medium">Dividendes Reçus</span>
+                <span className="text-sm font-medium">Dividendes reçus</span>
                 <Sparkles className="size-4 text-amber-500" />
               </div>
               <div className="mt-2 text-2xl font-bold text-slate-950">
-                {formatEuros(summary.totalDividendsCents)}
+                {formatEuros(incomeSummary.dividendsCents)}
               </div>
-              <div className="mt-1 text-xs text-slate-500">Revenus passifs cumulés perçus</div>
+              <div className="mt-1 text-xs text-slate-500">Revenus des actions, ETF et titres</div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
+              <div className="flex items-center justify-between text-slate-500">
+                <span className="text-sm font-medium">Intérêts espèces</span>
+                <DollarSign className="size-4 text-emerald-600" />
+              </div>
+              <div className="mt-2 text-2xl font-bold text-slate-950">
+                {formatEuros(incomeSummary.interestCents)}
+              </div>
+              <div className="mt-1 text-xs text-slate-500">Revenus des liquidités rémunérées</div>
             </div>
           </section>
 
