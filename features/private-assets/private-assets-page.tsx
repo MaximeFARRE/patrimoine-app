@@ -11,10 +11,10 @@ import {
   ChevronDown,
   ChevronUp,
   Calendar,
-  AlertCircle,
   Coins,
 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/dialog';
+import { InlineError } from '@/components/inline-error';
 import { formatEuros } from '@/lib/domain/format';
 import {
   createPrivateAssetAction,
@@ -327,12 +327,7 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
           <span>{successMsg}</span>
         </div>
       )}
-      {errorMsg && (
-        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-800 flex items-center gap-2">
-          <AlertCircle className="size-4 shrink-0" />
-          <span>{errorMsg}</span>
-        </div>
-      )}
+      <InlineError message={errorMsg} />
 
       {/* KPI Overview Cards */}
       <section className="grid gap-4 md:grid-cols-4 mb-8">

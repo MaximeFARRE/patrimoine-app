@@ -117,4 +117,26 @@ describe('dashboard metrics', () => {
     // Covered months should also only count months that have active (non-excluded) transactions
     expect(summary.cashflowCoverageMonths).toBe(1);
   });
+
+  it('computes a dashboard summary including private assets', () => {
+    // 1900_00 cents of private assets
+    const summary = computeDashboardSummary(accounts, transactions, '2026-02', 1900_00);
+
+    // netWorthCents should be: original netWorthCents (-1250_00) + 1900_00 = 650_00 cents
+    expect(summary.netWorthCents).toBe(650_00);
+    // liquidAssetsCents should remain unchanged = 1700_00
+    expect(summary.liquidAssetsCents).toBe(1700_00);
+    // investedAssetsCents should be: original (2050_00) + 1900_00 = 3950_00
+    expect(summary.investedAssetsCents).toBe(3950_00);
+    // debtCents should remain unchanged = 5000_00
+    expect(summary.debtCents).toBe(5000_00);
+
+    // Allocation shares should be updated:
+    // Total allocation = 1700_00 (liquid) + 3950_00 (invested) + 5000_00 (debt) = 10650_00 cents
+    expect(summary.allocation).toEqual([
+      { label: 'Liquidites', valueCents: 1700_00, share: expect.closeTo(1700 / 10650) },
+      { label: 'Investi', valueCents: 3950_00, share: expect.closeTo(3950 / 10650) },
+      { label: 'Dette', valueCents: 5000_00, share: expect.closeTo(5000 / 10650) },
+    ]);
+  });
 });

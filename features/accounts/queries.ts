@@ -2,6 +2,7 @@ import { getDb } from '../../lib/db/client';
 import { migrateDatabase } from '../../lib/db/migrations';
 import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 import { getSecuritiesValuations } from '../portfolio/queries';
+import { computeWealthAggregates } from '../../lib/domain/dashboard';
 
 type AccountRow = {
   id: number;
@@ -64,10 +65,6 @@ export type AccountsPageData = {
     debtCents: number;
   };
 };
-
-const LIQUID_TYPES = new Set(['checking', 'savings']);
-const INVESTED_TYPES = new Set(['brokerage', 'real_estate', 'private_equity', 'business']);
-const DEBT_TYPES = new Set(['loan']);
 
 export function getAccountsPageData(scope: DataScope = { type: 'family' }): AccountsPageData {
   migrateDatabase();
@@ -184,33 +181,18 @@ function toAccountListItem(row: AccountRow, valuations: Map<number, number>): Ac
 }
 
 function computeTotals(accounts: AccountListItem[]): AccountsPageData['totals'] {
-  return accounts.reduce(
-    (totals, account) => {
-      totals.totalBalanceCents += account.balanceCents;
-
-      if (LIQUID_TYPES.has(account.type)) {
-        totals.liquidBalanceCents += account.balanceCents;
-      }
-
-      if (INVESTED_TYPES.has(account.type)) {
-        const cashPocket = account.cashBalanceCents ?? 0;
-        totals.liquidBalanceCents += cashPocket;
-        totals.investedBalanceCents += account.balanceCents - cashPocket;
-      }
-
-      if (DEBT_TYPES.has(account.type) && account.balanceCents < 0) {
-        totals.debtCents += Math.abs(account.balanceCents);
-      }
-
-      return totals;
-    },
-    {
-      totalBalanceCents: 0,
-      liquidBalanceCents: 0,
-      investedBalanceCents: 0,
-      debtCents: 0,
-    }
-  );
+  const mapped = accounts.map((a) => ({
+    accountType: a.type,
+    balanceCents: a.balanceCents,
+    cashBalanceCents: a.cashBalanceCents,
+  }));
+  const aggregates = computeWealthAggregates(mapped, 0);
+  return {
+    totalBalanceCents: aggregates.netWorthCents,
+    liquidBalanceCents: aggregates.liquidAssetsCents,
+    investedBalanceCents: aggregates.investedAssetsCents,
+    debtCents: aggregates.debtCents,
+  };
 }
 
 function daysBetween(startDate: string, endDate: string): number {

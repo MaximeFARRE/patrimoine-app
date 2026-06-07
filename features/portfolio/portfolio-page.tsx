@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { ChartFrame, StableResponsiveContainer } from '@/components/chart-frame';
 import { ConfirmDialog } from '@/components/dialog';
+import { InlineError } from '@/components/inline-error';
 import { formatEuros, formatPercent, formatSignedEuros } from '../../lib/domain/format';
 import type { DataQualitySummary } from '../../lib/domain/data-quality';
 import { getAssetDisplayLabel } from '../../lib/domain/portfolio';
@@ -272,11 +273,7 @@ export function PortfolioPage({
           {successMessage}
         </div>
       )}
-      {errorMessage && (
-        <div className="mb-4 rounded-lg bg-rose-50 border border-rose-200 p-3 text-sm text-rose-800">
-          {errorMessage}
-        </div>
-      )}
+      <InlineError message={errorMessage} />
       {portfolioQualityIssues.length > 0 && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           <p className="font-semibold">Données marché à vérifier</p>

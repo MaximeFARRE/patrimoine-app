@@ -69,18 +69,26 @@ export function computeAccountBalances(
   return balances;
 }
 
-export function computeDashboardSummary(
-  accounts: ReadonlyArray<DashboardAccount>,
-  transactions: ReadonlyArray<DashboardTransaction>,
-  month: string
-): DashboardSummary {
-  const balances = computeAccountBalances(accounts, transactions);
+export function computeWealthAggregates(
+  accounts: ReadonlyArray<{
+    accountType: string;
+    balanceCents: number;
+    cashBalanceCents?: number | null;
+    securitiesValuationCents?: number;
+  }>,
+  privateAssetsCents: number = 0
+): {
+  liquidAssetsCents: number;
+  investedAssetsCents: number;
+  debtCents: number;
+  netWorthCents: number;
+} {
   let liquidAssetsCents = 0;
   let investedAssetsCents = 0;
   let debtCents = 0;
 
   for (const account of accounts) {
-    const balance = balances.get(account.id) ?? 0;
+    const balance = account.balanceCents;
 
     if (LIQUID_ACCOUNT_TYPES.has(account.accountType)) {
       liquidAssetsCents += balance;
@@ -104,6 +112,35 @@ export function computeDashboardSummary(
     }
   }
 
+  investedAssetsCents += privateAssetsCents;
+
+  const netWorthCents = liquidAssetsCents + investedAssetsCents - debtCents;
+
+  return {
+    liquidAssetsCents,
+    investedAssetsCents,
+    debtCents,
+    netWorthCents,
+  };
+}
+
+export function computeDashboardSummary(
+  accounts: ReadonlyArray<DashboardAccount>,
+  transactions: ReadonlyArray<DashboardTransaction>,
+  month: string,
+  privateAssetsCents: number = 0
+): DashboardSummary {
+  const balances = computeAccountBalances(accounts, transactions);
+
+  const mappedAccounts = accounts.map((account) => ({
+    accountType: account.accountType,
+    balanceCents: balances.get(account.id) ?? 0,
+    cashBalanceCents: account.cashBalanceCents,
+    securitiesValuationCents: account.securitiesValuationCents,
+  }));
+
+  const aggregates = computeWealthAggregates(mappedAccounts, privateAssetsCents);
+
   const monthTransactions = transactions.filter((transaction) =>
     transaction.bookedAt.startsWith(month)
   );
@@ -114,19 +151,17 @@ export function computeDashboardSummary(
   const trailingTwelveMonthOutflowCents = sumTransactions(trailingTransactions, 'outflow');
   const trailingTwelveMonthSavingsCents =
     trailingTwelveMonthInflowCents - trailingTwelveMonthOutflowCents;
-  const allocation = computeAllocation(liquidAssetsCents, investedAssetsCents, debtCents);
-
-  const netWorthCents = [...balances.entries()].reduce((total, [accountId, balance]) => {
-    const account = accounts.find((a) => a.id === accountId);
-    const securitiesVal = account?.securitiesValuationCents ?? 0;
-    return total + balance + securitiesVal;
-  }, 0);
+  const allocation = computeAllocation(
+    aggregates.liquidAssetsCents,
+    aggregates.investedAssetsCents,
+    aggregates.debtCents
+  );
 
   return {
-    netWorthCents,
-    liquidAssetsCents,
-    investedAssetsCents,
-    debtCents,
+    netWorthCents: aggregates.netWorthCents,
+    liquidAssetsCents: aggregates.liquidAssetsCents,
+    investedAssetsCents: aggregates.investedAssetsCents,
+    debtCents: aggregates.debtCents,
     monthInflowCents,
     monthOutflowCents,
     monthSavingsCents: monthInflowCents - monthOutflowCents,
