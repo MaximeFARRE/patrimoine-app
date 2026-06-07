@@ -36,6 +36,7 @@ export type CashflowSummary = {
 };
 
 const IGNORED_CATEGORIES = new Set(['Epargne', 'Flux financiers']);
+const PASSIVE_INCOME_CATEGORIES = new Set(['Revenus passifs', 'Dividendes', 'Intérêts']);
 
 export function computeCashflowSummary(
   transactions: CashflowTransaction[],
@@ -78,7 +79,7 @@ export function computeCashflowSummary(
       if (!isIgnored) {
         if (tx.direction === 'inflow') {
           current.income += tx.amountCents;
-          if (category === 'Revenus passifs') {
+          if (PASSIVE_INCOME_CATEGORIES.has(category)) {
             current.passive += tx.amountCents;
           }
         } else {

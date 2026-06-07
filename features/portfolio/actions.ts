@@ -11,7 +11,7 @@ function getPortfolioAccountingFields(transactionType: PortfolioTransactionType)
   }
 
   if (transactionType === 'DIVIDENDE') {
-    return { category: 'Revenus passifs', direction: 'inflow' as const };
+    return { category: 'Dividendes', direction: 'inflow' as const };
   }
 
   return { category: 'Epargne', direction: 'outflow' as const };
