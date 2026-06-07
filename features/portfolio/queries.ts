@@ -7,6 +7,7 @@ import {
   type FxRate,
   type PortfolioTransaction,
   type PortfolioSummary,
+  type AssetSplit,
 } from '../../lib/domain/portfolio';
 import {
   computePortfolioAnalytics,
@@ -25,6 +26,7 @@ export type PortfolioPageData = {
   })[];
   prices: (Price & { assetSymbol: string; assetName: string })[];
   fxRates: FxRate[];
+  splits: AssetSplit[];
   analytics: PortfolioAnalytics;
 };
 
@@ -83,6 +85,16 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
   `
     )
     .all() as FxRate[];
+
+  const splitRows = db
+    .prepare(
+      `
+    SELECT id, asset_id AS assetId, date, ratio
+    FROM asset_splits
+    ORDER BY date DESC, asset_id
+  `
+    )
+    .all() as AssetSplit[];
 
   // 4. Fetch accounts
   const accountRows = db
@@ -159,7 +171,8 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
     })),
     fxRows,
     'EUR',
-    accountRows
+    accountRows,
+    splitRows
   );
 
   const analytics = computePortfolioAnalytics(
@@ -172,7 +185,9 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
       currency: p.currency,
     })),
     fxRows,
-    'EUR'
+    'EUR',
+    undefined,
+    splitRows
   );
 
   return {
@@ -182,6 +197,7 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
     transactions: txRows,
     prices: priceRows,
     fxRates: fxRows,
+    splits: splitRows,
     analytics,
   };
 }

@@ -5,6 +5,7 @@ import {
   type Price,
   type FxRate,
   type PortfolioTransaction,
+  type AssetSplit,
 } from './portfolio';
 
 export interface MonthlyValuation {
@@ -84,17 +85,21 @@ export function computePortfolioValueAtDate(
   assets: Asset[],
   prices: Price[],
   fxRates: FxRate[],
-  targetCurrency: string = 'EUR'
+  targetCurrency: string = 'EUR',
+  splits: AssetSplit[] = []
 ): { valuationCents: number | null; isCalculable: boolean } {
   const filteredTxs = transactions.filter((tx) => tx.bookedAt <= date);
   const filteredPrices = prices.filter((p) => p.date <= date);
+  const filteredSplits = splits.filter((split) => split.date <= date);
 
   const summary = computePortfolioPositions(
     filteredTxs,
     assets,
     filteredPrices,
     fxRates,
-    targetCurrency
+    targetCurrency,
+    [],
+    filteredSplits
   );
 
   const activePositions = summary.positions.filter((p) => p.quantity > 0);
@@ -202,7 +207,8 @@ export function computePortfolioAnalytics(
   prices: Price[],
   fxRates: FxRate[],
   targetCurrency: string = 'EUR',
-  currentDateStr?: string
+  currentDateStr?: string,
+  splits: AssetSplit[] = []
 ): PortfolioAnalytics {
   const filteredTxs = transactions.filter(
     (tx) => tx.assetId !== null && tx.transactionType !== null
@@ -242,7 +248,8 @@ export function computePortfolioAnalytics(
     assets,
     prices,
     fxRates,
-    targetCurrency
+    targetCurrency,
+    splits
   );
 
   monthlyValuations.push({
@@ -267,7 +274,8 @@ export function computePortfolioAnalytics(
       assets,
       prices,
       fxRates,
-      targetCurrency
+      targetCurrency,
+      splits
     );
     const vCurr = vCurrVal.isCalculable ? vCurrVal.valuationCents : null;
 

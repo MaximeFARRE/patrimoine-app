@@ -22,6 +22,13 @@ export interface FxRate {
   rate: number;
 }
 
+export interface AssetSplit {
+  id?: number;
+  assetId: number;
+  date: string; // YYYY-MM-DD
+  ratio: number;
+}
+
 export interface PortfolioTransaction {
   id: number;
   accountId: number;
@@ -141,7 +148,8 @@ export function computePortfolioPositions(
   prices: Price[],
   fxRates: FxRate[],
   targetCurrency: string = 'EUR',
-  accounts: { id: number; name: string }[] = []
+  accounts: { id: number; name: string }[] = [],
+  splits: AssetSplit[] = []
 ): PortfolioSummary {
   // Sort transactions chronologically
   const sortedTx = [...transactions]
@@ -177,6 +185,13 @@ export function computePortfolioPositions(
   }
 
   const positions: Position[] = [];
+  const splitsByAsset = new Map<number, AssetSplit[]>();
+  for (const split of splits) {
+    if (!splitsByAsset.has(split.assetId)) {
+      splitsByAsset.set(split.assetId, []);
+    }
+    splitsByAsset.get(split.assetId)!.push(split);
+  }
 
   const accountMap = new Map<number, { id: number; name: string }>();
   for (const acc of accounts) {
@@ -190,6 +205,24 @@ export function computePortfolioPositions(
     const asset = assetMap.get(assetId);
     if (!asset) continue;
 
+    const assetPrices = pricesByAsset.get(asset.id) || [];
+    let latestPriceCents: number | null = null;
+    let latestPriceDate: string | null = null;
+
+    if (assetPrices.length > 0) {
+      const sortedPrices = [...assetPrices].sort((a, b) => b.date.localeCompare(a.date));
+      latestPriceCents = sortedPrices[0].priceCents;
+      latestPriceDate = sortedPrices[0].date;
+    } else {
+      const achats = txs.filter((t) => t.transactionType === 'ACHAT');
+      if (achats.length > 0) {
+        latestPriceCents = achats[achats.length - 1].unitPriceCents || null;
+      }
+    }
+
+    const assetSplits = splitsByAsset.get(asset.id) || [];
+    const shouldApplySplits = shouldApplySplitAdjustments(txs, assetSplits, latestPriceCents);
+
     let currentQty = 0;
     let totalCostNative = 0; // cumulative cost in native asset currency (cents)
     let totalCostTarget = 0; // cumulative cost in target currency (cents)
@@ -197,8 +230,9 @@ export function computePortfolioPositions(
     let totalDividendsTarget = 0;
 
     for (const tx of txs) {
-      const qty = tx.quantity || 0;
-      const unitPrice = tx.unitPriceCents || 0;
+      const splitFactor = shouldApplySplits ? getSplitFactorAfterDate(assetSplits, tx.bookedAt) : 1;
+      const qty = (tx.quantity || 0) * splitFactor;
+      const unitPrice = splitFactor > 0 ? (tx.unitPriceCents || 0) / splitFactor : 0;
       const fees = tx.feesCents || 0;
 
       const rate = getFxRate(fxRates, asset.currency, targetCurrency, tx.bookedAt);
@@ -238,24 +272,6 @@ export function computePortfolioPositions(
 
     if (currentQty <= 0 && totalDividendsTarget <= 0) {
       continue; // No active holding and no historical dividends, skip
-    }
-
-    // Get latest price
-    const assetPrices = pricesByAsset.get(asset.id) || [];
-    let latestPriceCents: number | null = null;
-    let latestPriceDate: string | null = null;
-
-    if (assetPrices.length > 0) {
-      // Sort by date descending
-      const sortedPrices = [...assetPrices].sort((a, b) => b.date.localeCompare(a.date));
-      latestPriceCents = sortedPrices[0].priceCents;
-      latestPriceDate = sortedPrices[0].date;
-    } else {
-      // Fallback to last ACHAT price if any
-      const achats = txs.filter((t) => t.transactionType === 'ACHAT');
-      if (achats.length > 0) {
-        latestPriceCents = achats[achats.length - 1].unitPriceCents || null;
-      }
     }
 
     const isPriceMissing = latestPriceCents === null;
@@ -425,4 +441,40 @@ function daysBetween(startDate: string, endDate: string): number {
   }
 
   return Math.floor((end - start) / 86_400_000);
+}
+
+function getSplitFactorAfterDate(splits: AssetSplit[], date: string): number {
+  return splits
+    .filter((split) => split.date > date)
+    .reduce((factor, split) => factor * split.ratio, 1);
+}
+
+function shouldApplySplitAdjustments(
+  transactions: PortfolioTransaction[],
+  splits: AssetSplit[],
+  latestPriceCents: number | null
+): boolean {
+  if (splits.length === 0 || latestPriceCents === null || latestPriceCents <= 0) {
+    return false;
+  }
+
+  let quantity = 0;
+  let netCostCents = 0;
+
+  for (const tx of transactions) {
+    if (tx.transactionType === 'ACHAT') {
+      quantity += tx.quantity || 0;
+      netCostCents += tx.amountCents;
+    } else if (tx.transactionType === 'VENTE') {
+      quantity -= tx.quantity || 0;
+      netCostCents -= tx.amountCents;
+    }
+  }
+
+  if (quantity <= 0 || netCostCents <= 0) {
+    return false;
+  }
+
+  const unadjustedValuationCents = quantity * latestPriceCents;
+  return unadjustedValuationCents / netCostCents < 0.5;
 }
