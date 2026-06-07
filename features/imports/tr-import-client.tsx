@@ -5,7 +5,6 @@ import {
   RefreshCw,
   KeyRound,
   ShieldCheck,
-  ShieldAlert,
   LogOut,
   Settings,
   Lock,
@@ -17,6 +16,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useEffect } from 'react';
 
 import { formatEuros } from '@/lib/domain/format';
+import { InlineError } from '@/components/inline-error';
 import type { DataScope } from '@/lib/domain/scope';
 
 type PreviewResponse = {
@@ -629,12 +629,7 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
       </nav>
 
       {/* Error and Result Alerts */}
-      {error && (
-        <div className="mb-4 flex gap-2.5 rounded-md bg-red-50 border border-red-100 p-3 text-sm text-red-800">
-          <ShieldAlert className="size-4 shrink-0 mt-0.5" />
-          <p className="font-medium">{error}</p>
-        </div>
-      )}
+      <InlineError message={error} />
       {result && (
         <div className="mb-4 flex gap-2.5 rounded-md bg-emerald-50 border border-emerald-100 p-3 text-sm text-emerald-800">
           <CheckCircle2 className="size-4 shrink-0 mt-0.5" />
@@ -1159,7 +1154,7 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
             <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               Détails des opérations lues
             </h4>
-            <div className="max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white">
+            <div className="max-h-64 overflow-x-auto overflow-y-auto rounded-lg border border-slate-200 bg-white">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-slate-500 font-semibold uppercase sticky top-0">

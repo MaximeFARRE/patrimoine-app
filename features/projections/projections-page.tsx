@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useTransition, useEffect } from 'react';
 import { ConfirmDialog } from '@/components/dialog';
+import { InlineError } from '@/components/inline-error';
 import {
   savePresetAction,
   saveCreditAction,
@@ -586,11 +587,7 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
           {saveSuccess}
         </div>
       )}
-      {actionError && (
-        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-800">
-          {actionError}
-        </div>
-      )}
+      <InlineError message={actionError} />
 
       {/* Tabs */}
       <div className="mb-6 border-b border-slate-200">

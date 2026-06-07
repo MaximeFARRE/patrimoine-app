@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 
 import { formatEuros } from '@/lib/domain/format';
+import { InlineError } from '@/components/inline-error';
 import type { DataScope } from '@/lib/domain/scope';
 
 type AccountDecision = {
@@ -217,7 +218,7 @@ export function BankinImportClient({ scope }: { scope: DataScope }) {
           </button>
         </div>
 
-        {error ? <p className="mt-3 text-sm font-medium text-red-700">{error}</p> : null}
+        <InlineError message={error} />
         {result ? (
           <p className="mt-3 text-sm font-medium text-emerald-700">
             {result.inserted} transactions importées, {result.duplicates} ligne(s) ignorée(s).
