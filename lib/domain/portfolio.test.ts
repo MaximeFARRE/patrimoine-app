@@ -362,5 +362,77 @@ describe('portfolio domain calculation engine', () => {
       expect(pos.isValuationCalculable).toBe(true);
       expect(pos.isPriceStale).toBe(true);
     });
+
+    it('calculates separate positions for same asset on different accounts', () => {
+      const transactions: PortfolioTransaction[] = [
+        {
+          id: 1,
+          accountId: 1,
+          personId: 1,
+          bookedAt: '2026-01-02',
+          label: 'Achat CW8 - PEA',
+          category: 'Investissement',
+          direction: 'outflow',
+          amountCents: 40000,
+          transactionType: 'ACHAT',
+          assetId: 2,
+          quantity: 10,
+          unitPriceCents: 4000,
+          feesCents: 0,
+        },
+        {
+          id: 2,
+          accountId: 2,
+          personId: 1,
+          bookedAt: '2026-01-05',
+          label: 'Achat CW8 - CTO',
+          category: 'Investissement',
+          direction: 'outflow',
+          amountCents: 45000,
+          transactionType: 'ACHAT',
+          assetId: 2,
+          quantity: 10,
+          unitPriceCents: 4500,
+          feesCents: 0,
+        },
+      ];
+
+      const prices: Price[] = [
+        { assetId: 2, date: '2026-01-30', priceCents: 5000, currency: 'EUR' },
+      ];
+
+      const accountsList = [
+        { id: 1, name: 'PEA Alice' },
+        { id: 2, name: 'CTO Alice' },
+      ];
+
+      const result = computePortfolioPositions(
+        transactions,
+        assets,
+        prices,
+        fxRates,
+        'EUR',
+        accountsList
+      );
+
+      expect(result.positions).toHaveLength(2);
+
+      const posPea = result.positions.find((p) => p.accountId === 1);
+      const posCto = result.positions.find((p) => p.accountId === 2);
+
+      expect(posPea).toBeDefined();
+      expect(posPea!.symbol).toBe('CW8');
+      expect(posPea!.accountName).toBe('PEA Alice');
+      expect(posPea!.quantity).toBe(10);
+      expect(posPea!.totalCostTargetCents).toBe(40000);
+      expect(posPea!.totalValuationTargetCents).toBe(50000);
+
+      expect(posCto).toBeDefined();
+      expect(posCto!.symbol).toBe('CW8');
+      expect(posCto!.accountName).toBe('CTO Alice');
+      expect(posCto!.quantity).toBe(10);
+      expect(posCto!.totalCostTargetCents).toBe(45000);
+      expect(posCto!.totalValuationTargetCents).toBe(50000);
+    });
   });
 });

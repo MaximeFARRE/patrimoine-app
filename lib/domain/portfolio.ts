@@ -40,6 +40,8 @@ export interface PortfolioTransaction {
 
 export interface Position {
   assetId: number;
+  accountId: number;
+  accountName?: string;
   symbol: string;
   name: string;
   assetType: string;
@@ -138,7 +140,8 @@ export function computePortfolioPositions(
   assets: Asset[],
   prices: Price[],
   fxRates: FxRate[],
-  targetCurrency: string = 'EUR'
+  targetCurrency: string = 'EUR',
+  accounts: { id: number; name: string }[] = []
 ): PortfolioSummary {
   // Sort transactions chronologically
   const sortedTx = [...transactions]
@@ -163,21 +166,29 @@ export function computePortfolioPositions(
     pricesByAsset.get(price.assetId)!.push(price);
   }
 
-  // Group transactions by asset
-  const txByAsset = new Map<number, PortfolioTransaction[]>();
+  // Group transactions by asset and account
+  const txByAssetAndAccount = new Map<string, PortfolioTransaction[]>();
   for (const tx of sortedTx) {
-    const assetId = tx.assetId!;
-    if (!txByAsset.has(assetId)) {
-      txByAsset.set(assetId, []);
+    const key = `${tx.assetId}-${tx.accountId}`;
+    if (!txByAssetAndAccount.has(key)) {
+      txByAssetAndAccount.set(key, []);
     }
-    txByAsset.get(assetId)!.push(tx);
+    txByAssetAndAccount.get(key)!.push(tx);
   }
 
   const positions: Position[] = [];
 
-  for (const asset of assets) {
-    const txs = txByAsset.get(asset.id) || [];
-    if (txs.length === 0) continue;
+  const accountMap = new Map<number, { id: number; name: string }>();
+  for (const acc of accounts) {
+    accountMap.set(acc.id, acc);
+  }
+
+  for (const [key, txs] of txByAssetAndAccount.entries()) {
+    const [assetIdStr, accountIdStr] = key.split('-');
+    const assetId = parseInt(assetIdStr, 10);
+    const accountId = parseInt(accountIdStr, 10);
+    const asset = assetMap.get(assetId);
+    if (!asset) continue;
 
     let currentQty = 0;
     let totalCostNative = 0; // cumulative cost in native asset currency (cents)
@@ -300,8 +311,13 @@ export function computePortfolioPositions(
       fxGainTarget = totalGainTarget - marketGainTarget;
     }
 
+    const account = accountMap.get(accountId);
+    const accountName = account ? account.name : `Compte ${accountId}`;
+
     positions.push({
       assetId: asset.id,
+      accountId: accountId,
+      accountName: accountName,
       symbol: asset.symbol,
       name: asset.name,
       assetType: asset.assetType,
