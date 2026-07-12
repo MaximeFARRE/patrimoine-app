@@ -361,16 +361,12 @@ export function PortfolioPage({
               value={formatEuros(incomeSummary.dividendsCents)}
             />
 
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
-              <div className="flex items-center justify-between text-slate-500">
-                <span className="text-sm font-medium">Intérêts espèces</span>
-                <DollarSign className="size-4 text-emerald-600" />
-              </div>
-              <div className="mt-2 text-2xl font-bold text-slate-950">
-                {formatEuros(incomeSummary.interestCents)}
-              </div>
-              <div className="mt-1 text-xs text-slate-500">Revenus des liquidités rémunérées</div>
-            </div>
+            <PortfolioKpiCard
+              detail="Revenus des liquidités rémunérées"
+              icon={<DollarSign className="size-4 text-emerald-600" />}
+              label="Intérêts espèces"
+              value={formatEuros(incomeSummary.interestCents)}
+            />
           </section>
 
           {/* Allocation Charts */}
