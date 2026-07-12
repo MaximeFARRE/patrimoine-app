@@ -25,7 +25,6 @@ import {
   DollarSign,
   Wallet,
   ArrowRightLeft,
-  ShieldAlert,
   Sparkles,
   PieChartIcon,
   Percent,
@@ -47,6 +46,11 @@ import {
   createFxRateAction,
   updateAssetMarketDataAction,
 } from './actions';
+import {
+  PortfolioQualityBadge,
+  PortfolioQualitySummary,
+  PortfolioQualityWarning,
+} from './components/portfolio-quality-alerts';
 import { type PortfolioPageData } from './queries';
 
 // Helper to format arbitrary currencies
@@ -259,12 +263,7 @@ export function PortfolioPage({
           </h2>
         </div>
 
-        {portfolioQualityIssues.length > 0 && (
-          <div className="flex items-center gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs text-amber-800">
-            <ShieldAlert className="size-4 shrink-0" />
-            <span>{portfolioQualityIssues.length} alerte(s) de qualité des données</span>
-          </div>
-        )}
+        <PortfolioQualityBadge issues={portfolioQualityIssues} />
       </header>
 
       {/* Success/Error Alerts */}
@@ -274,18 +273,7 @@ export function PortfolioPage({
         </div>
       )}
       <InlineError message={errorMessage} />
-      {portfolioQualityIssues.length > 0 && (
-        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          <p className="font-semibold">Données marché à vérifier</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {portfolioQualityIssues.map((issue) => (
-              <span className="rounded-md bg-white/70 px-2 py-1 text-xs font-medium" key={issue.id}>
-                {issue.title}: {issue.count}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
+      <PortfolioQualitySummary issues={portfolioQualityIssues} />
 
       {/* Tabs */}
       <div className="mb-6 border-b border-slate-200">
@@ -744,23 +732,7 @@ export function PortfolioPage({
       {activeTab === 'positions' && (
         <div className="space-y-6">
           {/* Data Quality Warning Box */}
-          {portfolioQualityIssues.length > 0 && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
-              <h4 className="flex items-center gap-2 text-sm font-semibold text-amber-900">
-                <ShieldAlert className="size-5 text-amber-700" />
-                Attention : Données marché à vérifier
-              </h4>
-              <ul className="mt-2 list-inside list-disc text-xs text-amber-800 space-y-1">
-                {portfolioQualityIssues.map((issue) => (
-                  <li key={issue.id}>{issue.description}</li>
-                ))}
-              </ul>
-              <p className="mt-2 text-xs text-amber-700">
-                Rendez-vous dans l&apos;onglet <strong>Cours &amp; Devises</strong> pour renseigner
-                manuellement le dernier prix de ces actifs.
-              </p>
-            </div>
-          )}
+          <PortfolioQualityWarning issues={portfolioQualityIssues} />
 
           {/* Positions Table */}
           <section className="rounded-lg border border-slate-200 bg-white overflow-hidden shadow-sm">
