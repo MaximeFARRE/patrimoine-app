@@ -3,8 +3,9 @@
 import React, { useState, useTransition } from 'react';
 import { Building, Plus, Trash2, Edit, ChevronDown, ChevronUp, Calendar } from 'lucide-react';
 import { ConfirmDialog } from '@/components/dialog';
-import { InlineError } from '@/components/inline-error';
 import { formatEuros } from '@/lib/domain/format';
+import { PrivateAssetsFeedback } from './components/private-assets-feedback';
+import { PrivateAssetsHeader } from './components/private-assets-header';
 import { PrivateAssetsSummary } from './components/private-assets-summary';
 import { getPrivateAssetIcon, getPrivateAssetTypeLabel } from './private-asset-display';
 import {
@@ -270,29 +271,12 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
 
   return (
     <div className="px-5 py-5 lg:px-8 lg:py-7">
-      {/* Header */}
-      <header className="mb-7 flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="text-sm font-medium text-slate-500">
-            {scopeData.activeLabel} · Patrimoine non coté
-          </p>
-          <h2 className="mt-1 text-3xl font-semibold tracking-normal text-slate-950">
-            Actifs privés
-          </h2>
-        </div>
-        <div className="flex items-center gap-2 text-sm text-slate-500">
-          <Building className="size-4" />
-          <span>{initialData.assets.length} actifs enregistrés</span>
-        </div>
-      </header>
+      <PrivateAssetsHeader
+        activeLabel={scopeData.activeLabel}
+        assetCount={initialData.assets.length}
+      />
 
-      {/* Success / Error Alerts */}
-      {successMsg && (
-        <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-800 flex items-center gap-2">
-          <span>{successMsg}</span>
-        </div>
-      )}
-      <InlineError message={errorMsg} />
+      <PrivateAssetsFeedback errorMessage={errorMsg} successMessage={successMsg} />
 
       <PrivateAssetsSummary data={initialData} />
 
