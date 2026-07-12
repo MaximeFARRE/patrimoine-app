@@ -9,16 +9,25 @@ const db = getDb();
 const seed = db.transaction(() => {
   // Clear all existing data
   db.exec(`
+    DELETE FROM private_asset_valuations;
+    DELETE FROM private_asset_owners;
+    DELETE FROM private_assets;
+    DELETE FROM projection_scenarios;
+    DELETE FROM financial_goals;
+    DELETE FROM external_account_mappings;
+    DELETE FROM category_mappings;
     DELETE FROM import_rows;
     DELETE FROM transactions;
     DELETE FROM import_batches;
-    DELETE FROM accounts;
     DELETE FROM credits;
     DELETE FROM simulation_preset_settings;
-    DELETE FROM persons;
+    DELETE FROM accounts;
+    DELETE FROM asset_splits;
     DELETE FROM prices;
     DELETE FROM fx_rates;
+    DELETE FROM asset_market_data;
     DELETE FROM assets;
+    DELETE FROM persons;
   `);
 
   // Create demo person
@@ -89,11 +98,34 @@ const seed = db.transaction(() => {
     'Courtier Demo',
     24_000_000
   );
-  insertAccount.run(personId, 'Crédit Immobilier', 'loan', 'EUR', 'Banque Demo', -18_000_000);
+  const loan = insertAccount.run(
+    personId,
+    'Crédit Immobilier',
+    'loan',
+    'EUR',
+    'Banque Demo',
+    -18_000_000
+  );
 
   const checkingId = Number(checking.lastInsertRowid);
   const savingsId = Number(savings.lastInsertRowid);
   const brokerId = Number(broker.lastInsertRowid);
+  const loanId = Number(loan.lastInsertRowid);
+
+  db.prepare(
+    `
+    INSERT INTO credits (
+      account_id,
+      person_id,
+      capital_cents,
+      rate_annual,
+      duration_months,
+      date_start,
+      insurance_monthly_cents
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    `
+  ).run(loanId, personId, 18_000_000, 2.1, 240, '2026-01-01', 32_00);
 
   // Insert mock assets
   const insertAsset = db.prepare(`
@@ -156,6 +188,7 @@ const seed = db.transaction(() => {
     [checkingId, '2026-02-15', 'Virement épargne', 'Epargne', 'outflow', 1_200_00],
     [savingsId, '2026-02-15', 'Virement entrant Livret', 'Epargne', 'inflow', 1_200_00],
     [checkingId, '2026-02-28', 'Mensualité crédit', 'Credit', 'outflow', 1_050_00],
+    [loanId, '2026-02-28', 'Remboursement capital crédit', 'Credit', 'inflow', 780_00],
   ] as const;
 
   for (const row of basicTxRows) {
