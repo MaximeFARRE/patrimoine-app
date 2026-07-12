@@ -142,6 +142,42 @@ describe('bankin import service', () => {
     ]);
   });
 
+  it('limits account mapping choices to the requested person during preview', () => {
+    const db = createTestDb();
+
+    db.prepare("INSERT INTO persons (id, display_name) VALUES (1, 'Alice'), (2, 'Bob')").run();
+    db.prepare(
+      `
+      INSERT INTO accounts (id, person_id, name, account_type, currency, institution)
+      VALUES
+        (11, 1, 'Compte courant', 'checking', 'EUR', 'Banque Alice'),
+        (22, 2, 'Compte courant', 'checking', 'EUR', 'Banque Bob')
+      `
+    ).run();
+    db.prepare(
+      `
+      INSERT INTO external_account_mappings(source, source_account_id, account_id, source_account_name, currency)
+      VALUES ('bankin', 'acc-checking', 11, 'Compte courant', 'EUR')
+      `
+    ).run();
+
+    const familyPreview = previewBankinContentWithDb(db, jsonExport);
+    const bobPreview = previewBankinContentWithDb(db, jsonExport, { personId: 2 });
+
+    expect(familyPreview.existingAccounts.map((account) => account.id)).toEqual([11, 22]);
+    expect(bobPreview.existingAccounts).toEqual([
+      expect.objectContaining({
+        id: 22,
+        personId: 2,
+        personName: 'Bob',
+      }),
+    ]);
+    expect(bobPreview.accountCandidates[0]).toMatchObject({
+      mappedAccountId: null,
+      defaultAction: 'create',
+    });
+  });
+
   it('imports JSON idempotently using source ids and saves account mappings', () => {
     const db = createTestDb();
     const preview = previewBankinContentWithDb(db, jsonExport);
@@ -339,6 +375,38 @@ describe('bankin import service', () => {
 
     const accounts = db.prepare('SELECT person_id, name FROM accounts').all();
     expect(accounts).toEqual([{ person_id: 2, name: 'Compte courant' }]);
+  });
+
+  it('rejects account mappings to another person during scoped import', () => {
+    const db = createTestDb();
+
+    db.prepare("INSERT INTO persons (id, display_name) VALUES (1, 'Alice'), (2, 'Bob')").run();
+    db.prepare(
+      `
+      INSERT INTO accounts (id, person_id, name, account_type, currency, institution)
+      VALUES (11, 1, 'Compte courant', 'checking', 'EUR', 'Banque Alice')
+      `
+    ).run();
+
+    expect(() =>
+      importBankinCsvWithDb(
+        db,
+        csv,
+        'bankin.csv',
+        {
+          accounts: {
+            'Compte courant': {
+              action: 'map',
+              accountId: 11,
+            },
+          },
+        },
+        { personId: 2 }
+      )
+    ).toThrow('Ce compte local appartient à un autre membre du foyer.');
+
+    expect(db.prepare('SELECT COUNT(*) AS count FROM transactions').get()).toEqual({ count: 0 });
+    expect(db.prepare('SELECT COUNT(*) AS count FROM import_batches').get()).toEqual({ count: 0 });
   });
 });
 
