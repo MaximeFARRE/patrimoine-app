@@ -134,4 +134,43 @@ describe('private-assets actions', () => {
       db.prepare('SELECT * FROM private_asset_valuations WHERE asset_id = ?').all(asset.id)
     ).toHaveLength(0);
   });
+
+  it('rejects ownership totals above 100 percent before writing data', async () => {
+    await expect(
+      createPrivateAssetAction({
+        name: 'SCI familiale',
+        assetType: 'real_estate',
+        currency: 'EUR',
+        initialValuationCents: 30000000,
+        initialValuationDate: '2026-07-01',
+        owners: [
+          { personId: 1, ownershipPct: 70 },
+          { personId: 2, ownershipPct: 40 },
+        ],
+      })
+    ).rejects.toThrow('Total ownership percentage cannot exceed 100%. Found: 110%');
+
+    expect(db.prepare('SELECT COUNT(*) AS count FROM private_assets').get()).toEqual({ count: 0 });
+    expect(db.prepare('SELECT COUNT(*) AS count FROM private_asset_owners').get()).toEqual({
+      count: 0,
+    });
+    expect(db.prepare('SELECT COUNT(*) AS count FROM private_asset_valuations').get()).toEqual({
+      count: 0,
+    });
+  });
+
+  it('rejects invalid initial valuation dates', async () => {
+    await expect(
+      createPrivateAssetAction({
+        name: 'Fonds non coté',
+        assetType: 'private_equity',
+        currency: 'EUR',
+        initialValuationCents: 2500000,
+        initialValuationDate: '07/01/2026',
+        owners: [{ personId: 1, ownershipPct: 100 }],
+      })
+    ).rejects.toThrow('Date invalide (format AAAA-MM-JJ). (Champ: initialValuationDate)');
+
+    expect(db.prepare('SELECT COUNT(*) AS count FROM private_assets').get()).toEqual({ count: 0 });
+  });
 });
