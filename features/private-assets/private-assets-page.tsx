@@ -16,6 +16,7 @@ import {
 import { ConfirmDialog } from '@/components/dialog';
 import { InlineError } from '@/components/inline-error';
 import { formatEuros } from '@/lib/domain/format';
+import { PrivateAssetsSummary } from './components/private-assets-summary';
 import {
   createPrivateAssetAction,
   updatePrivateAssetAction,
@@ -329,45 +330,7 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
       )}
       <InlineError message={errorMsg} />
 
-      {/* KPI Overview Cards */}
-      <section className="grid gap-4 md:grid-cols-4 mb-8">
-        <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-            Total actifs non cotés
-          </p>
-          <p className="text-2xl font-bold text-slate-950 mt-1 tracking-tight">
-            {formatEuros(initialData.totalPrivateAssetsQuotePartCents)}
-          </p>
-          <p className="text-[11px] text-slate-500 mt-1">Valeur nette (quote-part du scope)</p>
-        </div>
-        <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-            Immobilier physique
-          </p>
-          <p className="text-2xl font-bold text-slate-950 mt-1 tracking-tight">
-            {formatEuros(initialData.totalRealEstateQuotePartCents)}
-          </p>
-          <p className="text-[11px] text-slate-500 mt-1">Quote-part nette du scope</p>
-        </div>
-        <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-            Sociétés / Parts
-          </p>
-          <p className="text-2xl font-bold text-slate-950 mt-1 tracking-tight">
-            {formatEuros(initialData.totalCompanyQuotePartCents)}
-          </p>
-          <p className="text-[11px] text-slate-500 mt-1">Quote-part nette du scope</p>
-        </div>
-        <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-            Private Equity
-          </p>
-          <p className="text-2xl font-bold text-slate-950 mt-1 tracking-tight">
-            {formatEuros(initialData.totalPrivateEquityQuotePartCents)}
-          </p>
-          <p className="text-[11px] text-slate-500 mt-1">Quote-part nette du scope</p>
-        </div>
-      </section>
+      <PrivateAssetsSummary data={initialData} />
 
       {/* Main Layout Grid */}
       <div className="grid gap-6 lg:grid-cols-3">
