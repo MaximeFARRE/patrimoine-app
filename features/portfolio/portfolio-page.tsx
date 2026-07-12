@@ -51,6 +51,7 @@ import {
   PortfolioQualitySummary,
   PortfolioQualityWarning,
 } from './components/portfolio-quality-alerts';
+import { PortfolioKpiCard } from './components/portfolio-kpi-card';
 import { PortfolioTabs, type PortfolioTab } from './components/portfolio-tabs';
 import { type PortfolioPageData } from './queries';
 
@@ -285,86 +286,80 @@ export function PortfolioPage({
         <div className="space-y-6">
           {/* KPI Cards */}
           <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
-              <div className="flex items-center justify-between text-slate-500">
-                <span className="text-sm font-medium">Valeur actuelle</span>
-                <Landmark className="size-4" />
-              </div>
-              <div className="mt-2 text-2xl font-bold text-slate-950">
-                {formatEuros(summary.totalValuationCents)}
-              </div>
-              <div className="mt-1 text-xs text-slate-500">
-                Performance globale :{' '}
-                <span
-                  className={
-                    summary.totalGainCents >= 0
-                      ? 'text-emerald-600 font-semibold'
-                      : 'text-rose-600 font-semibold'
-                  }
-                >
-                  {summary.totalGainPercent >= 0 ? '+' : ''}
-                  {formatPercent(summary.totalGainPercent)}
-                </span>
-              </div>
-            </div>
+            <PortfolioKpiCard
+              detail={
+                <>
+                  Performance globale :{' '}
+                  <span
+                    className={
+                      summary.totalGainCents >= 0
+                        ? 'text-emerald-600 font-semibold'
+                        : 'text-rose-600 font-semibold'
+                    }
+                  >
+                    {summary.totalGainPercent >= 0 ? '+' : ''}
+                    {formatPercent(summary.totalGainPercent)}
+                  </span>
+                </>
+              }
+              icon={<Landmark className="size-4" />}
+              label="Valeur actuelle"
+              value={formatEuros(summary.totalValuationCents)}
+            />
 
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
-              <div className="flex items-center justify-between text-slate-500">
-                <span className="text-sm font-medium">Capital Investi</span>
-                <Wallet className="size-4" />
-              </div>
-              <div className="mt-2 text-2xl font-bold text-slate-950">
-                {formatEuros(summary.totalCostCents)}
-              </div>
-              <div className="mt-1 text-xs text-slate-500">
-                Total des versements nets d&apos;achats
-              </div>
-            </div>
+            <PortfolioKpiCard
+              detail="Total des versements nets d'achats"
+              icon={<Wallet className="size-4" />}
+              label="Capital Investi"
+              value={formatEuros(summary.totalCostCents)}
+            />
 
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
-              <div className="flex items-center justify-between text-slate-500">
-                <span className="text-sm font-medium">Plus-value Latente</span>
-                {summary.totalGainCents >= 0 ? (
+            <PortfolioKpiCard
+              detail={
+                <div className="flex flex-col text-[10px]">
+                  <span>
+                    Effet Marché :{' '}
+                    <span
+                      className={
+                        summary.marketGainCents >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                      }
+                    >
+                      {formatSignedEuros(summary.marketGainCents)}
+                    </span>
+                  </span>
+                  <span>
+                    Effet Change :{' '}
+                    <span
+                      className={summary.fxGainCents >= 0 ? 'text-emerald-600' : 'text-rose-600'}
+                    >
+                      {formatSignedEuros(summary.fxGainCents)}
+                    </span>
+                  </span>
+                </div>
+              }
+              icon={
+                summary.totalGainCents >= 0 ? (
                   <TrendingUp className="size-4 text-emerald-600" />
                 ) : (
                   <TrendingDown className="size-4 text-rose-600" />
-                )}
-              </div>
-              <div
-                className={`mt-2 text-2xl font-bold ${
-                  summary.totalGainCents >= 0 ? 'text-emerald-600' : 'text-rose-600'
-                }`}
-              >
-                {formatSignedEuros(summary.totalGainCents)}
-              </div>
-              <div className="mt-1 flex flex-col text-[10px] text-slate-500">
-                <span>
-                  Effet Marché :{' '}
-                  <span
-                    className={summary.marketGainCents >= 0 ? 'text-emerald-600' : 'text-rose-600'}
-                  >
-                    {formatSignedEuros(summary.marketGainCents)}
-                  </span>
+                )
+              }
+              label="Plus-value Latente"
+              value={
+                <span
+                  className={summary.totalGainCents >= 0 ? 'text-emerald-600' : 'text-rose-600'}
+                >
+                  {formatSignedEuros(summary.totalGainCents)}
                 </span>
-                <span>
-                  Effet Change :{' '}
-                  <span className={summary.fxGainCents >= 0 ? 'text-emerald-600' : 'text-rose-600'}>
-                    {formatSignedEuros(summary.fxGainCents)}
-                  </span>
-                </span>
-              </div>
-            </div>
+              }
+            />
 
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
-              <div className="flex items-center justify-between text-slate-500">
-                <span className="text-sm font-medium">Dividendes reçus</span>
-                <Sparkles className="size-4 text-amber-500" />
-              </div>
-              <div className="mt-2 text-2xl font-bold text-slate-950">
-                {formatEuros(incomeSummary.dividendsCents)}
-              </div>
-              <div className="mt-1 text-xs text-slate-500">Revenus des actions, ETF et titres</div>
-            </div>
+            <PortfolioKpiCard
+              detail="Revenus des actions, ETF et titres"
+              icon={<Sparkles className="size-4 text-amber-500" />}
+              label="Dividendes reçus"
+              value={formatEuros(incomeSummary.dividendsCents)}
+            />
 
             <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
               <div className="flex items-center justify-between text-slate-500">
