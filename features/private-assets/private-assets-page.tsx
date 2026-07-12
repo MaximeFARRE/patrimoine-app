@@ -2,8 +2,8 @@
 
 import React, { useState, useTransition } from 'react';
 import { Building, Plus, Trash2, Edit, ChevronDown, ChevronUp, Calendar } from 'lucide-react';
-import { ConfirmDialog } from '@/components/dialog';
 import { formatEuros } from '@/lib/domain/format';
+import { PrivateAssetsConfirmDialogs } from './components/private-assets-confirm-dialogs';
 import { PrivateAssetsFeedback } from './components/private-assets-feedback';
 import { PrivateAssetsHeader } from './components/private-assets-header';
 import { PrivateAssetsSummary } from './components/private-assets-summary';
@@ -800,32 +800,15 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
         </div>
       </div>
 
-      {/* Confirmation Dialogs */}
-      {assetToDelete && (
-        <ConfirmDialog
-          isOpen={true}
-          onClose={() => setAssetToDelete(null)}
-          onConfirm={handleDeleteAssetConfirm}
-          title="Supprimer l'actif privé"
-          description={`Êtes-vous sûr de vouloir supprimer définitivement l'actif "${assetToDelete.name}" ? Cette action effacera également son historique de valorisation et toutes les associations de quote-part.`}
-          confirmLabel="Supprimer"
-          tone="danger"
-          isPending={isPending}
-        />
-      )}
-
-      {valToDelete && (
-        <ConfirmDialog
-          isOpen={true}
-          onClose={() => setValToDelete(null)}
-          onConfirm={handleDeleteValuationConfirm}
-          title="Supprimer la valorisation"
-          description="Voulez-vous vraiment supprimer cette valorisation historique ? La valeur de l'actif sera ramenée à la valorisation précédente."
-          confirmLabel="Supprimer"
-          tone="danger"
-          isPending={isPending}
-        />
-      )}
+      <PrivateAssetsConfirmDialogs
+        assetToDelete={assetToDelete}
+        isPending={isPending}
+        onCloseAssetDelete={() => setAssetToDelete(null)}
+        onCloseValuationDelete={() => setValToDelete(null)}
+        onConfirmAssetDelete={handleDeleteAssetConfirm}
+        onConfirmValuationDelete={handleDeleteValuationConfirm}
+        valToDelete={valToDelete}
+      />
 
       <datalist id="providers-list">
         {initialData.providers.map((prov) => (
