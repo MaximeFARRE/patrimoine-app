@@ -25,6 +25,7 @@ import type {
   TrPreviewResponse,
 } from './tr-import-types';
 import { formatSkippedReason, PreviewMetric, SyncStep } from './components/tr-import-ui';
+import { TrImportTabs, type TrImportTab } from './components/tr-import-tabs';
 import { TrPytrMaintenancePanel } from './components/tr-pytr-maintenance-panel';
 
 function getTrErrorMessage(payload: TrApiPayload, fallback: string): string {
@@ -50,7 +51,7 @@ function getTrErrorMessage(payload: TrApiPayload, fallback: string): string {
 
 export function TrImportClient({ assets, scope }: { assets: TrAssetOption[]; scope: DataScope }) {
   const router = useRouter();
-  const [tab, setTab] = useState<'sync' | 'manual'>('sync');
+  const [tab, setTab] = useState<TrImportTab>('sync');
 
   // Manual File State
   const [file, setFile] = useState<File | null>(null);
@@ -89,6 +90,13 @@ export function TrImportClient({ assets, scope }: { assets: TrAssetOption[]; sco
       ? 'Connecté'
       : 'Non connecté';
   const scopedPersonId = scope.type === 'person' ? scope.personId : null;
+
+  const handleTabChange = (nextTab: TrImportTab) => {
+    setTab(nextTab);
+    setPreview(null);
+    setError(null);
+    setResult(null);
+  };
 
   // Check connection status on load
   useEffect(() => {
@@ -509,41 +517,7 @@ export function TrImportClient({ assets, scope }: { assets: TrAssetOption[]; sco
         )}
       </div>
 
-      {/* Tabs */}
-      <nav className="flex border-b border-slate-100 mb-6" aria-label="Méthode d'import">
-        <button
-          className={`pb-2 text-sm font-semibold border-b-2 transition ${
-            tab === 'sync'
-              ? 'border-slate-900 text-slate-900'
-              : 'border-transparent text-slate-500 hover:text-slate-900'
-          }`}
-          onClick={() => {
-            setTab('sync');
-            setPreview(null);
-            setError(null);
-            setResult(null);
-          }}
-          type="button"
-        >
-          Synchronisation automatique
-        </button>
-        <button
-          className={`ml-5 pb-2 text-sm font-semibold border-b-2 transition ${
-            tab === 'manual'
-              ? 'border-slate-900 text-slate-900'
-              : 'border-transparent text-slate-500 hover:text-slate-900'
-          }`}
-          onClick={() => {
-            setTab('manual');
-            setPreview(null);
-            setError(null);
-            setResult(null);
-          }}
-          type="button"
-        >
-          Import CSV Manuel
-        </button>
-      </nav>
+      <TrImportTabs activeTab={tab} onTabChange={handleTabChange} />
 
       {/* Error and Result Alerts */}
       <InlineError message={error} />
