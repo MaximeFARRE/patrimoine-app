@@ -26,6 +26,10 @@ export type BankinImportDecisions = {
   acceptTransferGroups?: string[];
 };
 
+type BankinImportOptions = {
+  personId?: number | null;
+};
+
 export type BankinAccountCandidate = {
   key: string;
   sourceAccountId: string | null;
@@ -41,6 +45,8 @@ export type BankinAccountCandidate = {
 
 export type BankinExistingAccount = {
   id: number;
+  personId: number;
+  personName: string;
   name: string;
   institution: string | null;
   currency: string;
@@ -114,27 +120,35 @@ export type BankinRollbackResult = {
   deletedTransactions: number;
 };
 
-export function previewBankinCsv(csv: string): BankinPreview {
+export function previewBankinCsv(csv: string, options: BankinImportOptions = {}): BankinPreview {
   migrateDatabase();
-  return previewBankinContentWithDb(getDb(), csv);
+  return previewBankinContentWithDb(getDb(), csv, options);
 }
 
-export function previewBankinCsvWithDb(db: Database.Database, csv: string): BankinPreview {
+export function previewBankinCsvWithDb(
+  db: Database.Database,
+  csv: string,
+  options: BankinImportOptions = {}
+): BankinPreview {
   const parsed = parseBankinCsv(csv, getBankinCategoryMappings(db));
-  return toPreview(db, parsed);
+  return toPreview(db, parsed, options);
 }
 
-export function previewBankinContentWithDb(db: Database.Database, content: string): BankinPreview {
+export function previewBankinContentWithDb(
+  db: Database.Database,
+  content: string,
+  options: BankinImportOptions = {}
+): BankinPreview {
   const parsed = parseBankinFile(content, getBankinCategoryMappings(db));
 
-  return toPreview(db, parsed);
+  return toPreview(db, parsed, options);
 }
 
 export function importBankinCsv(
   csv: string,
   filename: string | null = null,
   decisions: BankinImportDecisions = {},
-  options: { personId?: number | null } = {}
+  options: BankinImportOptions = {}
 ): BankinImportResult {
   migrateDatabase();
   return importBankinContentWithDb(getDb(), csv, filename, decisions, options);
@@ -150,7 +164,7 @@ export function importBankinCsvWithDb(
   csv: string,
   filename: string | null = null,
   decisions: BankinImportDecisions = {},
-  options: { personId?: number | null } = {}
+  options: BankinImportOptions = {}
 ): BankinImportResult {
   const parsed = parseBankinCsv(csv, getBankinCategoryMappings(db));
   return importParsedBankinWithDb(db, parsed, filename, decisions, options);
@@ -168,7 +182,7 @@ export function importBankinContentWithDb(
 }
 
 function resolveImportPerson(db: Database.Database, requestedPersonId?: number | null): number {
-  if (requestedPersonId) {
+  if (requestedPersonId !== null && requestedPersonId !== undefined) {
     const requested = db.prepare('SELECT id FROM persons WHERE id = ?').get(requestedPersonId) as
       | { id: number }
       | undefined;
@@ -176,9 +190,30 @@ function resolveImportPerson(db: Database.Database, requestedPersonId?: number |
     if (requested) {
       return requested.id;
     }
+
+    throw new Error("La personne sélectionnée pour l'import n'existe plus.");
   }
 
   return ensureDefaultPerson(db);
+}
+
+function resolvePreviewPersonId(
+  db: Database.Database,
+  requestedPersonId?: number | null
+): number | null {
+  if (requestedPersonId === null || requestedPersonId === undefined) {
+    return null;
+  }
+
+  const requested = db.prepare('SELECT id FROM persons WHERE id = ?').get(requestedPersonId) as
+    | { id: number }
+    | undefined;
+
+  if (!requested) {
+    throw new Error("La personne sélectionnée pour l'import n'existe plus.");
+  }
+
+  return requested.id;
 }
 
 function importParsedBankinWithDb(
@@ -186,9 +221,10 @@ function importParsedBankinWithDb(
   parsed: BankinParseResult,
   filename: string | null,
   decisions: BankinImportDecisions,
-  options: { personId?: number | null } = {}
+  options: BankinImportOptions = {}
 ): BankinImportResult {
   const personId = resolveImportPerson(db, options.personId);
+  validateAccountDecisions(db, personId, decisions.accounts ?? {});
   const existingFingerprints = getExistingFingerprints(db);
   const existingSourceIds = getExistingSourceTransactionIds(db);
   const ignoredAccountKeys = new Set(
@@ -296,7 +332,7 @@ function importParsedBankinWithDb(
   insert();
 
   return {
-    ...toPreview(db, parsed),
+    ...toPreview(db, parsed, { personId }),
     batchId,
     inserted: importRows.length,
     duplicates: parsed.rows.length - importRows.length,
@@ -338,7 +374,12 @@ export function rollbackImportBatchWithDb(
   };
 }
 
-function toPreview(db: Database.Database, parsed: BankinParseResult): BankinPreview {
+function toPreview(
+  db: Database.Database,
+  parsed: BankinParseResult,
+  options: BankinImportOptions = {}
+): BankinPreview {
+  const personId = resolvePreviewPersonId(db, options.personId);
   const duplicateCandidates = detectDuplicateCandidates(db, parsed.rows);
   const transferCandidates = detectTransferCandidates(parsed.rows);
 
@@ -365,24 +406,39 @@ function toPreview(db: Database.Database, parsed: BankinParseResult): BankinPrev
         .reduce((sum, candidate) => sum + candidate.count, 0),
       transferCandidateCount: transferCandidates.length,
     },
-    accountCandidates: buildAccountCandidates(db, parsed),
-    existingAccounts: getExistingAccounts(db),
+    accountCandidates: buildAccountCandidates(db, parsed, personId),
+    existingAccounts: getExistingAccounts(db, personId),
     categoryCandidates: buildCategoryCandidates(parsed),
     duplicateCandidates,
     transferCandidates,
   };
 }
 
-function getExistingAccounts(db: Database.Database): BankinExistingAccount[] {
+function getExistingAccounts(
+  db: Database.Database,
+  personId: number | null
+): BankinExistingAccount[] {
+  const where = personId === null ? '' : 'WHERE accounts.person_id = ?';
+  const params = personId === null ? [] : [personId];
+
   return db
     .prepare(
       `
-      SELECT id, name, institution, currency, account_type AS accountType
+      SELECT
+        accounts.id,
+        accounts.person_id AS personId,
+        persons.display_name AS personName,
+        accounts.name,
+        accounts.institution,
+        accounts.currency,
+        accounts.account_type AS accountType
       FROM accounts
+      JOIN persons ON persons.id = accounts.person_id
+      ${where}
       ORDER BY institution, name
     `
     )
-    .all() as BankinExistingAccount[];
+    .all(...params) as BankinExistingAccount[];
 }
 
 function ensureDefaultPerson(db: Database.Database): number {
@@ -407,15 +463,22 @@ function ensureBankinAccount(
   const decision = accountDecisions[accountDecisionKey(row)];
 
   if (decision?.action === 'map' && decision.accountId) {
-    return decision.accountId;
+    return getScopedAccountId(db, personId, decision.accountId);
   }
 
   if (row.sourceAccountId) {
     const mapped = db
       .prepare(
-        "SELECT account_id FROM external_account_mappings WHERE source = 'bankin' AND source_account_id = ?"
+        `
+        SELECT external_account_mappings.account_id
+        FROM external_account_mappings
+        JOIN accounts ON accounts.id = external_account_mappings.account_id
+        WHERE external_account_mappings.source = 'bankin'
+          AND external_account_mappings.source_account_id = ?
+          AND accounts.person_id = ?
+        `
       )
-      .get(row.sourceAccountId) as { account_id: number } | undefined;
+      .get(row.sourceAccountId, personId) as { account_id: number } | undefined;
     if (mapped) {
       return mapped.account_id;
     }
@@ -521,7 +584,8 @@ function getBankinCategoryMappings(db: Database.Database): BankinCategoryMapping
 
 function buildAccountCandidates(
   db: Database.Database,
-  parsed: BankinParseResult
+  parsed: BankinParseResult,
+  personId: number | null
 ): BankinAccountCandidate[] {
   const transactionCounts = new Map<string, number>();
   for (const row of parsed.rows) {
@@ -530,17 +594,28 @@ function buildAccountCandidates(
   }
 
   return parsed.accounts.map((account) => {
-    const mapped = db
-      .prepare(
-        `
+    const mappedQuery =
+      personId === null
+        ? `
         SELECT accounts.id, accounts.name
         FROM external_account_mappings
         JOIN accounts ON accounts.id = external_account_mappings.account_id
         WHERE external_account_mappings.source = 'bankin'
           AND external_account_mappings.source_account_id = ?
         `
-      )
-      .get(account.sourceAccountId) as { id: number; name: string } | undefined;
+        : `
+        SELECT accounts.id, accounts.name
+        FROM external_account_mappings
+        JOIN accounts ON accounts.id = external_account_mappings.account_id
+        WHERE external_account_mappings.source = 'bankin'
+          AND external_account_mappings.source_account_id = ?
+          AND accounts.person_id = ?
+        `;
+    const mappedParams =
+      personId === null ? [account.sourceAccountId] : [account.sourceAccountId, personId];
+    const mapped = db.prepare(mappedQuery).get(...mappedParams) as
+      | { id: number; name: string }
+      | undefined;
 
     return {
       key: account.sourceAccountId,
@@ -721,6 +796,34 @@ function upsertAccountMappings(
     const accountId = ensureBankinAccount(db, personId, row, decisions.accounts ?? {});
     upsert.run(account.sourceAccountId, accountId, account.accountName, account.currency);
   }
+}
+
+function validateAccountDecisions(
+  db: Database.Database,
+  personId: number,
+  accountDecisions: Record<string, BankinAccountDecision>
+): void {
+  for (const decision of Object.values(accountDecisions)) {
+    if (decision.action === 'map' && decision.accountId) {
+      getScopedAccountId(db, personId, decision.accountId);
+    }
+  }
+}
+
+function getScopedAccountId(db: Database.Database, personId: number, accountId: number): number {
+  const account = db.prepare('SELECT id, person_id FROM accounts WHERE id = ?').get(accountId) as
+    | { id: number; person_id: number }
+    | undefined;
+
+  if (!account) {
+    throw new Error('Compte local introuvable.');
+  }
+
+  if (account.person_id !== personId) {
+    throw new Error('Ce compte local appartient à un autre membre du foyer.');
+  }
+
+  return account.id;
 }
 
 function getRowStatus(

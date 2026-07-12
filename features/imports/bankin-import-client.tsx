@@ -54,6 +54,8 @@ type PreviewResponse = {
   }>;
   existingAccounts: Array<{
     id: number;
+    personId: number;
+    personName: string;
     name: string;
     institution: string | null;
     currency: string;
@@ -329,6 +331,7 @@ function AccountsPanel({
                 <option value="">Compte local</option>
                 {preview.existingAccounts.map((existing) => (
                   <option key={existing.id} value={existing.id}>
+                    {existing.personName} -{' '}
                     {existing.institution ? `${existing.institution} - ` : ''}
                     {existing.name}
                   </option>
