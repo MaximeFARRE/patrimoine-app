@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  Upload,
   RefreshCw,
   KeyRound,
   ShieldCheck,
@@ -24,6 +23,7 @@ import type {
   TrImportResponse,
   TrPreviewResponse,
 } from './tr-import-types';
+import { TrImportHeader } from './components/tr-import-header';
 import { formatSkippedReason, PreviewMetric, SyncStep } from './components/tr-import-ui';
 import { TrImportTabs, type TrImportTab } from './components/tr-import-tabs';
 import { TrPytrMaintenancePanel } from './components/tr-pytr-maintenance-panel';
@@ -494,28 +494,11 @@ export function TrImportClient({ assets, scope }: { assets: TrAssetOption[]; sco
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-        <div className="flex items-center gap-2">
-          <Upload aria-hidden="true" className="size-5 text-slate-500" />
-          <h3 className="text-lg font-semibold text-slate-900">Trade Republic Connect</h3>
-        </div>
-        {isStatusChecked && (
-          <div className="flex items-center gap-2">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                isConnected
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
-                  : 'bg-slate-50 text-slate-600 border border-slate-200'
-              }`}
-            >
-              <span
-                className={`size-1.5 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-slate-400'}`}
-              />
-              {connectionLabel}
-            </span>
-          </div>
-        )}
-      </div>
+      <TrImportHeader
+        connectionLabel={connectionLabel}
+        isConnected={isConnected}
+        isStatusChecked={isStatusChecked}
+      />
 
       <TrImportTabs activeTab={tab} onTabChange={handleTabChange} />
 
