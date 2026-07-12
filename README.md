@@ -115,6 +115,7 @@ npx tsc --noEmit
 
 - [docs/PATRIMOINE_PLAN_GLOBAL.md](docs/PATRIMOINE_PLAN_GLOBAL.md): vision produit et architecture courante.
 - [docs/PATRIMOINE_PLAN_FINALISATION.md](docs/PATRIMOINE_PLAN_FINALISATION.md): etat des phases et prochaines finitions.
+- [docs/maintenance-guide.md](docs/maintenance-guide.md): conventions de maintenance et guide "ou modifier quoi".
 - [docs/legacy-mapping.md](docs/legacy-mapping.md): correspondance legacy PyQt/Python vers V2.
 - [docs/legacy-parity-checklist.md](docs/legacy-parity-checklist.md): parite des metriques metier.
 - [docs/decisions.md](docs/decisions.md): decisions d'architecture.
