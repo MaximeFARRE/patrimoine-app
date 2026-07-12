@@ -51,6 +51,7 @@ import {
   PortfolioQualitySummary,
   PortfolioQualityWarning,
 } from './components/portfolio-quality-alerts';
+import { PortfolioTabs, type PortfolioTab } from './components/portfolio-tabs';
 import { type PortfolioPageData } from './queries';
 
 // Helper to format arbitrary currencies
@@ -91,9 +92,7 @@ export function PortfolioPage({
   dataQuality: DataQualitySummary;
   initialData: PortfolioPageData;
 }) {
-  const [activeTab, setActiveTab] = useState<'synthese' | 'positions' | 'operations' | 'devises'>(
-    'synthese'
-  );
+  const [activeTab, setActiveTab] = useState<PortfolioTab>('synthese');
   const [isMounted, setIsMounted] = useState(false);
   const [isPending, startTransition] = useTransition();
 
@@ -275,51 +274,11 @@ export function PortfolioPage({
       <InlineError message={errorMessage} />
       <PortfolioQualitySummary issues={portfolioQualityIssues} />
 
-      {/* Tabs */}
-      <div className="mb-6 border-b border-slate-200">
-        <nav className="flex space-x-6 text-sm font-medium">
-          <button
-            onClick={() => setActiveTab('synthese')}
-            className={`border-b-2 pb-3 px-1 transition ${
-              activeTab === 'synthese'
-                ? 'border-slate-900 text-slate-950 font-bold'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            Synthèse
-          </button>
-          <button
-            onClick={() => setActiveTab('positions')}
-            className={`border-b-2 pb-3 px-1 transition ${
-              activeTab === 'positions'
-                ? 'border-slate-900 text-slate-950 font-bold'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            Positions ({summary.positions.filter((p) => p.quantity > 0).length})
-          </button>
-          <button
-            onClick={() => setActiveTab('operations')}
-            className={`border-b-2 pb-3 px-1 transition ${
-              activeTab === 'operations'
-                ? 'border-slate-900 text-slate-950 font-bold'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            Opérations &amp; Actifs
-          </button>
-          <button
-            onClick={() => setActiveTab('devises')}
-            className={`border-b-2 pb-3 px-1 transition ${
-              activeTab === 'devises'
-                ? 'border-slate-900 text-slate-950 font-bold'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            Cours &amp; Devises
-          </button>
-        </nav>
-      </div>
+      <PortfolioTabs
+        activePositionsCount={summary.positions.filter((p) => p.quantity > 0).length}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+      />
 
       {/* Tab 1: SYNTHESE */}
       {activeTab === 'synthese' && (
