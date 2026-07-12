@@ -1,22 +1,12 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
-import {
-  Building,
-  Briefcase,
-  TrendingUp,
-  Plus,
-  Trash2,
-  Edit,
-  ChevronDown,
-  ChevronUp,
-  Calendar,
-  Coins,
-} from 'lucide-react';
+import { Building, Plus, Trash2, Edit, ChevronDown, ChevronUp, Calendar } from 'lucide-react';
 import { ConfirmDialog } from '@/components/dialog';
 import { InlineError } from '@/components/inline-error';
 import { formatEuros } from '@/lib/domain/format';
 import { PrivateAssetsSummary } from './components/private-assets-summary';
+import { getPrivateAssetIcon, getPrivateAssetTypeLabel } from './private-asset-display';
 import {
   createPrivateAssetAction,
   updatePrivateAssetAction,
@@ -278,32 +268,6 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
     });
   };
 
-  const getAssetTypeLabel = (type: string) => {
-    switch (type) {
-      case 'real_estate':
-        return 'Immobilier';
-      case 'company':
-        return 'Entreprise / Parts';
-      case 'private_equity':
-        return 'Private Equity';
-      default:
-        return type;
-    }
-  };
-
-  const getAssetIcon = (type: string) => {
-    switch (type) {
-      case 'real_estate':
-        return <Building className="size-4 text-emerald-600" />;
-      case 'company':
-        return <Briefcase className="size-4 text-amber-600" />;
-      case 'private_equity':
-        return <TrendingUp className="size-4 text-indigo-600" />;
-      default:
-        return <Coins className="size-4 text-slate-600" />;
-    }
-  };
-
   return (
     <div className="px-5 py-5 lg:px-8 lg:py-7">
       {/* Header */}
@@ -360,13 +324,13 @@ export function PrivateAssetsPage({ initialData, scopeData }: PageProps) {
                   >
                     <div className="flex items-center gap-3">
                       <div className="bg-slate-50 p-2 rounded-lg border border-slate-100 shrink-0">
-                        {getAssetIcon(asset.assetType)}
+                        {getPrivateAssetIcon(asset.assetType)}
                       </div>
                       <div>
                         <h4 className="font-semibold text-slate-900">{asset.name}</h4>
                         <div className="flex items-center gap-2 mt-0.5">
                           <span className="inline-flex items-center rounded-md bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-inset ring-slate-500/10">
-                            {getAssetTypeLabel(asset.assetType)}
+                            {getPrivateAssetTypeLabel(asset.assetType)}
                           </span>
                           {asset.provider && (
                             <span className="text-[11px] font-medium text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded-md">
