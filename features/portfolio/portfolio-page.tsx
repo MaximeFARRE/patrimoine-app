@@ -54,25 +54,12 @@ import {
 import { PortfolioKpiCard } from './components/portfolio-kpi-card';
 import { PortfolioTabs, type PortfolioTab } from './components/portfolio-tabs';
 import { type PortfolioPageData } from './queries';
-
-// Helper to format arbitrary currencies
-function formatCurrency(cents: number, currency: string): string {
-  return new Intl.NumberFormat('fr-FR', {
-    style: 'currency',
-    currency: currency,
-    maximumFractionDigits: 2,
-  }).format(cents / 100);
-}
-
-// Helper to format quantities of assets with reasonable decimals
-function formatQuantity(qty: number, assetType: string): string {
-  const isStockOrEtf = assetType === 'action' || assetType === 'etf';
-  const maxDecimals = isStockOrEtf ? 4 : 6;
-  return new Intl.NumberFormat('fr-FR', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: maxDecimals,
-  }).format(qty);
-}
+import {
+  formatAssetOptionLabel,
+  formatCurrency,
+  formatPortfolioTransactionLabel,
+  formatQuantity,
+} from './portfolio-formatters';
 
 // Chart Colors
 const COLORS = [
@@ -231,26 +218,6 @@ export function PortfolioPage({
     value: item.valueCents / 100,
     percentage: item.percentage,
   }));
-
-  const formatAssetOptionLabel = (asset: { symbol: string; name: string; currency: string }) => {
-    const label = getAssetDisplayLabel(asset);
-    return `${label} (${asset.currency})`;
-  };
-
-  const formatPortfolioTransactionLabel = (tx: {
-    label: string;
-    assetSymbol: string;
-    assetName: string;
-  }) => {
-    const displayLabel = getAssetDisplayLabel({
-      symbol: tx.assetSymbol,
-      name: tx.assetName,
-    });
-
-    return tx.assetSymbol === displayLabel
-      ? tx.label
-      : tx.label.split(tx.assetSymbol).join(displayLabel);
-  };
 
   return (
     <div className="px-5 py-5 lg:px-8 lg:py-7">
