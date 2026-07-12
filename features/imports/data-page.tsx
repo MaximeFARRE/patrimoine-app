@@ -3,11 +3,9 @@ import { AlertTriangle, CheckCircle2, CircleAlert, ShieldCheck } from 'lucide-re
 import { BackupPanel } from '@/features/backups/backup-panel';
 import { getBackupsPageData } from '@/features/backups/queries';
 import { getDataQualityData } from '@/features/data-quality/queries';
-import {
-  rollbackImportBatchAction,
-  saveBankinCategoryMappingAction,
-} from '@/features/imports/actions';
+import { saveBankinCategoryMappingAction } from '@/features/imports/actions';
 import { BankinImportClient } from '@/features/imports/bankin-import-client';
+import { ImportHistory } from '@/features/imports/import-history';
 import { TrImportClient } from '@/features/imports/tr-import-client';
 import { SyncMarketButton } from './sync-market-button';
 import {
@@ -18,14 +16,6 @@ import {
 } from '@/features/imports/queries';
 import type { DataQualityIssue, DataQualitySeverity } from '@/lib/domain/data-quality';
 import type { DataScope } from '@/lib/domain/scope';
-
-const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-});
 
 const dateOnlyFormatter = new Intl.DateTimeFormat('fr-FR', {
   day: '2-digit',
@@ -138,44 +128,7 @@ export function DataPage({
         </div>
       </section>
 
-      <section className="mt-6 rounded-lg border border-slate-200 bg-white">
-        <div className="border-b border-slate-100 px-5 py-4">
-          <h3 className="text-lg font-semibold">Historique des imports</h3>
-        </div>
-        <div className="divide-y divide-slate-100">
-          {batches.length === 0 ? (
-            <p className="px-5 py-4 text-sm text-slate-500">Aucun import pour le moment.</p>
-          ) : (
-            batches.map((batch) => (
-              <div
-                className="grid gap-2 px-5 py-4 text-sm md:grid-cols-[120px_1fr_120px_110px_100px_auto] md:items-center"
-                key={batch.id}
-              >
-                <span className="font-medium uppercase text-slate-500">{batch.source}</span>
-                <span className="text-slate-950">{batch.filename}</span>
-                <span className="text-slate-500">{batch.rowCount} lignes</span>
-                <span className="text-slate-500">{formatBatchStatus(batch.status)}</span>
-                <span className="text-slate-500">
-                  {dateFormatter.format(new Date(batch.importedAt))}
-                </span>
-                {batch.status === 'committed' && batch.rowCount > 0 ? (
-                  <form action={rollbackImportBatchAction}>
-                    <input name="batchId" type="hidden" value={batch.id} />
-                    <button
-                      className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50"
-                      type="submit"
-                    >
-                      Annuler
-                    </button>
-                  </form>
-                ) : (
-                  <span className="text-xs text-slate-400">--</span>
-                )}
-              </div>
-            ))
-          )}
-        </div>
-      </section>
+      <ImportHistory batches={batches} />
     </>
   );
 
@@ -220,18 +173,6 @@ function BankinCategoryMappingRow({ mapping }: { mapping: BankinCategoryMappingI
       </form>
     </div>
   );
-}
-
-function formatBatchStatus(status: string): string {
-  if (status === 'rolled_back') {
-    return 'Annulé';
-  }
-
-  if (status === 'committed') {
-    return 'Importé';
-  }
-
-  return status;
 }
 
 function QualityMetric({

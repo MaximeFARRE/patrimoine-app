@@ -22,6 +22,7 @@ export async function rollbackImportBatchAction(formData: FormData) {
   revalidatePath('/flux');
   revalidatePath('/portefeuille');
   revalidatePath('/projections');
+  revalidatePath('/recherche');
   revalidatePath('/transactions');
 }
 
