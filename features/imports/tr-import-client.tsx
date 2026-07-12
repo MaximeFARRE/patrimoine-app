@@ -18,94 +18,13 @@ import { useState, useEffect } from 'react';
 import { formatEuros } from '@/lib/domain/format';
 import { InlineError } from '@/components/inline-error';
 import type { DataScope } from '@/lib/domain/scope';
-
-type PreviewResponse = {
-  parsed: number;
-  skipped: number;
-  skippedReasons: Record<string, number>;
-  autoCreatedAssets: Array<{ rawIdentifier: string; name: string; currency: string }>;
-  unknownAssets: Array<{ rawIdentifier: string; name: string }>;
-  sample: Array<{
-    date: string;
-    type: 'ACHAT' | 'VENTE' | 'DIVIDENDE' | 'CASH_IN' | 'CASH_OUT' | 'INTERET';
-    rawIdentifier: string | null;
-    name: string;
-    quantity: number;
-    unitPriceCents: number;
-    amountCents: number;
-    resolvedAssetSymbol: string | null;
-    willCreateAsset: boolean;
-  }>;
-  accounts: Array<{
-    accountName: string;
-    currency: string;
-    currentCashCents: number;
-    netCashChangeCents: number;
-    projectedCashCents: number;
-    currentAssetsValuationCents: number;
-    projectedAssetsValuationCents: number;
-    projectedTotalValuationCents: number;
-  }>;
-  positions: Array<{
-    accountName: string;
-    rawIdentifier: string;
-    rawName: string;
-    symbol: string;
-    name: string;
-    currency: string;
-    currentQuantity: number;
-    netQuantityChange: number;
-    projectedQuantity: number;
-    latestPriceCents: number;
-    priceCurrency: string;
-    projectedValuationCents: number;
-    isMapped: boolean;
-    mappedAssetId: number | null;
-    mappedAssetSymbol: string | null;
-    willCreateAsset: boolean;
-  }>;
-  transactions: Array<{
-    date: string;
-    type: 'ACHAT' | 'VENTE' | 'DIVIDENDE' | 'CASH_IN' | 'CASH_OUT' | 'INTERET';
-    accountName: string;
-    name: string;
-    rawIdentifier: string | null;
-    quantity: number;
-    unitPriceCents: number;
-    amountCents: number;
-    feesCents: number;
-    isDuplicate: boolean;
-    resolvedAssetSymbol: string | null;
-    willCreateAsset: boolean;
-  }>;
-  error?: string;
-};
-
-type ImportResponse = PreviewResponse & {
-  batchId: number;
-  inserted: number;
-  duplicates: number;
-  message?: string;
-};
-
-type AssetOption = {
-  id: number;
-  symbol: string;
-  name: string;
-};
-
-type TrApiPayload = {
-  success?: boolean;
-  reason?:
-    | 'credentials_required'
-    | 'session_expired'
-    | 'waf_required'
-    | 'two_factor_failed'
-    | 'pytr_missing'
-    | 'sync_failed'
-    | 'bridge_failed';
-  error?: string;
-};
+import type {
+  TrApiPayload,
+  TrAssetOption,
+  TrCustomAssets,
+  TrImportResponse,
+  TrPreviewResponse,
+} from './tr-import-types';
 
 function getTrErrorMessage(payload: TrApiPayload, fallback: string): string {
   switch (payload.reason) {
@@ -128,7 +47,7 @@ function getTrErrorMessage(payload: TrApiPayload, fallback: string): string {
   }
 }
 
-export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope: DataScope }) {
+export function TrImportClient({ assets, scope }: { assets: TrAssetOption[]; scope: DataScope }) {
   const router = useRouter();
   const [tab, setTab] = useState<'sync' | 'manual'>('sync');
 
@@ -155,15 +74,13 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
   // General workflow state
-  const [preview, setPreview] = useState<PreviewResponse | null>(null);
+  const [preview, setPreview] = useState<TrPreviewResponse | null>(null);
   const [syncCsv, setSyncCsv] = useState(''); // Stores CSV string during automated sync mapping phase
-  const [result, setResult] = useState<ImportResponse | null>(null);
+  const [result, setResult] = useState<TrImportResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [mappings, setMappings] = useState<Record<string, number>>({});
-  const [customAssets, setCustomAssets] = useState<
-    Record<string, { symbol: string; name: string; currency: string }>
-  >({});
+  const [customAssets, setCustomAssets] = useState<TrCustomAssets>({});
 
   const connectionLabel = !isStatusChecked
     ? 'Vérification'
@@ -292,11 +209,10 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
 
       if (payload.status === 'verification_required' || payload.status === 'mapping_required') {
         setSyncCsv(payload.csv);
-        const pr = payload.preview as PreviewResponse;
+        const pr = payload.preview as TrPreviewResponse;
         setPreview(pr);
 
-        const initialCustom: Record<string, { symbol: string; name: string; currency: string }> =
-          {};
+        const initialCustom: TrCustomAssets = {};
         const initialMappings: Record<string, number> = {};
 
         pr.positions.forEach((pos) => {
@@ -447,17 +363,17 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
         method: 'POST',
         body: formData,
       });
-      const payload = (await response.json()) as PreviewResponse;
+      const payload = (await response.json()) as TrPreviewResponse;
 
       if (!response.ok || payload.error) {
         setError(payload.error ?? 'Impossible de lire le fichier.');
         return;
       }
 
-      const pr = payload as PreviewResponse;
+      const pr = payload as TrPreviewResponse;
       setPreview(pr);
 
-      const initialCustom: Record<string, { symbol: string; name: string; currency: string }> = {};
+      const initialCustom: TrCustomAssets = {};
       const initialMappings: Record<string, number> = {};
 
       pr.positions.forEach((pos) => {
@@ -518,7 +434,7 @@ export function TrImportClient({ assets, scope }: { assets: AssetOption[]; scope
         method: 'POST',
         body: formData,
       });
-      const payload = (await response.json()) as ImportResponse;
+      const payload = (await response.json()) as TrImportResponse;
 
       if (!response.ok || payload.error) {
         setError(payload.error ?? "L'importation a échoué.");
