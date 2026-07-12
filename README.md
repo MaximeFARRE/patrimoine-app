@@ -51,10 +51,12 @@ Les routes principales sont:
 - `/comptes`: liste des comptes, creation, edition, suppression et totaux par type.
 - `/comptes/[id]`: detail d'un compte avec solde, transactions recentes et navigation transactionnelle.
 - `/transactions`: liste filtrable des transactions, creation, edition et suppression.
-- `/flux`: analyse revenus, depenses, epargne, reste a vivre et categories sur 12 mois.
+- `/flux`: analyse revenus, depenses, epargne, reste a vivre et categories sur 12 ou 24 mois.
 - `/portefeuille`: actifs, operations, prix, FX, valorisation, PnL et diagnostics de valorisation.
+- `/patrimoine`: actifs prives, quote-parts, valorisations et suivi immobilier/entreprise/PE.
 - `/projections`: trajectoire deterministe, simulation Monte Carlo, stress tests, presets et credits.
-- `/donnees`: imports Bankin, rollback, mapping de categories, sync marche et score qualite.
+- `/parametres`: membres du foyer et onglet `Données & Imports` (`/parametres?tab=donnees`) pour imports Bankin/Trade Republic, rollback, sauvegardes, exports, mapping de categories, sync marche et score qualite.
+- `/recherche`: recherche globale comptes, transactions et elements importes.
 
 Chaque ecran passe par le selecteur de scope `Famille` / personne. Les routes Next.js restent dynamiques pour lire la base locale a chaque affichage.
 
@@ -85,7 +87,9 @@ app/ and components/ -> features/ -> lib/domain/ -> lib/db/
 
 ## Imports et Sync Marche
 
-L'import Bankin sait previsualiser, dedoublonner, inserer, historiser et annuler un batch. Les categories Bankin peuvent etre mappees vers des categories internes via `/donnees`.
+L'import Bankin sait previsualiser, dedoublonner, inserer, historiser et annuler un batch. Les categories Bankin peuvent etre mappees vers des categories internes via `/parametres?tab=donnees`.
+
+L'import Trade Republic couvre le CSV exporte et une integration locale via `pytr`. Cette integration depend de la session locale, du 2FA et des pre-requis Python; elle reste a valider sur une machine propre avant release.
 
 La synchronisation de marche passe par `lib/legacy/sync-market-data.ts`, qui execute `scripts/sync_market_data.py` contre la base locale. Cette integration reste volontairement derriere un adaptateur legacy.
 

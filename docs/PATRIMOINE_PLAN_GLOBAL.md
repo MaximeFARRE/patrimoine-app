@@ -1,6 +1,6 @@
 # Plan global - Patrimoine App
 
-Derniere mise a jour: 2026-05-31
+Derniere mise a jour: 2026-07-12
 
 ## Decision structurante
 
@@ -43,9 +43,14 @@ patrimoine-app/
     dashboard/            Vue d'ensemble
     data-quality/         Diagnostics et score qualite
     imports/              Bankin, rollback, mapping categories, sync marche
+    backups/              Sauvegardes locales, restauration et exports CSV
+    people/               Membres du foyer et scopes
     portfolio/            Actifs, operations, prix, FX, valorisation
+    private-assets/       Actifs prives, quote-parts et valorisations
     projections/          Trajectoire, Monte Carlo, stress, presets, credits
+    search/               Recherche globale multi-domaines
     scope/                Donnees du selecteur famille/personne
+    settings/             Page Parametres et onglets d'administration locale
     transactions/         Liste, filtres et actions CRUD
   lib/
     db/                   Client SQLite, migrations, schema SQL
@@ -63,16 +68,19 @@ app/ and components/ -> features/ -> lib/domain/ -> lib/db/
 
 ## Routes produit
 
-| Route           | Etat actuel | Role                                                               |
-| --------------- | ----------- | ------------------------------------------------------------------ |
-| `/`             | livre       | Dashboard patrimoine, allocation, flux recents, alertes qualite    |
-| `/comptes`      | livre       | Liste des comptes, creation, edition, suppression                  |
-| `/comptes/[id]` | livre       | Detail compte, solde et operations recentes                        |
-| `/transactions` | livre       | Transactions filtrables, creation, edition, suppression            |
-| `/flux`         | livre       | Revenus, depenses, epargne, categories et visualisations           |
-| `/portefeuille` | livre       | Positions, transactions boursieres, prix, FX, diagnostics          |
-| `/projections`  | livre       | Deterministe, Monte Carlo, stress tests, credits et presets        |
-| `/donnees`      | livre       | Qualite, imports Bankin, rollback, mapping categories, sync marche |
+| Route                     | Etat actuel | Role                                                                                             |
+| ------------------------- | ----------- | ------------------------------------------------------------------------------------------------ |
+| `/`                       | livre       | Dashboard patrimoine, allocation, flux recents, alertes qualite                                  |
+| `/comptes`                | livre       | Liste des comptes, creation, edition, suppression                                                |
+| `/comptes/[id]`           | livre       | Detail compte, solde et operations recentes                                                      |
+| `/transactions`           | livre       | Transactions filtrables, creation, edition, suppression                                          |
+| `/flux`                   | livre       | Revenus, depenses, epargne, categories et visualisations sur 12/24 mois                          |
+| `/portefeuille`           | livre       | Positions, transactions boursieres, prix, FX, diagnostics                                        |
+| `/patrimoine`             | livre       | Actifs prives, quote-parts, valorisations immobilier/entreprise/private equity                   |
+| `/projections`            | livre       | Deterministe, Monte Carlo, stress tests, credits, objectifs, scenarios et presets                |
+| `/parametres`             | livre       | Membres du foyer                                                                                 |
+| `/parametres?tab=donnees` | livre       | Qualite, sauvegardes, exports CSV, imports Bankin/Trade Republic, rollback, mapping, sync marche |
+| `/recherche`              | livre       | Recherche globale comptes, transactions et elements importes                                     |
 
 Toutes les routes lisent le scope actif via `scope` dans l'URL.
 
@@ -86,11 +94,18 @@ Tables principales:
 - `import_batches`
 - `import_rows`
 - `category_mappings`
+- `external_account_mappings`
 - `credits`
 - `simulation_preset_settings`
+- `financial_goals`
+- `projection_scenarios`
 - `assets`
 - `prices`
+- `asset_splits`
 - `fx_rates`
+- `private_assets`
+- `private_asset_owners`
+- `private_asset_valuations`
 
 Les montants sont stockes en centimes. Les transactions portent un `direction` (`inflow` ou `outflow`) et peuvent aussi porter des champs de portefeuille (`transaction_type`, `asset_id`, `quantity`, `unit_price_cents`, `fees_cents`).
 
@@ -115,6 +130,12 @@ La strategie court terme reste l'import Bankin:
 - rollback des transactions d'un batch;
 - mapping editable des categories Bankin vers categories internes.
 
+Un import Trade Republic est aussi present:
+
+- import CSV Trade Republic avec preview, mapping d'actifs et detection de doublons;
+- integration locale `pytr` avec login 2FA, reset de session et synchronisation;
+- dependances Python et session locale a documenter/verifier avant une release grand public.
+
 Une API bancaire directe reste hors scope tant que l'app doit rester locale-first.
 
 ## Roadmap
@@ -129,9 +150,12 @@ Une API bancaire directe reste hors scope tant que l'app doit rester locale-firs
 - Diagnostics de qualite transverses.
 - Comptes et transactions CRUD.
 - Detail compte.
+- Recherche globale.
+- Sauvegardes/restauration locales et exports CSV comptes/transactions.
 - Portefeuille avec valorisation, prix, FX et alertes de calcul.
+- Actifs prives avec quote-parts et valorisations.
 - Projections deterministes, Monte Carlo et stress.
-- Credits et presets de simulation.
+- Credits, objectifs, scenarios sauvegardes et presets de simulation.
 - Scopes famille/personne.
 - Sync marche via adaptateur legacy Python.
 - Checks locaux: format, lint, knip, tests, build.
@@ -141,9 +165,9 @@ Une API bancaire directe reste hors scope tant que l'app doit rester locale-firs
 - Remplacer les derniers `alert()` / `confirm()` natifs par des composants UI coherents.
 - Ameliorer les workflows mobile/tablette des grands ecrans data.
 - Ajouter plus de tests autour des queries portfolio/projections et des server actions restantes.
-- Rendre le nombre de mois du flux vraiment pilotable cote donnees.
 - Documenter plus finement le format CSV Bankin accepte.
 - Decider si `src-tauri/` reste un prototype ou devient une cible de packaging maintenue.
+- Valider l'import Trade Republic et la sync marche sur une machine propre avec les dependances Python installees.
 
 ### Plus tard
 

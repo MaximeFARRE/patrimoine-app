@@ -137,7 +137,7 @@ Objectif: rendre l'app locale moins risquee pour des donnees personnelles.
 
 Travaux:
 
-- Ajouter une section `Sauvegardes` dans `/donnees` ou une nouvelle route `Parametres`.
+- Ajouter une section `Sauvegardes` dans `/parametres?tab=donnees`.
 - Afficher le chemin de la base locale.
 - Creer une sauvegarde manuelle horodatee de `data/patrimoine.db`.
 - Lister les dernieres sauvegardes locales.

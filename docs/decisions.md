@@ -109,7 +109,7 @@ Decision: keep market price and FX synchronization behind `lib/legacy/sync-marke
 Reasons:
 
 - Market data scraping/fetching can depend on Python libraries that are not worth porting immediately.
-- The app should still expose a simple local action from `/donnees`.
+- The app should still expose a simple local action from `/parametres?tab=donnees`.
 - The rest of the product should not know how the sync script is implemented.
 
 Consequences:
