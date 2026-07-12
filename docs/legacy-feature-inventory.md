@@ -1,6 +1,6 @@
 # Inventaire des features legacy
 
-Derniere mise a jour: 2026-05-31
+Derniere mise a jour: 2026-07-12
 
 Ce document liste les fonctionnalites observees dans l'ancien projet PyQt/Python `portfolio-tracker` et leur couverture dans l'application actuelle Next.js `patrimoine-app`.
 
@@ -33,22 +33,22 @@ Projet legacy inspecte:
 
 ## Plateforme, shell et donnees locales
 
-| Statut | Feature legacy                                                                        | Couverture actuelle                                                                                                   | Sources legacy                                              |
-| ------ | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| ✅     | Application locale avec base SQLite                                                   | App Next.js locale avec `data/patrimoine.db`.                                                                         | `README.md`, `services/db.py`                               |
-| 🟡     | Application desktop PyQt lancee par `python main.py`                                  | App web locale Next.js; wrapper `patrimoine.command` et boilerplate Tauri existent mais pas equivalent natif complet. | `main.py`, `qt_ui/main_window.py`                           |
-| ❌     | Replica distante optionnelle Turso/libsql                                             | Non implemente; l'app actuelle reste strictement locale-first.                                                        | `README.md`, `services/db.py`                               |
-| ❌     | Backups automatiques de base a la fermeture                                           | Non implemente dans l'app actuelle.                                                                                   | `main.py`, `qt_ui/pages/settings_page.py`                   |
-| ❌     | Gestion UI des backups: creer maintenant, ouvrir dossier, exporter vers un chemin     | Non implemente.                                                                                                       | `qt_ui/pages/settings_page.py`                              |
-| ❌     | Page Parametres avec chemins app, logs, DB, preferences runtime                       | Non implemente.                                                                                                       | `qt_ui/pages/settings_page.py`                              |
-| ❌     | Preferences UI: devise par defaut, theme, delai rebuild auto, nombre de backups       | Non implemente.                                                                                                       | `qt_ui/pages/settings_page.py`                              |
-| ❌     | Ouverture du dossier logs depuis l'UI                                                 | Non implemente.                                                                                                       | `qt_ui/pages/settings_page.py`                              |
-| ❌     | Recherche globale multi-objets dans le shell                                          | Non implemente.                                                                                                       | `qt_ui/main_window.py`, `services/global_search_service.py` |
-| ✅     | Navigation par grands domaines produit                                                | Remplacee par navigation Next.js: vue d'ensemble, comptes, transactions, flux, portefeuille, projections, donnees.    | `qt_ui/main_window.py`                                      |
-| ✅     | Vue famille et vues personnes                                                         | Selecteur `Famille` / personne via `scope`.                                                                           | `qt_ui/main_window.py`, `qt_ui/pages/personnes_page.py`     |
-| ❌     | Rebuild automatique des snapshots au demarrage                                        | Non implemente; la V2 calcule surtout dynamiquement a la lecture.                                                     | `qt_ui/main_window.py`, `services/snapshots_rebuild.py`     |
-| ❌     | Widgets Qt reutilisables: table editable/searchable, filtres avances, delegates combo | Non applicable tel quel; certains equivalents existent via UI React, mais pas la meme capacite generique.             | `qt_ui/widgets/data_table.py`                               |
-| ❌     | Animations Qt, skeleton handlers et overlays de chargement                            | Non implemente de facon equivalente.                                                                                  | `qt_ui/components/*`, `qt_ui/widgets/loading_overlay.py`    |
+| Statut | Feature legacy                                                                        | Couverture actuelle                                                                                                                                    | Sources legacy                                              |
+| ------ | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| ✅     | Application locale avec base SQLite                                                   | App Next.js locale avec `data/patrimoine.db`.                                                                                                          | `README.md`, `services/db.py`                               |
+| 🟡     | Application desktop PyQt lancee par `python main.py`                                  | App web locale Next.js; wrapper `patrimoine.command` et boilerplate Tauri existent mais pas equivalent natif complet.                                  | `main.py`, `qt_ui/main_window.py`                           |
+| ❌     | Replica distante optionnelle Turso/libsql                                             | Non implemente; l'app actuelle reste strictement locale-first.                                                                                         | `README.md`, `services/db.py`                               |
+| ❌     | Backups automatiques de base a la fermeture                                           | Non implemente dans l'app actuelle.                                                                                                                    | `main.py`, `qt_ui/pages/settings_page.py`                   |
+| 🟡     | Gestion UI des backups: creer maintenant, ouvrir dossier, exporter vers un chemin     | Creation/restauration locales et exports CSV comptes/transactions disponibles dans `/parametres?tab=donnees`; choix d'un chemin custom non implemente. | `qt_ui/pages/settings_page.py`                              |
+| ❌     | Page Parametres avec chemins app, logs, DB, preferences runtime                       | Non implemente.                                                                                                                                        | `qt_ui/pages/settings_page.py`                              |
+| ❌     | Preferences UI: devise par defaut, theme, delai rebuild auto, nombre de backups       | Non implemente.                                                                                                                                        | `qt_ui/pages/settings_page.py`                              |
+| ❌     | Ouverture du dossier logs depuis l'UI                                                 | Non implemente.                                                                                                                                        | `qt_ui/pages/settings_page.py`                              |
+| ✅     | Recherche globale multi-objets dans le shell                                          | Disponible via le formulaire global et la route `/recherche`.                                                                                          | `qt_ui/main_window.py`, `services/global_search_service.py` |
+| ✅     | Navigation par grands domaines produit                                                | Remplacee par navigation Next.js: vue d'ensemble, comptes, transactions, flux, portefeuille, actifs prives, projections, parametres.                   | `qt_ui/main_window.py`                                      |
+| ✅     | Vue famille et vues personnes                                                         | Selecteur `Famille` / personne via `scope`.                                                                                                            | `qt_ui/main_window.py`, `qt_ui/pages/personnes_page.py`     |
+| ❌     | Rebuild automatique des snapshots au demarrage                                        | Non implemente; la V2 calcule surtout dynamiquement a la lecture.                                                                                      | `qt_ui/main_window.py`, `services/snapshots_rebuild.py`     |
+| ❌     | Widgets Qt reutilisables: table editable/searchable, filtres avances, delegates combo | Non applicable tel quel; certains equivalents existent via UI React, mais pas la meme capacite generique.                                              | `qt_ui/widgets/data_table.py`                               |
+| ❌     | Animations Qt, skeleton handlers et overlays de chargement                            | Non implemente de facon equivalente.                                                                                                                   | `qt_ui/components/*`, `qt_ui/widgets/loading_overlay.py`    |
 
 ## Personnes, comptes et transactions
 
@@ -112,27 +112,27 @@ Projet legacy inspecte:
 
 ## Imports, mapping et sources externes
 
-| Statut | Feature legacy                                  | Couverture actuelle                                                                  | Sources legacy                                               |
-| ------ | ----------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| ✅     | Import Bankin CSV                               | Disponible avec preview/import.                                                      | `qt_ui/pages/_import_panels.py`, `services/imports.py`       |
-| ✅     | Historique des imports                          | Disponible sur `/donnees`.                                                           | `qt_ui/pages/import_page.py`, `services/import_history.py`   |
-| ✅     | Rollback d'un batch d'import                    | Disponible.                                                                          | `services/import_history.py`, `tests/test_import_history.py` |
-| ✅     | Dedoublonnage import                            | Disponible par empreinte normalisee.                                                 | `services/imports.py`                                        |
-| ✅     | Mapping categories Bankin                       | Disponible via `category_mappings`.                                                  | `services/imports.py`                                        |
-| ❌     | Import CSV depenses vers table dediee           | Non implemente; modele V2 transactionnel unique.                                     | `qt_ui/pages/_import_panels.py`, `services/imports.py`       |
-| ❌     | Import CSV revenus vers table dediee            | Non implemente; modele V2 transactionnel unique.                                     | `services/imports.py`                                        |
-| ❌     | Import Trade Republic via `pytr` avec login 2FA | Non implemente.                                                                      | `qt_ui/pages/_tr_panel.py`, `services/tr_import.py`          |
-| ❌     | Sauvegarde telephone Trade Republic             | Non implemente.                                                                      | `services/tr_import.py`                                      |
-| ❌     | Gestion cookie WAF Trade Republic               | Non implemente.                                                                      | `qt_ui/pages/_tr_panel.py`                                   |
-| ❌     | Mise a jour `pytr` depuis l'UI                  | Non implemente.                                                                      | `qt_ui/pages/_tr_panel.py`                                   |
-| ❌     | Reset credentials Trade Republic                | Non implemente.                                                                      | `services/tr_import.py`                                      |
-| ❌     | Export Trade Republic depuis l'UI               | Non implemente.                                                                      | `services/tr_import.py`                                      |
-| ❌     | Import d'un CSV Trade Republic deja exporte     | Non implemente.                                                                      | `services/tr_import.py`                                      |
-| ❌     | Prediction/mapping de tickers Trade Republic    | Non implemente.                                                                      | `services/tr_import.py`                                      |
-| ❌     | Alias import vers actif canonique               | Non implemente comme table dediee.                                                   | `asset_import_aliases`, `services/import_aliases_service.py` |
-| ❌     | Preview live de ticker avant import/creation    | Non implemente.                                                                      | `services/ticker_preview_service.py`                         |
-| ❌     | Resolution ISIN via OpenFIGI/cache              | Non implemente.                                                                      | `services/isin_resolver.py`, `isin_ticker_cache`             |
-| 🟡     | Sync prix et FX via Python/yfinance             | Partiel: bouton de sync marche via adaptateur legacy Python; pas toute la chaine V1. | `services/market_history.py`, `scripts/sync_market_data.py`  |
+| Statut | Feature legacy                                  | Couverture actuelle                                                                               | Sources legacy                                               |
+| ------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| ✅     | Import Bankin CSV                               | Disponible avec preview/import.                                                                   | `qt_ui/pages/_import_panels.py`, `services/imports.py`       |
+| ✅     | Historique des imports                          | Disponible dans `/parametres?tab=donnees`.                                                        | `qt_ui/pages/import_page.py`, `services/import_history.py`   |
+| ✅     | Rollback d'un batch d'import                    | Disponible.                                                                                       | `services/import_history.py`, `tests/test_import_history.py` |
+| ✅     | Dedoublonnage import                            | Disponible par empreinte normalisee.                                                              | `services/imports.py`                                        |
+| ✅     | Mapping categories Bankin                       | Disponible via `category_mappings`.                                                               | `services/imports.py`                                        |
+| ❌     | Import CSV depenses vers table dediee           | Non implemente; modele V2 transactionnel unique.                                                  | `qt_ui/pages/_import_panels.py`, `services/imports.py`       |
+| ❌     | Import CSV revenus vers table dediee            | Non implemente; modele V2 transactionnel unique.                                                  | `services/imports.py`                                        |
+| 🟡     | Import Trade Republic via `pytr` avec login 2FA | Integration locale presente, mais dependante de `pytr`, du 2FA et d'une validation environnement. | `qt_ui/pages/_tr_panel.py`, `services/tr_import.py`          |
+| 🟡     | Sauvegarde telephone Trade Republic             | Session/credentials geres par l'adaptateur local; durabilite a valider.                           | `services/tr_import.py`                                      |
+| 🟡     | Gestion cookie WAF Trade Republic               | Champ WAF expose dans l'UI de connexion Trade Republic.                                           | `qt_ui/pages/_tr_panel.py`                                   |
+| ❌     | Mise a jour `pytr` depuis l'UI                  | Non implemente.                                                                                   | `qt_ui/pages/_tr_panel.py`                                   |
+| ✅     | Reset credentials Trade Republic                | Disponible via l'UI Trade Republic.                                                               | `services/tr_import.py`                                      |
+| 🟡     | Export Trade Republic depuis l'UI               | Synchronisation `pytr` presente; export brut utilisateur a confirmer selon le flux.               | `services/tr_import.py`                                      |
+| ✅     | Import d'un CSV Trade Republic deja exporte     | Disponible avec preview, mapping d'actifs et dedoublonnage.                                       | `services/tr_import.py`                                      |
+| 🟡     | Prediction/mapping de tickers Trade Republic    | Mapping d'actifs/custom assets disponible; resolution ISIN externe avancee non portee.            | `services/tr_import.py`                                      |
+| ❌     | Alias import vers actif canonique               | Non implemente comme table dediee.                                                                | `asset_import_aliases`, `services/import_aliases_service.py` |
+| ❌     | Preview live de ticker avant import/creation    | Non implemente.                                                                                   | `services/ticker_preview_service.py`                         |
+| ❌     | Resolution ISIN via OpenFIGI/cache              | Non implemente.                                                                                   | `services/isin_resolver.py`, `isin_ticker_cache`             |
+| 🟡     | Sync prix et FX via Python/yfinance             | Partiel: bouton de sync marche via adaptateur legacy Python; pas toute la chaine V1.              | `services/market_history.py`, `scripts/sync_market_data.py`  |
 
 ## Portefeuille, actifs cotes et analytics
 
@@ -210,10 +210,10 @@ Projet legacy inspecte:
 | 🟡     | Rendements par classe d'actifs                     | Disponible dans projections, mais classes V2 plus simplifiees que legacy. | `services/projections.py`, `simulation_preset_settings`                         |
 | ✅     | Inflation, croissance revenus, croissance depenses | Disponible.                                                               | `services/projections.py`                                                       |
 | 🟡     | Epargne mensuelle override / facteur d'epargne     | Partiel selon parametres de projection.                                   | `services/projections.py`                                                       |
-| ❌     | Objectifs financiers CRUD                          | Non implemente.                                                           | `financial_goals`, `services/goals_projection_repository.py`                    |
-| ❌     | Montant mensuel requis pour atteindre un objectif  | Non implemente.                                                           | `services/goals_projection_repository.py`                                       |
-| ❌     | Marquer un objectif comme atteint                  | Non implemente.                                                           | `qt_ui/pages/goals_projection_page.py`                                          |
-| ❌     | Scenarios sauvegardes create/load/default/delete   | Non implemente comme entite dediee; presets existent.                     | `projection_scenarios`, `services/goals_projection_repository.py`               |
+| ✅     | Objectifs financiers CRUD                          | Disponible dans l'onglet objectifs des projections.                       | `financial_goals`, `services/goals_projection_repository.py`                    |
+| ✅     | Montant mensuel requis pour atteindre un objectif  | Disponible via le calcul de progression objectif.                         | `services/goals_projection_repository.py`                                       |
+| ✅     | Marquer un objectif comme atteint                  | Disponible via le statut de l'objectif.                                   | `qt_ui/pages/goals_projection_page.py`                                          |
+| ✅     | Scenarios sauvegardes create/load/default/delete   | Disponible via `projection_scenarios` dans les projections.               | `projection_scenarios`, `services/goals_projection_repository.py`               |
 | ❌     | Jalons natifs / niveaux de patrimoine              | Non implemente.                                                           | `services/native_milestones.py`, `qt_ui/pages/goals_projection_page.py`         |
 | ❌     | Exclusion residence principale dans projection     | Non implemente.                                                           | `projection_scenarios.exclude_primary_residence`, `services/projections.py`     |
 | ✅     | Credits integres aux projections                   | Disponible.                                                               | `services/projections.py`, `services/credits.py`                                |
@@ -256,9 +256,9 @@ Projet legacy inspecte:
 
 ### Portage prioritaire recommande
 
-1. Recherche globale.
-2. Objectifs financiers CRUD et jalons natifs.
-3. Import Trade Republic avec mapping de tickers.
+1. Stabilisation de l'import Bankin scope personne.
+2. Confirmation UI du rollback d'import.
+3. Validation environnement Trade Republic et sync marche.
 4. Workflows immobilier, entreprises et private equity.
 5. Analytics portefeuille avancees: Sharpe, VaR/ES, correlation, benchmark, frontiere efficiente.
 6. Export PDF ou rapport local.
