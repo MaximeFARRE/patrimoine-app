@@ -14,6 +14,7 @@ import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 import { getMilestoneProgress, type MilestoneProgress } from '../../lib/domain/milestones';
 import { getPrivateAssetsSumCents } from '../private-assets/queries';
 import { getSecuritiesValuations } from '../portfolio/queries';
+import { getWealthHistory, recordWealthSnapshot, type WealthHistory } from './snapshot-service';
 
 type AccountRow = {
   id: number;
@@ -54,6 +55,7 @@ export type DashboardData = {
   }>;
   milestoneProgress: MilestoneProgress;
   investmentCapacity: InvestmentCapacitySummary;
+  wealthHistory: WealthHistory;
 };
 
 export function getDashboardData(scope: DataScope, scopeLabel: string): DashboardData {
@@ -134,6 +136,16 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
     month,
     summary.liquidAssetsCents
   );
+  recordWealthSnapshot(scope, month, {
+    netWorthCents: summary.netWorthCents,
+    liquidAssetsCents: summary.liquidAssetsCents,
+    investedAssetsCents: summary.investedAssetsCents,
+    debtCents: summary.debtCents,
+    incomeCents: summary.monthInflowCents,
+    expensesCents: summary.monthOutflowCents,
+    savingsCents: summary.monthSavingsCents,
+  });
+  const wealthHistory = getWealthHistory(scope);
 
   return {
     personName: scopeLabel,
@@ -148,6 +160,7 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
     })),
     milestoneProgress,
     investmentCapacity,
+    wealthHistory,
   };
 }
 
@@ -178,5 +191,6 @@ function emptyDashboardData(): DashboardData {
     recentTransactions: [],
     milestoneProgress: getMilestoneProgress(0),
     investmentCapacity: computeInvestmentCapacity([], new Date().toISOString().slice(0, 7), 0),
+    wealthHistory: { points: [], hasMissingMonths: false },
   };
 }
