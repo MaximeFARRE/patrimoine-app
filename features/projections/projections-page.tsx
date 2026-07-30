@@ -17,6 +17,7 @@ import {
   runDeterministicProjection,
   runMonteCarloSimulation,
   runStressProjection,
+  getProjectedMonthlyContribution,
   STRESS_SCENARIOS,
   type ProjectionPreset,
   type ProjectionBase,
@@ -137,7 +138,6 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
   const contributionOverrideNum = overrideSavings !== '' ? parseFloat(overrideSavings) : null;
   const inputSavings =
     contributionOverrideNum !== null ? contributionOverrideNum : defaultMonthlySavings;
-  const monthlyContribution = inputSavings * activePreset.savingsFactor;
 
   // Resolve target goal
   const goalOverrideNum = overrideGoal !== '' ? parseFloat(overrideGoal) : null;
@@ -202,7 +202,7 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
   const config = useMemo<ProjectionConfig>(() => {
     return {
       horizonYears,
-      monthlyContribution,
+      monthlyContribution: inputSavings,
       expectedReturns: {
         Liquidités: activePreset.returnLiquiditesPct / 100.0,
         Bourse: activePreset.returnBoursePct / 100.0,
@@ -223,8 +223,13 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
       inflationRate: activePreset.inflationPct / 100.0,
       fireMultiple: activePreset.fireMultiple,
       targetGoalAmount: targetGoal,
+      incomeGrowthRate: activePreset.incomeGrowthPct / 100.0,
+      expenseGrowthRate: activePreset.expenseGrowthPct / 100.0,
+      savingsFactor: activePreset.savingsFactor,
     };
-  }, [activePreset, monthlyContribution, targetGoal]);
+  }, [activePreset, inputSavings, targetGoal]);
+
+  const initialMonthlyContribution = getProjectedMonthlyContribution(base, config, 0);
 
   const deterministic = useMemo(() => {
     return runDeterministicProjection(base, config, initialData.activeMonth, debtsSchedule);
@@ -650,7 +655,7 @@ export function ProjectionsPage({ initialData, loanAccounts }: PageProps) {
         <TrajectoryTab
           base={base}
           deterministic={deterministic}
-          monthlyContribution={monthlyContribution}
+          monthlyContribution={initialMonthlyContribution}
           fireMultiple={activePreset.fireMultiple}
           isMounted={isMounted}
           startMilestoneProgress={initialData.startMilestoneProgress}
