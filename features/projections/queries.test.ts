@@ -93,6 +93,8 @@ describe('projections queries', () => {
     expect(alice.base.currentRealEstate).toBe(250000);
     expect(alice.base.currentNetWorth).toBe(248800);
     expect(alice.base.currentSavingsPerYear).toBe(2800 * 12);
+    expect(alice.base.currentIncomePerYear).toBe(4000 * 12);
+    expect(alice.base.currentExpensesPerYear).toBe(1200 * 12);
     expect(alice.startMilestoneProgress.currentMilestone.level).toBe(5);
 
     // Goals check
@@ -115,6 +117,8 @@ describe('projections queries', () => {
     expect(family.base.currentCredits).toBe(12000);
     expect(family.base.currentRealEstate).toBe(500000);
     expect(family.base.currentNetWorth).toBe(497800);
+    expect(family.base.currentIncomePerYear).toBe(7000 * 12);
+    expect(family.base.currentExpensesPerYear).toBe(1200 * 12);
 
     // Goals check
     expect(family.goals.map((g) => g.name)).toEqual(['Projet Famille']);
