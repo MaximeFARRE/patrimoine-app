@@ -1,17 +1,17 @@
-import { migrateDatabase } from '@/lib/db/migrations';
-import { getDb } from '@/lib/db/client';
+import { getDb } from '../../lib/db/client';
+import { migrateDatabase } from '../../lib/db/migrations';
 import {
   computeDashboardSummary,
   type DashboardAccount,
   type DashboardSummary,
   type DashboardTransaction,
-} from '@/lib/domain/dashboard';
+} from '../../lib/domain/dashboard';
 import {
   computeInvestmentCapacity,
   type InvestmentCapacitySummary,
-} from '@/lib/domain/investment-capacity';
-import { scopePersonWhere, type DataScope } from '@/lib/domain/scope';
-import { getMilestoneProgress, type MilestoneProgress } from '@/lib/domain/milestones';
+} from '../../lib/domain/investment-capacity';
+import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
+import { getMilestoneProgress, type MilestoneProgress } from '../../lib/domain/milestones';
 import { getPrivateAssetsSumCents } from '../private-assets/queries';
 import { getSecuritiesValuations } from '../portfolio/queries';
 
