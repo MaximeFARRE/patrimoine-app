@@ -1,6 +1,6 @@
 # Plan global - Patrimoine App
 
-Derniere mise a jour: 2026-07-12
+Derniere mise a jour: 2026-07-30
 
 ## Decision structurante
 
@@ -22,6 +22,8 @@ Principes:
 L'app doit aider a piloter le patrimoine familial au quotidien:
 
 - comprendre le patrimoine net et sa repartition;
+- mesurer automatiquement la capacite d'investissement observee;
+- suivre la progression patrimoniale mensuelle sans historique reconstruit;
 - suivre les comptes, transactions et flux;
 - controler la qualite des donnees locales;
 - importer des donnees Bankin et pouvoir annuler un import;
@@ -70,7 +72,7 @@ app/ and components/ -> features/ -> lib/domain/ -> lib/db/
 
 | Route                     | Etat actuel | Role                                                                                             |
 | ------------------------- | ----------- | ------------------------------------------------------------------------------------------------ |
-| `/`                       | livre       | Dashboard patrimoine, allocation, flux recents, alertes qualite                                  |
+| `/`                       | livre       | Dashboard patrimoine, capacite d'investissement, historique, allocation et alertes qualite       |
 | `/comptes`                | livre       | Liste des comptes, creation, edition, suppression                                                |
 | `/comptes/[id]`           | livre       | Detail compte, solde et operations recentes                                                      |
 | `/transactions`           | livre       | Transactions filtrables, creation, edition, suppression                                          |
@@ -99,6 +101,7 @@ Tables principales:
 - `simulation_preset_settings`
 - `financial_goals`
 - `projection_scenarios`
+- `wealth_snapshots`
 - `assets`
 - `prices`
 - `asset_splits`
@@ -145,6 +148,8 @@ Une API bancaire directe reste hors scope tant que l'app doit rester locale-firs
 - Socle Next.js + SQLite.
 - Shell applicatif et navigation dense.
 - Dashboard patrimoine.
+- Cockpit de capacite d'investissement avec comparaisons trimestrielles neutres.
+- Snapshots patrimoniaux automatiques et historique 12/24 mois par scope.
 - Import Bankin avec rollback.
 - Mapping categories Bankin.
 - Diagnostics de qualite transverses.
@@ -154,7 +159,8 @@ Une API bancaire directe reste hors scope tant que l'app doit rester locale-firs
 - Sauvegardes/restauration locales et exports CSV comptes/transactions.
 - Portefeuille avec valorisation, prix, FX et alertes de calcul.
 - Actifs prives avec quote-parts et valorisations.
-- Projections deterministes, Monte Carlo et stress.
+- Projections deterministes, Monte Carlo et stress en euros constants avec croissance des revenus
+  et depenses.
 - Credits, objectifs, scenarios sauvegardes et presets de simulation.
 - Scopes famille/personne.
 - Sync marche via adaptateur legacy Python.

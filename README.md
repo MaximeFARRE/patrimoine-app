@@ -47,18 +47,32 @@ Ouvrir [http://localhost:3000](http://localhost:3000).
 
 Les routes principales sont:
 
-- `/`: vue d'ensemble avec indicateurs patrimoniaux, allocation et alertes de qualite.
+- `/`: vue d'ensemble avec patrimoine, capacite d'investissement observee, historique mensuel,
+  allocation et alertes de qualite.
 - `/comptes`: liste des comptes, creation, edition, suppression et totaux par type.
 - `/comptes/[id]`: detail d'un compte avec solde, transactions recentes et navigation transactionnelle.
 - `/transactions`: liste filtrable des transactions, creation, edition et suppression.
 - `/flux`: analyse revenus, depenses, epargne, reste a vivre et categories sur 12 ou 24 mois.
 - `/portefeuille`: actifs, operations, prix, FX, valorisation, PnL et diagnostics de valorisation.
 - `/patrimoine`: actifs prives, quote-parts, valorisations et suivi immobilier/entreprise/PE.
-- `/projections`: trajectoire deterministe, simulation Monte Carlo, stress tests, presets et credits.
+- `/projections`: trajectoire deterministe en euros constants, simulation Monte Carlo, stress
+  tests, presets et credits.
 - `/parametres`: membres du foyer et onglet `Données & Imports` (`/parametres?tab=donnees`) pour imports Bankin/Trade Republic, rollback, sauvegardes, exports, mapping de categories, sync marche et score qualite.
 - `/recherche`: recherche globale comptes, transactions et elements importes.
 
 Chaque ecran passe par le selecteur de scope `Famille` / personne. Les routes Next.js restent dynamiques pour lire la base locale a chaque affichage.
+
+## Pilotage Automatique
+
+Le dashboard calcule la capacite d'investissement observee a partir des revenus et depenses, hors
+transferts et placements. Il affiche des constats mathematiques neutres, sans strategie, seuil de
+reserve ou recommandation personnelle.
+
+Un snapshot patrimonial est enregistre automatiquement pour chaque scope et periode active. La
+courbe 12/24 mois commence au premier snapshot reel et ne reconstruit pas les mois anterieurs.
+
+Les projections font evoluer les revenus et depenses avec les hypotheses des scenarios, apres
+correction de l'inflation. Les montants projetes sont exprimes en euros constants d'aujourd'hui.
 
 ## Donnees Locales
 
@@ -116,6 +130,8 @@ npx tsc --noEmit
 - [docs/PATRIMOINE_PLAN_GLOBAL.md](docs/PATRIMOINE_PLAN_GLOBAL.md): vision produit et architecture courante.
 - [docs/PATRIMOINE_PLAN_FINALISATION.md](docs/PATRIMOINE_PLAN_FINALISATION.md): etat des phases et prochaines finitions.
 - [docs/maintenance-guide.md](docs/maintenance-guide.md): conventions de maintenance et guide "ou modifier quoi".
+- [docs/pilotage-capacite-investissement.md](docs/pilotage-capacite-investissement.md): definitions
+  du cockpit, des snapshots et des projections en euros constants.
 - [docs/legacy-mapping.md](docs/legacy-mapping.md): correspondance legacy PyQt/Python vers V2.
 - [docs/legacy-parity-checklist.md](docs/legacy-parity-checklist.md): parite des metriques metier.
 - [docs/decisions.md](docs/decisions.md): decisions d'architecture.
