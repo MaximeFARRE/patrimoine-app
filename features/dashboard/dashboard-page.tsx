@@ -1,16 +1,8 @@
-import {
-  ArrowDownRight,
-  ArrowUpRight,
-  AlertTriangle,
-  BadgeEuro,
-  CircleDollarSign,
-  Clock3,
-  ShieldCheck,
-  Award,
-} from 'lucide-react';
+import { AlertTriangle, BadgeEuro, Clock3, ShieldCheck, Award } from 'lucide-react';
 
 import { getDataQualityData } from '@/features/data-quality/queries';
 import { getDashboardData } from '@/features/dashboard/queries';
+import { InvestmentCapacityPanel } from '@/features/dashboard/components/investment-capacity-panel';
 import { formatEuros, formatPercent, formatSignedEuros } from '@/lib/domain/format';
 import type { DataScope } from '@/lib/domain/scope';
 
@@ -55,43 +47,7 @@ export function DashboardPage({ scope }: { scope: DataScope }) {
       </section>
 
       <section className="mt-6 grid gap-6 xl:grid-cols-[1fr_380px]">
-        <div className="rounded-lg border border-slate-200 bg-white p-5">
-          <div className="mb-5 flex items-center justify-between gap-4">
-            <div>
-              <h3 className="text-lg font-semibold">Flux du mois</h3>
-              <p className="mt-1 text-sm text-slate-500">
-                Synthèse basée sur les transactions locales.
-              </p>
-            </div>
-            <CircleDollarSign aria-hidden="true" className="size-5 text-slate-400" />
-          </div>
-
-          <div className="grid gap-3 md:grid-cols-3">
-            <FlowMetric icon="in" label="Entrées" value={formatEuros(summary.monthInflowCents)} />
-            <FlowMetric icon="out" label="Sorties" value={formatEuros(summary.monthOutflowCents)} />
-            <FlowMetric
-              icon="net"
-              label="Épargne"
-              value={formatSignedEuros(summary.monthSavingsCents)}
-            />
-          </div>
-
-          <div className="mt-5 grid gap-3 border-t border-slate-100 pt-5 md:grid-cols-3">
-            <CompactMetric
-              label="Épargne 12 mois"
-              value={formatSignedEuros(summary.trailingTwelveMonthSavingsCents)}
-            />
-            <CompactMetric
-              label="Taux d'épargne 12 mois"
-              value={
-                summary.trailingTwelveMonthSavingsRate === null
-                  ? 'n/a'
-                  : formatPercent(summary.trailingTwelveMonthSavingsRate)
-              }
-            />
-            <CompactMetric label="Mois couverts" value={`${summary.cashflowCoverageMonths}/12`} />
-          </div>
-        </div>
+        <InvestmentCapacityPanel capacity={data.investmentCapacity} />
 
         <div className="rounded-lg border border-slate-200 bg-white p-5">
           <h3 className="text-lg font-semibold">Dernières opérations</h3>
@@ -242,37 +198,6 @@ function Metric({
     <div className={`rounded-lg border bg-white p-4 ${toneClass}`}>
       <p className="text-sm font-medium text-slate-500">{label}</p>
       <p className="mt-3 text-2xl font-semibold text-slate-950">{value}</p>
-    </div>
-  );
-}
-
-function FlowMetric({
-  icon,
-  label,
-  value,
-}: {
-  icon: 'in' | 'out' | 'net';
-  label: string;
-  value: string;
-}) {
-  const Icon = icon === 'in' ? ArrowUpRight : icon === 'out' ? ArrowDownRight : BadgeEuro;
-
-  return (
-    <div className="rounded-md border border-slate-100 bg-slate-50 p-4">
-      <div className="mb-3 flex items-center gap-2 text-sm font-medium text-slate-500">
-        <Icon aria-hidden="true" className="size-4" />
-        <span>{label}</span>
-      </div>
-      <p className="text-xl font-semibold text-slate-950">{value}</p>
-    </div>
-  );
-}
-
-function CompactMetric({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <p className="text-xs font-medium uppercase text-slate-500">{label}</p>
-      <p className="mt-1 text-lg font-semibold text-slate-950">{value}</p>
     </div>
   );
 }
