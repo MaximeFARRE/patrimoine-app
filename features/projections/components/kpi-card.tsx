@@ -13,7 +13,7 @@ export function KpiCard({ label, value, sub, icon }: KpiCardProps) {
       <div className="space-y-1">
         <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{label}</p>
         <p className="text-2xl font-bold text-slate-900 tracking-tight">{value}</p>
-        <p className="text-xs text-slate-500 font-medium">{sub}</p>
+        <div className="text-xs text-slate-500 font-medium">{sub}</div>
       </div>
       <div className="bg-slate-50 p-2 rounded-lg border border-slate-100 shrink-0">{icon}</div>
     </div>
