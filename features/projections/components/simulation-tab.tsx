@@ -65,7 +65,7 @@ export function SimulationTab({
           </h3>
           <p className="text-sm text-slate-500">
             Visualisation des risques de volatilité. P90 (Optimiste 90%), Médiane (Réaliste 50%),
-            P10 (Pessimiste 10%).
+            P10 (Pessimiste 10%). Montants exprimés en euros constants d’aujourd’hui.
           </p>
         </div>
         <ChartFrame className="h-[400px] w-full">

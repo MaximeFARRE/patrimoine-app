@@ -88,7 +88,7 @@ export function TrajectoryTab({
           </h3>
           <div className="text-sm text-slate-500 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <span>
-              Calcul basé sur l’évolution géométrique des classes d’actifs hors aléas de marché.
+              Calcul en euros constants d’aujourd’hui, après inflation et hors aléas de marché.
             </span>
             <div className="inline-flex items-center self-start sm:self-auto rounded-md bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-700/10">
               Progression : Niveau {startMilestoneProgress.currentMilestone.level} → Niveau{' '}
