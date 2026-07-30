@@ -118,6 +118,8 @@ export interface ProjectionBase {
   currentCredits: number; // absolute positive value of debt
   currentSavingsPerYear: number;
   fireAnnualExpenses: number;
+  currentIncomePerYear?: number;
+  currentExpensesPerYear?: number;
 }
 
 export interface ProjectionConfig {
@@ -130,6 +132,9 @@ export interface ProjectionConfig {
   inflationRate: number; // decimal (e.g. 0.02)
   fireMultiple: number;
   targetGoalAmount?: number; // optional goal amount in Euros
+  incomeGrowthRate?: number;
+  expenseGrowthRate?: number;
+  savingsFactor?: number;
 }
 
 export interface DeterministicPoint {
@@ -254,6 +259,34 @@ export function generateMonthlyDates(startMonth: string, count: number): string[
     dates.push(d.toISOString().slice(0, 7));
   }
   return dates;
+}
+
+export function getProjectedMonthlyContribution(
+  base: ProjectionBase,
+  config: ProjectionConfig,
+  monthIndex: number
+): number {
+  if (
+    base.currentIncomePerYear === undefined ||
+    base.currentExpensesPerYear === undefined ||
+    config.incomeGrowthRate === undefined ||
+    config.expenseGrowthRate === undefined
+  ) {
+    return config.monthlyContribution;
+  }
+
+  const observedMonthlySavings = (base.currentIncomePerYear - base.currentExpensesPerYear) / 12;
+  const incomeOffset = config.monthlyContribution - observedMonthlySavings;
+  const startingMonthlyIncome = base.currentIncomePerYear / 12 + incomeOffset;
+  const startingMonthlyExpenses = base.currentExpensesPerYear / 12;
+  const years = monthIndex / 12;
+  const realIncomeGrowth = (1 + config.incomeGrowthRate) / (1 + config.inflationRate) - 1;
+  const realExpenseGrowth = (1 + config.expenseGrowthRate) / (1 + config.inflationRate) - 1;
+  const income = startingMonthlyIncome * Math.pow(1 + realIncomeGrowth, years);
+  const expenses = startingMonthlyExpenses * Math.pow(1 + realExpenseGrowth, years);
+  const savings = income - expenses;
+
+  return savings > 0 ? savings * (config.savingsFactor ?? 1) : savings;
 }
 
 /**
