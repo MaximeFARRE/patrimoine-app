@@ -6,6 +6,10 @@ import {
   type DashboardSummary,
   type DashboardTransaction,
 } from '@/lib/domain/dashboard';
+import {
+  computeInvestmentCapacity,
+  type InvestmentCapacitySummary,
+} from '@/lib/domain/investment-capacity';
 import { scopePersonWhere, type DataScope } from '@/lib/domain/scope';
 import { getMilestoneProgress, type MilestoneProgress } from '@/lib/domain/milestones';
 import { getPrivateAssetsSumCents } from '../private-assets/queries';
@@ -49,6 +53,7 @@ export type DashboardData = {
     amountCents: number;
   }>;
   milestoneProgress: MilestoneProgress;
+  investmentCapacity: InvestmentCapacitySummary;
 };
 
 export function getDashboardData(scope: DataScope, scopeLabel: string): DashboardData {
@@ -123,8 +128,12 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
 
   const privateAssets = getPrivateAssetsSumCents(scope);
   const summary = computeDashboardSummary(accounts, transactions, month, privateAssets.totalCents);
-
   const milestoneProgress = getMilestoneProgress(summary.netWorthCents);
+  const investmentCapacity = computeInvestmentCapacity(
+    transactions,
+    month,
+    summary.liquidAssetsCents
+  );
 
   return {
     personName: scopeLabel,
@@ -138,6 +147,7 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
       amountCents: row.amount_cents,
     })),
     milestoneProgress,
+    investmentCapacity,
   };
 }
 
@@ -167,5 +177,6 @@ function emptyDashboardData(): DashboardData {
     },
     recentTransactions: [],
     milestoneProgress: getMilestoneProgress(0),
+    investmentCapacity: computeInvestmentCapacity([], new Date().toISOString().slice(0, 7), 0),
   };
 }
