@@ -206,8 +206,9 @@ export function getProjectionsPageData(
 
   // 4. Fetch Cashflow averages
   const cashflow = getCashflowData(12, scope);
+  const currentIncomePerYear = (cashflow.averages12m.incomeCents / 100.0) * 12.0;
+  const currentExpensesPerYear = (cashflow.averages12m.expensesCents / 100.0) * 12.0;
   const currentSavingsPerYear = (cashflow.averages12m.savingsCents / 100.0) * 12.0;
-  const fireAnnualExpenses = (cashflow.averages12m.expensesCents / 100.0) * 12.0;
 
   const base: ProjectionBase = {
     currentNetWorth: wealthBreakdown.netWorthCents / 100.0,
@@ -219,7 +220,9 @@ export function getProjectionsPageData(
     currentCrypto: wealthBreakdown.cryptoCents / 100.0,
     currentCredits: wealthBreakdown.debtCents / 100.0,
     currentSavingsPerYear,
-    fireAnnualExpenses,
+    fireAnnualExpenses: currentExpensesPerYear,
+    currentIncomePerYear,
+    currentExpensesPerYear,
   };
 
   // 5. Fetch simulation presets
