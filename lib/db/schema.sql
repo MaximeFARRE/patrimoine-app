@@ -273,3 +273,30 @@ CREATE TABLE IF NOT EXISTS asset_market_data (
   note TEXT,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS wealth_snapshots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  scope_type TEXT NOT NULL CHECK(scope_type IN ('family', 'person')),
+  scope_id INTEGER REFERENCES persons(id) ON DELETE CASCADE,
+  month TEXT NOT NULL,
+  net_worth_cents INTEGER NOT NULL,
+  liquid_assets_cents INTEGER NOT NULL,
+  invested_assets_cents INTEGER NOT NULL,
+  debt_cents INTEGER NOT NULL,
+  income_cents INTEGER NOT NULL,
+  expenses_cents INTEGER NOT NULL,
+  savings_cents INTEGER NOT NULL,
+  captured_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CHECK (
+    (scope_type = 'family' AND scope_id IS NULL)
+    OR (scope_type = 'person' AND scope_id IS NOT NULL)
+  )
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_wealth_snapshots_family_month
+ON wealth_snapshots(month)
+WHERE scope_type = 'family';
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_wealth_snapshots_person_month
+ON wealth_snapshots(scope_id, month)
+WHERE scope_type = 'person';
