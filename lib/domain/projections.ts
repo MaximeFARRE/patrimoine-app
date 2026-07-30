@@ -337,7 +337,7 @@ export function runDeterministicProjection(
 
   for (let t = 1; t <= months; t++) {
     let monthlyAssets = 0;
-    const contrib = config.monthlyContribution;
+    const contrib = getProjectedMonthlyContribution(base, config, t);
 
     for (const b of BUCKET_NAMES) {
       const annualReturn = config.expectedReturns[b] ?? 0;
@@ -448,11 +448,12 @@ export function runMonteCarloSimulation(
     }
   }
 
-  const contribDist = savingsDist.map((pct) => config.monthlyContribution * pct);
-
   // Loop through simulations and months
   for (let s = 0; s < nSims; s++) {
     for (let t = 1; t <= months; t++) {
+      const contribution = getProjectedMonthlyContribution(base, config, t);
+      const contribDist = savingsDist.map((pct) => contribution * pct);
+
       // Generate uncorrelated standard normals Z
       const Z = Array.from({ length: 6 }, () => randomNormal());
 
@@ -650,10 +651,9 @@ export function runStressProjection(
     let monthlyAssets = 0;
 
     // Check contribution stress
-    let contrib = config.monthlyContribution;
-    if (scenario.incomeStress && t <= scenario.incomeStress.durationMonths) {
+    let contrib = getProjectedMonthlyContribution(base, config, t);
+    if (contrib > 0 && scenario.incomeStress && t <= scenario.incomeStress.durationMonths) {
       contrib = contrib * (1 - scenario.incomeStress.savingsDropPct);
-      contrib = Math.max(0, contrib);
     }
 
     for (const b of BUCKET_NAMES) {
