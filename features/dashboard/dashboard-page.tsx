@@ -3,6 +3,7 @@ import { AlertTriangle, BadgeEuro, Clock3, ShieldCheck, Award } from 'lucide-rea
 import { getDataQualityData } from '@/features/data-quality/queries';
 import { getDashboardData } from '@/features/dashboard/queries';
 import { InvestmentCapacityPanel } from '@/features/dashboard/components/investment-capacity-panel';
+import { WealthHistoryChart } from '@/features/dashboard/components/wealth-history-chart';
 import { formatEuros, formatPercent, formatSignedEuros } from '@/lib/domain/format';
 import type { DataScope } from '@/lib/domain/scope';
 
@@ -45,6 +46,8 @@ export function DashboardPage({ scope }: { scope: DataScope }) {
         <Metric label="Actifs investis" value={formatEuros(summary.investedAssetsCents)} />
         <Metric label="Dette restante" value={formatEuros(summary.debtCents)} tone="warning" />
       </section>
+
+      <WealthHistoryChart history={data.wealthHistory} />
 
       <section className="mt-6 grid gap-6 xl:grid-cols-[1fr_380px]">
         <InvestmentCapacityPanel capacity={data.investmentCapacity} />
