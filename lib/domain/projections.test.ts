@@ -3,6 +3,7 @@ import { AmortizationRow } from './credits';
 import {
   choleskyDecomposition,
   calculatePercentile,
+  getProjectedMonthlyContribution,
   randomNormal,
   runDeterministicProjection,
   runMonteCarloSimulation,
@@ -54,6 +55,100 @@ describe('Projections Mathematics', () => {
     const variance = samples.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / samples.length;
     // Variance of N(0, 1) should be close to 1
     expect(Math.abs(variance - 1)).toBeLessThan(0.15);
+  });
+});
+
+describe('Dynamic projection contributions', () => {
+  const base: ProjectionBase = {
+    currentNetWorth: 10000,
+    currentCash: 10000,
+    currentEquity: 0,
+    currentRealEstate: 0,
+    currentPE: 0,
+    currentBusiness: 0,
+    currentCrypto: 0,
+    currentCredits: 0,
+    currentSavingsPerYear: 6000,
+    fireAnnualExpenses: 30000,
+    currentIncomePerYear: 36000,
+    currentExpensesPerYear: 30000,
+  };
+  const config: ProjectionConfig = {
+    horizonYears: 1,
+    monthlyContribution: 500,
+    expectedReturns: {
+      Liquidités: 0,
+      Bourse: 0,
+      Immobilier: 0,
+      PE: 0,
+      Entreprises: 0,
+      Crypto: 0,
+    },
+    expectedVolatilities: {
+      Liquidités: 0,
+      Bourse: 0,
+      Immobilier: 0,
+      PE: 0,
+      Entreprises: 0,
+      Crypto: 0,
+    },
+    numSimulations: 10,
+    inflationRate: 0.02,
+    fireMultiple: 25,
+    incomeGrowthRate: 0.02,
+    expenseGrowthRate: 0.02,
+    savingsFactor: 1,
+  };
+
+  it('keeps real savings stable when income and expenses grow with inflation', () => {
+    expect(getProjectedMonthlyContribution(base, config, 12)).toBeCloseTo(500);
+  });
+
+  it('increases real savings when income grows faster than expenses', () => {
+    const contribution = getProjectedMonthlyContribution(
+      base,
+      { ...config, incomeGrowthRate: 0.05 },
+      12
+    );
+
+    expect(contribution).toBeGreaterThan(500);
+  });
+
+  it('decreases real savings when expenses grow faster than income', () => {
+    const contribution = getProjectedMonthlyContribution(
+      base,
+      { ...config, expenseGrowthRate: 0.05 },
+      12
+    );
+
+    expect(contribution).toBeLessThan(500);
+  });
+
+  it('does not reduce a deficit with the positive savings factor', () => {
+    const deficitBase = {
+      ...base,
+      currentIncomePerYear: 24000,
+      currentExpensesPerYear: 30000,
+      currentSavingsPerYear: -6000,
+    };
+    const contribution = getProjectedMonthlyContribution(
+      deficitBase,
+      { ...config, monthlyContribution: -500, savingsFactor: 0.5 },
+      0
+    );
+
+    expect(contribution).toBe(-500);
+  });
+
+  it('applies the dynamic contribution to the deterministic trajectory', () => {
+    const flat = runDeterministicProjection(base, config, '2026-01');
+    const growing = runDeterministicProjection(
+      base,
+      { ...config, incomeGrowthRate: 0.08 },
+      '2026-01'
+    );
+
+    expect(growing.finalNetWorth).toBeGreaterThan(flat.finalNetWorth);
   });
 });
 
