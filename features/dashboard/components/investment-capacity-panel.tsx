@@ -7,7 +7,7 @@ export function InvestmentCapacityPanel({ capacity }: { capacity: InvestmentCapa
   const period = capacity.trailingTwelveMonths;
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-5">
+    <div className="h-fit rounded-lg border border-slate-200 bg-white p-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h3 className="text-lg font-semibold">Capacité d’investissement</h3>
