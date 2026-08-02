@@ -14,12 +14,16 @@ import {
   STRESS_SCENARIOS,
   generateMonthlyDates,
 } from '../../lib/domain/projections';
-import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
+import type { DataScope } from '../../lib/domain/scope';
 import { FinancialGoal, GoalProgress, calculateGoalProgress } from '../../lib/domain/goals';
 import { getMilestoneProgress, type MilestoneProgress } from '../../lib/domain/milestones';
 import { computeWealthBreakdown } from '../../lib/domain/dashboard';
 import { getPrivateAssetsSumCents } from '../private-assets/queries';
 import { getSecuritiesValuations } from '../portfolio/queries';
+import {
+  getAccountScopeOwnershipPctWithDb,
+  getInterPersonBalancesWithDb,
+} from '../sharing/service';
 
 export interface SavedScenario {
   id: number;
@@ -142,9 +146,6 @@ export function getProjectionsPageData(
 ): ProjectionsPageData {
   migrateDatabase();
   const db = getDb();
-  const accountFilter = scopePersonWhere(scope, 'accounts.person_id');
-  const accountWhere = accountFilter.sql ? `WHERE ${accountFilter.sql}` : '';
-
   // 1. Get fallback person for actions that still need a concrete owner.
   const person = db.prepare('SELECT id, display_name FROM persons ORDER BY id LIMIT 1').get() as
     | { id: number; display_name: string }
@@ -175,26 +176,34 @@ export function getProjectionsPageData(
       ), 0)) AS balance_cents
     FROM accounts
     LEFT JOIN transactions ON transactions.account_id = accounts.id
-    ${accountWhere}
     GROUP BY accounts.id
   `
     )
-    .all(...accountFilter.params) as {
+    .all() as {
     id: number;
     name: string;
     account_type: string;
     cash_balance_cents: number | null;
     balance_cents: number;
   }[];
+  const scopedAccountBalances = accountBalances
+    .map((account) => ({
+      ...account,
+      ownershipPct: getAccountScopeOwnershipPctWithDb(db, account.id, scope),
+    }))
+    .filter((account) => account.ownershipPct > 0);
 
   const valuations = getSecuritiesValuations(scope);
 
   const privateAssets = getPrivateAssetsSumCents(scope);
   const wealthBreakdown = computeWealthBreakdown(
-    accountBalances.map((account) => ({
+    scopedAccountBalances.map((account) => ({
       accountType: account.account_type,
-      balanceCents: account.balance_cents,
-      cashBalanceCents: account.cash_balance_cents,
+      balanceCents: Math.round((account.balance_cents * account.ownershipPct) / 100),
+      cashBalanceCents:
+        account.cash_balance_cents === null
+          ? null
+          : Math.round((account.cash_balance_cents * account.ownershipPct) / 100),
       securitiesValuationCents: valuations.get(account.id) ?? 0,
     })),
     {
@@ -210,8 +219,13 @@ export function getProjectionsPageData(
   const currentExpensesPerYear = (cashflow.averages12m.expensesCents / 100.0) * 12.0;
   const currentSavingsPerYear = (cashflow.averages12m.savingsCents / 100.0) * 12.0;
 
+  const interPersonBalanceCents =
+    scope.type === 'person'
+      ? (getInterPersonBalancesWithDb(db).find((item) => item.personId === scope.personId)
+          ?.netReceivableCents ?? 0)
+      : 0;
   const base: ProjectionBase = {
-    currentNetWorth: wealthBreakdown.netWorthCents / 100.0,
+    currentNetWorth: (wealthBreakdown.netWorthCents + interPersonBalanceCents) / 100.0,
     currentCash: wealthBreakdown.liquidAssetsCents / 100.0,
     currentEquity: wealthBreakdown.equityCents / 100.0,
     currentRealEstate: wealthBreakdown.realEstateCents / 100.0,
@@ -306,16 +320,26 @@ export function getProjectionsPageData(
   }
 
   // 6. Fetch credits contracts
-  const credits = db
+  const creditRows = db
     .prepare(
       `
     SELECT credits.*, accounts.name as account_name
     FROM credits
     JOIN accounts ON accounts.id = credits.account_id
-    ${scope.type === 'person' ? 'WHERE credits.person_id = ?' : ''}
   `
     )
-    .all(...(scope.type === 'person' ? [scope.personId] : [])) as CreditRow[];
+    .all() as CreditRow[];
+  const credits = creditRows.flatMap((credit) => {
+    const pct = getAccountScopeOwnershipPctWithDb(db, credit.account_id, scope);
+    if (pct <= 0) return [];
+    return [
+      {
+        ...credit,
+        capital_cents: Math.round((credit.capital_cents * pct) / 100),
+        insurance_monthly_cents: Math.round((credit.insurance_monthly_cents * pct) / 100),
+      },
+    ];
+  });
 
   // 7. Fetch goals
   const goalRows = db
