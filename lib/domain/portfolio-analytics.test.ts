@@ -233,7 +233,7 @@ describe('portfolio performance analytics domain module', () => {
       expect(res.benchmarkPerfFromOrigin).toBeCloseTo(0.1, 5);
     });
 
-    it('reconstructs historical valuations with later available FX rates', () => {
+    it('does not reconstruct historical valuations with a future FX rate', () => {
       const usdAssets: Asset[] = [
         { id: 1, symbol: 'AAPL', name: 'Apple Inc.', assetType: 'action', currency: 'USD' },
       ];
@@ -270,9 +270,8 @@ describe('portfolio performance analytics domain module', () => {
         '2023-03-31'
       );
 
-      expect(res.monthlyValuations.map((row) => row.valuationCents)).toEqual([0, 9000, 9900]);
-      expect(res.monthlyValuations.every((row) => row.portfolioIndex !== null)).toBe(true);
-      expect(res.perfFromOrigin).toBeCloseTo(0.1, 5);
+      expect(res.monthlyValuations.map((row) => row.valuationCents)).toEqual([0, null, null]);
+      expect(res.perfFromOrigin).toBeNull();
     });
   });
 });

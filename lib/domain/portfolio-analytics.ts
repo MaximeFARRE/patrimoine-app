@@ -138,6 +138,7 @@ export function computeMonthlyFlows(
     const unitPrice = tx.unitPriceCents || 0;
     const fees = tx.feesCents || 0;
     const rate = getFxRate(fxRates, asset.currency, targetCurrency, tx.bookedAt);
+    if (rate === null) continue;
 
     if (tx.transactionType === 'ACHAT') {
       const costNative = qty * unitPrice + fees;
@@ -195,6 +196,7 @@ export function computeBenchmarkValueAtDate(
   const latestPrice = sortedPrices[0].priceCents;
 
   const rate = getFxRate(fxRates, benchmark.currency, targetCurrency, date);
+  if (rate === null) return null;
   return Math.round(latestPrice * rate);
 }
 

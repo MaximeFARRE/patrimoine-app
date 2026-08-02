@@ -41,7 +41,11 @@ describe('portfolio domain calculation engine', () => {
     it('falls back to the earliest rate if requested date is before any rates', () => {
       // It will use the first rate chronologically because there are no rates <= 2025-12-31,
       // but it will fall back to any rate (since fallback is implemented).
-      expect(getFxRate(rates, 'USD', 'EUR', '2025-12-31')).toBe(0.9);
+      expect(getFxRate(rates, 'USD', 'EUR', '2025-12-31')).toBeNull();
+    });
+
+    it('returns null instead of assuming parity when a pair is missing', () => {
+      expect(getFxRate(rates, 'CHF', 'EUR', '2026-01-15')).toBeNull();
     });
 
     it('handles inverse pairs correctly', () => {

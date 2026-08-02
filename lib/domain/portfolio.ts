@@ -110,35 +110,13 @@ export function getAssetDisplayLabel(asset: { symbol: string; name: string }): s
  * Retrieves the closest FX rate on or before the given date.
  * If base === quote, returns 1.0.
  */
-export function getFxRate(fxRates: FxRate[], base: string, quote: string, date: string): number {
-  if (base === quote) return 1.0;
-
-  // Direct rates
-  const directRates = fxRates.filter(
-    (r) => r.baseCcy === base && r.quoteCcy === quote && r.asof <= date
-  );
-  if (directRates.length > 0) {
-    directRates.sort((a, b) => b.asof.localeCompare(a.asof));
-    return directRates[0].rate;
-  }
-
-  // Inverse rates
-  const inverseRates = fxRates.filter(
-    (r) => r.baseCcy === quote && r.quoteCcy === base && r.asof <= date
-  );
-  if (inverseRates.length > 0) {
-    inverseRates.sort((a, b) => b.asof.localeCompare(a.asof));
-    return 1 / inverseRates[0].rate;
-  }
-
-  // Fallback to any available rate for the pair
-  const fallbackDirect = fxRates.find((r) => r.baseCcy === base && r.quoteCcy === quote);
-  if (fallbackDirect) return fallbackDirect.rate;
-
-  const fallbackInverse = fxRates.find((r) => r.baseCcy === quote && r.quoteCcy === base);
-  if (fallbackInverse) return 1 / fallbackInverse.rate;
-
-  return 1.0;
+export function getFxRate(
+  fxRates: FxRate[],
+  base: string,
+  quote: string,
+  date: string
+): number | null {
+  return findCurrencyRate(fxRates, base, quote, date)?.rate ?? null;
 }
 
 /**
@@ -230,6 +208,7 @@ export function computePortfolioPositions(
     let totalCostTarget = 0; // cumulative cost in target currency (cents)
     let totalDividendsNative = 0;
     let totalDividendsTarget = 0;
+    let hasMissingHistoricalFx = false;
 
     for (const tx of txs) {
       const splitFactor = shouldApplySplits ? getSplitFactorAfterDate(assetSplits, tx.bookedAt) : 1;
@@ -241,11 +220,12 @@ export function computePortfolioPositions(
 
       if (tx.transactionType === 'ACHAT') {
         const costNative = qty * unitPrice + fees;
-        const costTarget = costNative * rate;
+        const costTarget = rate === null ? 0 : costNative * rate;
 
         currentQty += qty;
         totalCostNative += costNative;
         totalCostTarget += costTarget;
+        hasMissingHistoricalFx ||= rate === null;
       } else if (tx.transactionType === 'VENTE') {
         if (currentQty > 0) {
           const pruNative = totalCostNative / currentQty;
@@ -265,10 +245,11 @@ export function computePortfolioPositions(
         // Dividend cashflow is in the transaction's amountCents (account currency, usually target currency)
         // If amountCents is not present, we fallback to 0.
         const divTarget = tx.amountCents;
-        const divNative = divTarget / rate;
+        const divNative = rate === null ? 0 : divTarget / rate;
 
         totalDividendsNative += divNative;
         totalDividendsTarget += divTarget;
+        hasMissingHistoricalFx ||= rate === null;
       }
     }
 
@@ -278,14 +259,13 @@ export function computePortfolioPositions(
 
     const isPriceMissing = latestPriceCents === null;
 
-    const hasFxRateInDb =
-      asset.currency === targetCurrency ||
-      fxRates.some(
-        (r) =>
-          (r.baseCcy === asset.currency && r.quoteCcy === targetCurrency) ||
-          (r.baseCcy === targetCurrency && r.quoteCcy === asset.currency)
-      );
-    const isFxMissing = asset.currency !== targetCurrency && !hasFxRateInDb;
+    const latestFxRate = getFxRate(
+      fxRates,
+      asset.currency,
+      targetCurrency,
+      latestPriceDate || new Date().toISOString().split('T')[0]
+    );
+    const isFxMissing = latestFxRate === null || hasMissingHistoricalFx;
 
     const expectsFrequentPrices = ['action', 'etf', 'crypto'].includes(asset.assetType);
     let isPriceStale = false;
@@ -296,16 +276,7 @@ export function computePortfolioPositions(
       isPriceStale = true; // no price date means it is stale or missing
     }
 
-    const isValuationCalculable = !isPriceMissing && !isFxMissing;
-
-    // Valuation calculations
-    const today = new Date().toISOString().split('T')[0];
-    const latestFxRate = getFxRate(
-      fxRates,
-      asset.currency,
-      targetCurrency,
-      latestPriceDate || today
-    );
+    const isValuationCalculable = !isPriceMissing && !isFxMissing && latestFxRate !== null;
 
     const pruNative = currentQty > 0 ? Math.round(totalCostNative / currentQty) : 0;
     const pruTarget = currentQty > 0 ? Math.round(totalCostTarget / currentQty) : 0;
@@ -318,7 +289,7 @@ export function computePortfolioPositions(
     let marketGainTarget: number | null = null;
     let fxGainTarget: number | null = null;
 
-    if (isValuationCalculable) {
+    if (isValuationCalculable && latestFxRate !== null) {
       totalValuationNative = Math.round(currentQty * latestPriceCents!);
       totalValuationTarget = Math.round(totalValuationNative * latestFxRate);
 
@@ -481,3 +452,4 @@ function shouldApplySplitAdjustments(
   const unadjustedValuationCents = quantity * latestPriceCents;
   return unadjustedValuationCents / netCostCents < 0.5;
 }
+import { findCurrencyRate } from './currency';

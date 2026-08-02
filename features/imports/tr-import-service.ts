@@ -512,7 +512,9 @@ export function previewTrCsvWithDb(
       }
 
       const rate = getFxRate(fxRates, priceCurrency, 'EUR', new Date().toISOString().slice(0, 10));
-      const projectedValuationCents = Math.round(projectedQuantity * latestPriceCents * rate);
+      const projectedValuationCents = Math.round(
+        projectedQuantity * latestPriceCents * (rate ?? 0)
+      );
       const willCreateAsset = !isMapped && isLikelyIsin(rawIdentifier);
 
       const symbol = rawIdentifier;
@@ -559,7 +561,7 @@ export function previewTrCsvWithDb(
       }
 
       const rate = getFxRate(fxRates, priceCurrency, 'EUR', new Date().toISOString().slice(0, 10));
-      const projectedValuationCents = Math.round(currentQuantity * latestPriceCents * rate);
+      const projectedValuationCents = Math.round(currentQuantity * latestPriceCents * (rate ?? 0));
 
       positions.push({
         accountName,
@@ -598,7 +600,9 @@ export function previewTrCsvWithDb(
         'EUR',
         new Date().toISOString().slice(0, 10)
       );
-      currentAssetsValuationCents += Math.round(pos.currentQuantity * pos.latestPriceCents * rate);
+      currentAssetsValuationCents += Math.round(
+        pos.currentQuantity * pos.latestPriceCents * (rate ?? 0)
+      );
       projectedAssetsValuationCents += pos.projectedValuationCents;
     }
 
