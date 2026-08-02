@@ -164,13 +164,21 @@ export function getTransactionsPageData(
   const people = db
     .prepare('SELECT id, display_name AS displayName FROM persons ORDER BY display_name, id')
     .all() as TransactionsPageData['people'];
+  const sharingSetting = db
+    .prepare('SELECT person_a_id, person_b_id FROM sharing_settings WHERE id = 1')
+    .get() as { person_a_id: number; person_b_id: number } | undefined;
+  const sharingPeople = sharingSetting
+    ? people.filter((person) =>
+        [sharingSetting.person_a_id, sharingSetting.person_b_id].includes(person.id)
+      )
+    : [];
   const creditAccounts = db
     .prepare("SELECT id, name FROM accounts WHERE account_type = 'loan' ORDER BY name")
     .all() as AccountFilterRow[];
 
   return {
     accounts: scopedAccounts,
-    people,
+    people: sharingPeople,
     creditAccounts,
     filters,
     transactions,
