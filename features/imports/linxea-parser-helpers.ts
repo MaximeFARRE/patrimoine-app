@@ -24,7 +24,7 @@ export function parseFrenchMoney(value: string): number {
 }
 
 export function parseFrenchNumber(value: string): number {
-  const numericValue = value.match(/-?[\d\s\u00a0\u202f]+(?:,\d+)?/)?.[0] ?? value;
+  const numericValue = value.match(/-?\d[\d\s\u00a0\u202f]*(?:,\d+)?/)?.[0] ?? value;
   const normalized = numericValue
     .replace(/[€%]/g, '')
     .replace(/[\s\u00a0\u202f]/g, '')
