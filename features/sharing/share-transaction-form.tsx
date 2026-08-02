@@ -31,7 +31,7 @@ export function ShareTransactionForm({
   const [error, setError] = useState<string | null>(null);
   const [createRule, setCreateRule] = useState(false);
   const [matchCount, setMatchCount] = useState<number | null>(null);
-  const payer = transaction.sharing?.payerPersonId ?? people[0]?.id ?? 0;
+  const payer = transaction.sharing?.payerPersonId ?? transaction.personId;
   const counterparty =
     transaction.sharing?.counterpartyPersonId ??
     people.find((person) => person.id !== payer)?.id ??
