@@ -83,4 +83,19 @@ describe('portfolio queries', () => {
     expect(alice.analytics.hasHistory).toBe(true);
     expect(alice.analytics.monthlyValuations).toBeDefined();
   });
+
+  it('weights a shared portfolio without changing the family total', () => {
+    const db = globalThis.patrimoineDb!;
+    db.prepare(
+      'INSERT INTO account_ownerships(account_id, person_id, ownership_pct) VALUES (1, 1, 50), (1, 2, 50)'
+    ).run();
+
+    const family = getPortfolioPageData({ type: 'family' });
+    const alice = getPortfolioPageData({ type: 'person', personId: 1 });
+    const bob = getPortfolioPageData({ type: 'person', personId: 2 });
+
+    expect(family.summary.positions.find((item) => item.accountId === 1)?.quantity).toBe(2);
+    expect(alice.summary.positions.find((item) => item.accountId === 1)?.quantity).toBe(1);
+    expect(bob.summary.positions.find((item) => item.accountId === 1)?.quantity).toBe(1);
+  });
 });
