@@ -18,7 +18,7 @@ import React, { useState } from 'react';
 import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
 
 import { ChartFrame, StableResponsiveContainer } from '@/components/chart-frame';
-import { formatEuros, formatSignedEuros } from '@/lib/domain/format';
+import { formatEuros, formatPercent, formatSignedEuros } from '@/lib/domain/format';
 import type { AccountDetailData } from './queries';
 import { DeleteAccountButton } from './delete-account-button';
 import { EditAccountButton } from './edit-account-button';
@@ -50,7 +50,8 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
   const searchParams = useSearchParams();
   const scope = searchParams.get('scope');
   const returnHref = scope ? `/comptes?scope=${encodeURIComponent(scope)}` : '/comptes';
-  const { account, transactions, monthlyBalances, qualityIssues, accounts } = initialData;
+  const { account, transactions, monthlyBalances, qualityIssues, accounts, investmentPerformance } =
+    initialData;
 
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
 
@@ -188,6 +189,30 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
           </div>
         </div>
       </section>
+
+      {investmentPerformance ? (
+        <section
+          aria-label="Performance de l'assurance-vie"
+          className="mt-4 grid gap-4 md:grid-cols-3"
+        >
+          <PerformanceMetric
+            label="Versements nets"
+            value={formatEuros(investmentPerformance.netContributionsCents)}
+          />
+          <PerformanceMetric
+            label="Gain depuis l'origine"
+            tone={investmentPerformance.gainCents >= 0 ? 'positive' : 'negative'}
+            value={`${formatSignedEuros(investmentPerformance.gainCents)} (${formatNullablePercent(
+              investmentPerformance.gainPercent
+            )})`}
+          />
+          <PerformanceMetric
+            label="Rendement annualisé (TRI)"
+            tone={(investmentPerformance.annualizedReturn ?? 0) >= 0 ? 'positive' : 'negative'}
+            value={formatNullablePercent(investmentPerformance.annualizedReturn)}
+          />
+        </section>
+      ) : null}
 
       {/* Main Grid */}
       <section className="mt-8 grid gap-6 xl:grid-cols-[1fr_400px]">
@@ -447,4 +472,31 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
       </section>
     </div>
   );
+}
+
+function PerformanceMetric({
+  label,
+  value,
+  tone = 'default',
+}: {
+  label: string;
+  value: string;
+  tone?: 'default' | 'positive' | 'negative';
+}) {
+  const valueClass =
+    tone === 'positive'
+      ? 'text-emerald-700'
+      : tone === 'negative'
+        ? 'text-rose-700'
+        : 'text-slate-950';
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-4">
+      <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{label}</p>
+      <p className={`mt-2 text-xl font-bold ${valueClass}`}>{value}</p>
+    </div>
+  );
+}
+
+function formatNullablePercent(value: number | null): string {
+  return value === null ? 'Non calculable' : formatPercent(value);
 }
