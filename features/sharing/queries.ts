@@ -4,6 +4,7 @@ import { getInterPersonBalancesWithDb } from './service';
 
 export type SharingOverview = {
   people: Array<{ id: number; displayName: string }>;
+  sharingPeople: Array<{ id: number; displayName: string }>;
   balances: Array<{ personId: number; displayName: string; netReceivableCents: number }>;
   rules: Array<{
     id: number;
@@ -31,6 +32,12 @@ export function getSharingOverview(): SharingOverview {
   const people = db
     .prepare('SELECT id, display_name AS displayName FROM persons ORDER BY display_name, id')
     .all() as SharingOverview['people'];
+  const setting = db
+    .prepare('SELECT person_a_id, person_b_id FROM sharing_settings WHERE id = 1')
+    .get() as { person_a_id: number; person_b_id: number } | undefined;
+  const sharingPeople = setting
+    ? people.filter((person) => [setting.person_a_id, setting.person_b_id].includes(person.id))
+    : [];
   const rules = db
     .prepare(
       `
@@ -114,5 +121,12 @@ export function getSharingOverview(): SharingOverview {
     .prepare("SELECT id, name FROM accounts WHERE account_type = 'loan' ORDER BY name")
     .all() as SharingOverview['creditAccounts'];
 
-  return { people, balances: getInterPersonBalancesWithDb(db), rules, history, creditAccounts };
+  return {
+    people,
+    sharingPeople,
+    balances: getInterPersonBalancesWithDb(db),
+    rules,
+    history,
+    creditAccounts,
+  };
 }
