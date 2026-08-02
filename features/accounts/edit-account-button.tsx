@@ -15,6 +15,7 @@ type EditAccountProps = {
     institution: string | null;
     openingBalanceCents: number;
     cashBalanceCents: number | null;
+    nativeCashBalanceCents: number | null;
     interestRateAnnual: number | null;
     ownerships: Array<{ personId: number; displayName: string; ownershipPct: number }>;
   };
@@ -153,8 +154,8 @@ export function EditAccountButton({ account }: EditAccountProps) {
                 id="cashBalance"
                 name="cashBalance"
                 defaultValue={
-                  account.cashBalanceCents !== null
-                    ? (account.cashBalanceCents / 100).toString()
+                  account.nativeCashBalanceCents !== null
+                    ? (account.nativeCashBalanceCents / 100).toString()
                     : ''
                 }
                 className="mt-1 block w-full h-10 rounded-md border border-slate-200 px-3 text-sm outline-none transition focus:border-slate-950"
