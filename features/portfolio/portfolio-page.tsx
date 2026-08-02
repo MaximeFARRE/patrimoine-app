@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useTransition } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   PieChart,
   Pie,
@@ -81,7 +82,11 @@ export function PortfolioPage({
   dataQuality: DataQualitySummary;
   initialData: PortfolioPageData;
 }) {
-  const [activeTab, setActiveTab] = useState<PortfolioTab>('synthese');
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState<PortfolioTab>(
+    requestedTab === 'devises' ? 'devises' : 'synthese'
+  );
   const [isMounted, setIsMounted] = useState(false);
   const [isPending, startTransition] = useTransition();
 

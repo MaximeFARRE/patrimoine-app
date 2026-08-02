@@ -76,6 +76,12 @@ export function AccountsPage({ scope, scopeValue }: { scope: DataScope; scopeVal
               <span className="font-semibold text-amber-700">
                 -{formatEuros(data.fxDownTenPercentImpactCents)}
               </span>
+              <Link
+                className="ml-3 font-medium text-slate-900 underline underline-offset-2"
+                href={{ pathname: '/portefeuille', query: { scope: scopeValue, tab: 'devises' } }}
+              >
+                Gérer les taux
+              </Link>
             </p>
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
