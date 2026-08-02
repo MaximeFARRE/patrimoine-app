@@ -29,6 +29,7 @@ type TransactionRow = {
   category: string | null;
   direction: 'inflow' | 'outflow';
   amount_cents: number;
+  is_excluded_from_cashflow: number;
   account_id: number;
   account_name: string;
   account_type: string;
@@ -54,6 +55,7 @@ export type TransactionListItem = {
   category: string;
   direction: 'inflow' | 'outflow';
   amountCents: number;
+  isExcludedFromCashflow: boolean;
   accountId: number;
   accountName: string;
   accountType: string;
@@ -118,6 +120,7 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
         transactions.category,
         transactions.direction,
         transactions.amount_cents,
+        transactions.is_excluded_from_cashflow,
         transactions.account_id,
         accounts.name AS account_name,
         accounts.account_type
@@ -142,6 +145,7 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
       category: row.category ?? 'Non classe',
       direction: row.direction,
       amountCents: row.amount_cents,
+      isExcludedFromCashflow: Boolean(row.is_excluded_from_cashflow),
       accountId: row.account_id,
       accountName: row.account_name,
       accountType: row.account_type,
@@ -290,6 +294,7 @@ export function getAccountDetailPageData(
         transactions.category,
         transactions.direction,
         transactions.amount_cents,
+        transactions.is_excluded_from_cashflow,
         transactions.account_id,
         accounts.name AS account_name,
         accounts.account_type
@@ -308,6 +313,7 @@ export function getAccountDetailPageData(
     category: row.category ?? 'Non classe',
     direction: row.direction,
     amountCents: row.amount_cents,
+    isExcludedFromCashflow: Boolean(row.is_excluded_from_cashflow),
     accountId: row.account_id,
     accountName: row.account_name,
     accountType: row.account_type,
