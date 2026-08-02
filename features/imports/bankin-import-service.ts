@@ -356,6 +356,11 @@ export function rollbackImportBatchWithDb(
   }
 
   const rollback = db.transaction(() => {
+    const affectedAccounts = db
+      .prepare(
+        'SELECT DISTINCT account_id AS accountId FROM transactions WHERE import_batch_id = ?'
+      )
+      .all(batchId) as Array<{ accountId: number }>;
     const deletedTransactions = db
       .prepare('DELETE FROM transactions WHERE import_batch_id = ?')
       .run(batchId).changes;
@@ -364,6 +369,19 @@ export function rollbackImportBatchWithDb(
       batchId
     );
     db.prepare("UPDATE import_batches SET status = 'rolled_back' WHERE id = ?").run(batchId);
+
+    const refreshBalance = db.prepare(`
+      UPDATE accounts
+      SET cash_balance_cents = opening_balance_cents + COALESCE((
+        SELECT SUM(CASE WHEN direction = 'inflow' THEN amount_cents ELSE -amount_cents END)
+        FROM transactions
+        WHERE account_id = accounts.id
+      ), 0)
+      WHERE id = ?
+    `);
+    for (const account of affectedAccounts) {
+      refreshBalance.run(account.accountId);
+    }
 
     return deletedTransactions;
   });
