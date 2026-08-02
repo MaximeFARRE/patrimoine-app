@@ -7,7 +7,11 @@ import {
   computeInvestmentPerformance,
   type InvestmentPerformance,
 } from '../../lib/domain/investment-performance';
-import { getAccountOwnershipsWithDb, type AccountOwnership } from '../sharing/service';
+import {
+  getAccountOwnershipsWithDb,
+  getAccountScopeOwnershipPctWithDb,
+  type AccountOwnership,
+} from '../sharing/service';
 
 type AccountRow = {
   id: number;
@@ -77,7 +81,7 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
   migrateDatabase();
   const db = getDb();
   const personFilter = scopePersonWhere(scope, 'accounts.person_id');
-  const accountWhere = personFilter.sql ? `WHERE ${personFilter.sql}` : '';
+  const accountWhere = '';
   const transactionFilter = scopePersonWhere(scope, 'transactions.person_id');
   const transactionWhere = transactionFilter.sql ? `WHERE ${transactionFilter.sql}` : '';
 
@@ -109,7 +113,7 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
       ORDER BY accounts.account_type, accounts.name
     `
     )
-    .all(...personFilter.params) as AccountRow[];
+    .all() as AccountRow[];
 
   const recentRows = db
     .prepare(
@@ -135,7 +139,13 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
     .all(...transactionFilter.params) as TransactionRow[];
 
   const valuations = getSecuritiesValuations(scope);
-  const accounts = accountRows.map((row) => toAccountListItem(row, valuations));
+  const accounts = accountRows
+    .map((row) => ({
+      row,
+      pct: getAccountScopeOwnershipPctWithDb(db, row.id, scope),
+    }))
+    .filter((item) => item.pct > 0)
+    .map((item) => toAccountListItem(item.row, valuations, item.pct));
 
   return {
     accounts,
@@ -155,15 +165,21 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
   };
 }
 
-function toAccountListItem(row: AccountRow, valuations: Map<number, number>): AccountListItem {
+function toAccountListItem(
+  row: AccountRow,
+  valuations: Map<number, number>,
+  ownershipPct = 100
+): AccountListItem {
   const isBrokerage = ['brokerage', 'life_insurance'].includes(row.account_type);
   const securitiesVal = valuations.get(row.id) ?? 0;
   const hasSecurities = securitiesVal > 0;
 
-  const bookCashBalance = row.opening_balance_cents + (row.transaction_balance_cents ?? 0);
+  const bookCashBalance = Math.round(
+    ((row.opening_balance_cents + (row.transaction_balance_cents ?? 0)) * ownershipPct) / 100
+  );
   const cashBalanceCents = isBrokerage
     ? row.cash_balance_cents !== null
-      ? row.cash_balance_cents
+      ? Math.round((row.cash_balance_cents * ownershipPct) / 100)
       : hasSecurities
         ? bookCashBalance
         : 0
@@ -249,9 +265,7 @@ export function getAccountDetailPageData(
   migrateDatabase();
   const db = getDb();
 
-  const personFilter = scopePersonWhere(scope, 'accounts.person_id');
-  const scopeWhereSql = personFilter.sql ? `AND ${personFilter.sql}` : '';
-  const params = [accountId, ...personFilter.params];
+  const params = [accountId];
 
   const accountRow = db
     .prepare(
@@ -276,7 +290,7 @@ export function getAccountDetailPageData(
         MAX(transactions.booked_at) AS latest_transaction_date
       FROM accounts
       LEFT JOIN transactions ON transactions.account_id = accounts.id
-      WHERE accounts.id = ? ${scopeWhereSql}
+      WHERE accounts.id = ?
       GROUP BY accounts.id
     `
     )
@@ -285,6 +299,8 @@ export function getAccountDetailPageData(
   if (!accountRow) {
     return null;
   }
+  const ownershipPct = getAccountScopeOwnershipPctWithDb(db, accountId, scope);
+  if (ownershipPct <= 0) return null;
 
   const txRows = db
     .prepare(
@@ -343,7 +359,7 @@ export function getAccountDetailPageData(
 
     return {
       month: m,
-      balanceCents,
+      balanceCents: Math.round((balanceCents * ownershipPct) / 100),
     };
   });
 
@@ -402,15 +418,15 @@ export function getAccountDetailPageData(
     });
   }
 
-  const accountsWhere = personFilter.sql ? `WHERE ${personFilter.sql}` : '';
-  const allAccounts = db
-    .prepare(`SELECT id, name FROM accounts ${accountsWhere} ORDER BY name`)
-    .all(...personFilter.params) as {
+  const allAccountRows = db.prepare('SELECT id, name FROM accounts ORDER BY name').all() as {
     id: number;
     name: string;
   }[];
+  const allAccounts = allAccountRows.filter(
+    (account) => getAccountScopeOwnershipPctWithDb(db, account.id, scope) > 0
+  );
 
-  const valuations = getSecuritiesValuations(scope);
+  const valuations = getSecuritiesValuations({ type: 'family' });
   const securitiesVal = valuations.get(accountId) ?? 0;
   const hasSecurities = securitiesVal > 0;
   const isBrokerage = ['brokerage', 'life_insurance'].includes(accountRow.account_type);
@@ -430,9 +446,16 @@ export function getAccountDetailPageData(
       ? (cashBalanceCents ?? 0) + securitiesVal
       : bookCashBalance
     : bookCashBalance;
+  const scopedBalanceCents = Math.round((balanceCents * ownershipPct) / 100);
   const investmentPerformance =
     accountRow.account_type === 'life_insurance'
-      ? getLifeInsurancePerformance(db, accountId, balanceCents, accountRow.latest_transaction_date)
+      ? getLifeInsurancePerformance(
+          db,
+          accountId,
+          scopedBalanceCents,
+          accountRow.latest_transaction_date,
+          ownershipPct
+        )
       : null;
 
   return {
@@ -442,11 +465,12 @@ export function getAccountDetailPageData(
       type: accountRow.account_type,
       currency: accountRow.currency,
       institution: accountRow.institution,
-      openingBalanceCents: accountRow.opening_balance_cents,
-      balanceCents,
+      openingBalanceCents: Math.round((accountRow.opening_balance_cents * ownershipPct) / 100),
+      balanceCents: scopedBalanceCents,
       transactionCount: accountRow.transaction_count,
       latestTransactionDate: accountRow.latest_transaction_date,
-      cashBalanceCents,
+      cashBalanceCents:
+        cashBalanceCents === null ? null : Math.round((cashBalanceCents * ownershipPct) / 100),
       interestRateAnnual: accountRow.interest_rate_annual,
       ownerships: getAccountOwnershipsWithDb(db, accountId),
     },
@@ -462,7 +486,8 @@ function getLifeInsurancePerformance(
   db: ReturnType<typeof getDb>,
   accountId: number,
   currentValueCents: number,
-  fallbackDate: string | null
+  fallbackDate: string | null,
+  ownershipPct = 100
 ): InvestmentPerformance | null {
   const rows = db
     .prepare(
@@ -496,7 +521,8 @@ function getLifeInsurancePerformance(
     currentValueCents,
     rows.map((row) => ({
       date: row.date,
-      amountCents: row.direction === 'inflow' ? row.amountCents : -row.amountCents,
+      amountCents:
+        Math.round((row.amountCents * ownershipPct) / 100) * (row.direction === 'inflow' ? 1 : -1),
     })),
     valuation.date ?? fallbackDate ?? new Date().toISOString().slice(0, 10)
   );
