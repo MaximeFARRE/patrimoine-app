@@ -14,6 +14,7 @@ import {
   type PortfolioAnalytics,
 } from '../../lib/domain/portfolio-analytics';
 import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
+import { getAccountScopeOwnershipPctWithDb } from '../sharing/service';
 
 export type PortfolioPageData = {
   summary: PortfolioSummary;
@@ -282,22 +283,24 @@ export function getSecuritiesValuations(scope: DataScope): Map<number, number> {
     .all() as AssetSplit[];
 
   // 5. Fetch scope accounts
-  const accountFilter = scopePersonWhere(scope, 'person_id');
-  const accountWhere = accountFilter.sql ? `WHERE ${accountFilter.sql}` : '';
-  const accounts = db
+  const accountRows = db
     .prepare(
       `
     SELECT id, name, currency
     FROM accounts
-    ${accountWhere}
   `
     )
-    .all(...accountFilter.params) as { id: number; name: string; currency: string }[];
+    .all() as { id: number; name: string; currency: string }[];
+  const accountPcts = new Map(
+    accountRows.map((account) => [
+      account.id,
+      getAccountScopeOwnershipPctWithDb(db, account.id, scope),
+    ])
+  );
+  const accounts = accountRows.filter((account) => (accountPcts.get(account.id) ?? 0) > 0);
 
   // 6. Fetch scope transactions
-  const txFilter = scopePersonWhere(scope, 't.person_id');
-  const txWhere = txFilter.sql ? `AND ${txFilter.sql}` : '';
-  const transactions = db
+  const transactionRows = db
     .prepare(
       `
       SELECT
@@ -316,10 +319,20 @@ export function getSecuritiesValuations(scope: DataScope): Map<number, number> {
         t.fees_cents AS feesCents
       FROM transactions t
       WHERE t.asset_id IS NOT NULL AND t.transaction_type IS NOT NULL
-      ${txWhere}
     `
     )
-    .all(...txFilter.params) as PortfolioTransaction[];
+    .all() as PortfolioTransaction[];
+  const transactions = transactionRows
+    .filter((transaction) => (accountPcts.get(transaction.accountId) ?? 0) > 0)
+    .map((transaction) => {
+      const factor = (accountPcts.get(transaction.accountId) ?? 0) / 100;
+      return {
+        ...transaction,
+        amountCents: Math.round(transaction.amountCents * factor),
+        quantity: transaction.quantity === null ? null : transaction.quantity * factor,
+        feesCents: Math.round(transaction.feesCents * factor),
+      };
+    });
 
   const summary = computePortfolioPositions(
     transactions,
