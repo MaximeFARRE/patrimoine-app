@@ -58,6 +58,7 @@ describe('data quality queries', () => {
         assetId: 1,
         symbol: 'ACME',
         name: 'Acme Corp',
+        assetType: 'action',
         currency: 'EUR',
         activeQuantity: 15,
         latestPriceDate: '2026-06-01',

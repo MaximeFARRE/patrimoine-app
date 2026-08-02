@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   computePortfolioPositions,
+  getAssetDisplayLabel,
   getFxRate,
   type Asset,
   type Price,
@@ -9,6 +10,15 @@ import {
 } from './portfolio';
 
 describe('portfolio domain calculation engine', () => {
+  it('uses the readable name for synthetic Linxea supports', () => {
+    expect(
+      getAssetDisplayLabel({
+        symbol: 'LINXEA-FONDS-EURO-NG',
+        name: 'Fonds Euro Nouvelle Génération',
+      })
+    ).toBe('Fonds Euro Nouvelle Génération');
+  });
+
   describe('getFxRate', () => {
     const rates: FxRate[] = [
       { baseCcy: 'USD', quoteCcy: 'EUR', asof: '2026-01-01', rate: 0.9 },

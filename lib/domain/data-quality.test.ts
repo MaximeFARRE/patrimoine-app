@@ -124,6 +124,25 @@ describe('data quality diagnostics', () => {
     expect(summary.score).toBe(70);
   });
 
+  it('accepts infrequent valuations for non-listed assets', () => {
+    const summary = computeDataQualitySummary({
+      ...baseInput,
+      assets: [
+        {
+          id: 1,
+          symbol: 'SCPI00000001',
+          name: 'SCPI Test',
+          assetType: 'autre',
+          currency: 'EUR',
+          activeQuantity: 10,
+          latestPriceDate: '2025-01-01',
+        },
+      ],
+    });
+
+    expect(summary.issues.map((issue) => issue.id)).not.toContain('stale-asset-prices');
+  });
+
   it('ignores inactive assets for market data checks', () => {
     const summary = computeDataQualitySummary({
       ...baseInput,
