@@ -24,6 +24,11 @@ type TransactionRow = {
   is_excluded_from_cashflow: number;
   account_id: number;
   account_name: string;
+  payer_person_id: number | null;
+  counterparty_person_id: number | null;
+  counterparty_pct: number | null;
+  allocation_source: 'manual' | 'rule' | null;
+  settlement_id: number | null;
 };
 
 export type TransactionFilters = {
@@ -43,10 +48,19 @@ export type TransactionPageItem = {
   isExcludedFromCashflow: boolean;
   accountId: number;
   accountName: string;
+  sharing: {
+    payerPersonId: number;
+    counterpartyPersonId: number;
+    counterpartyPct: number;
+    automatic: boolean;
+  } | null;
+  isSettlement: boolean;
 };
 
 export type TransactionsPageData = {
   accounts: AccountFilterRow[];
+  people: Array<{ id: number; displayName: string }>;
+  creditAccounts: AccountFilterRow[];
   filters: TransactionFilters;
   transactions: TransactionPageItem[];
   totals: {
@@ -105,9 +119,16 @@ export function getTransactionsPageData(
         transactions.source,
         transactions.is_excluded_from_cashflow,
         transactions.account_id,
-        accounts.name AS account_name
+        accounts.name AS account_name,
+        shared_transactions.payer_person_id,
+        shared_transactions.counterparty_person_id,
+        shared_transactions.counterparty_pct,
+        shared_transactions.allocation_source,
+        inter_person_entries.id AS settlement_id
       FROM transactions
       JOIN accounts ON accounts.id = transactions.account_id
+      LEFT JOIN shared_transactions ON shared_transactions.transaction_id = transactions.id
+      LEFT JOIN inter_person_entries ON inter_person_entries.transaction_id = transactions.id
       ${whereSql}
       ORDER BY transactions.booked_at DESC, transactions.id DESC
       LIMIT 100
@@ -126,9 +147,17 @@ export function getTransactionsPageData(
     )
     .all(...(scope.type === 'person' ? [scope.personId] : [])) as AccountFilterRow[];
   const transactions = transactionRows.map(toTransactionPageItem);
+  const people = db
+    .prepare('SELECT id, display_name AS displayName FROM persons ORDER BY display_name, id')
+    .all() as TransactionsPageData['people'];
+  const creditAccounts = db
+    .prepare("SELECT id, name FROM accounts WHERE account_type = 'loan' ORDER BY name")
+    .all() as AccountFilterRow[];
 
   return {
     accounts,
+    people,
+    creditAccounts,
     filters,
     transactions,
     totals: computeTotals(transactions),
@@ -161,6 +190,18 @@ function toTransactionPageItem(row: TransactionRow): TransactionPageItem {
     isExcludedFromCashflow: Boolean(row.is_excluded_from_cashflow),
     accountId: row.account_id,
     accountName: row.account_name,
+    sharing:
+      row.payer_person_id !== null &&
+      row.counterparty_person_id !== null &&
+      row.counterparty_pct !== null
+        ? {
+            payerPersonId: row.payer_person_id,
+            counterpartyPersonId: row.counterparty_person_id,
+            counterpartyPct: row.counterparty_pct,
+            automatic: row.allocation_source === 'rule',
+          }
+        : null,
+    isSettlement: row.settlement_id !== null,
   };
 }
 
