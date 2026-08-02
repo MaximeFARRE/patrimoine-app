@@ -231,7 +231,8 @@ describe('accounts queries', () => {
     ).run();
 
     const detail = getAccountDetailPageData(45);
-    const listItem = getAccountsPageData().accounts.find((account) => account.id === 45);
+    const accountsPage = getAccountsPageData();
+    const listItem = accountsPage.accounts.find((account) => account.id === 45);
 
     expect(detail?.account).toMatchObject({
       currency: 'USD',
@@ -248,6 +249,12 @@ describe('accounts queries', () => {
     });
     expect(detail?.interestSummary?.realizedAnnualRate).toBeGreaterThan(0);
     expect(listItem).toMatchObject({ nativeBalanceCents: 11000, balanceCents: 8800 });
+    expect(accountsPage.currencyExposure.find((item) => item.currency === 'USD')).toMatchObject({
+      nativeBalanceCents: 11000,
+      eurValueCents: 8800,
+      isFxMissing: false,
+    });
+    expect(accountsPage.fxDownTenPercentImpactCents).toBe(880);
   });
 
   it('flags a foreign balance when no rate is available', () => {

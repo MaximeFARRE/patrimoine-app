@@ -86,6 +86,14 @@ export type AccountsPageData = {
     investedBalanceCents: number;
     debtCents: number;
   };
+  currencyExposure: Array<{
+    currency: string;
+    nativeBalanceCents: number;
+    eurValueCents: number;
+    share: number;
+    isFxMissing: boolean;
+  }>;
+  fxDownTenPercentImpactCents: number;
 };
 
 export function getAccountsPageData(scope: DataScope = { type: 'family' }): AccountsPageData {
@@ -183,6 +191,51 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
       currency: row.currency,
     })),
     totals,
+    ...computeCurrencyExposure(accounts),
+  };
+}
+
+function computeCurrencyExposure(
+  accounts: AccountListItem[]
+): Pick<AccountsPageData, 'currencyExposure' | 'fxDownTenPercentImpactCents'> {
+  const liquidAccounts = accounts.filter((account) =>
+    ['checking', 'savings'].includes(account.type)
+  );
+  const byCurrency = new Map<
+    string,
+    { nativeBalanceCents: number; eurValueCents: number; isFxMissing: boolean }
+  >();
+
+  for (const account of liquidAccounts) {
+    const current = byCurrency.get(account.currency) ?? {
+      nativeBalanceCents: 0,
+      eurValueCents: 0,
+      isFxMissing: false,
+    };
+    current.nativeBalanceCents += account.nativeBalanceCents;
+    current.eurValueCents += account.balanceCents;
+    current.isFxMissing ||= account.isFxMissing;
+    byCurrency.set(account.currency, current);
+  }
+
+  const totalKnownCents = [...byCurrency.values()].reduce(
+    (total, exposure) => total + Math.max(0, exposure.eurValueCents),
+    0
+  );
+  const currencyExposure = [...byCurrency.entries()]
+    .map(([currency, exposure]) => ({
+      currency,
+      ...exposure,
+      share: totalKnownCents > 0 ? Math.max(0, exposure.eurValueCents) / totalKnownCents : 0,
+    }))
+    .sort((a, b) => b.eurValueCents - a.eurValueCents);
+  const foreignCurrencyValueCents = currencyExposure
+    .filter((exposure) => exposure.currency !== 'EUR')
+    .reduce((total, exposure) => total + Math.max(0, exposure.eurValueCents), 0);
+
+  return {
+    currencyExposure,
+    fxDownTenPercentImpactCents: Math.round(foreignCurrencyValueCents * 0.1),
   };
 }
 
