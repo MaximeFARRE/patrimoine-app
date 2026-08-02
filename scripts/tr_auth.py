@@ -102,7 +102,7 @@ def cmd_sync(args):
             Path("."), # ignored output dir for standard export
             0.0, # not_before
             float("inf"), # not_after
-            True, # store_event_database
+            False, # store_event_database
             False, # scan_for_duplicates
             False, # dump_raw_data
         )
@@ -125,7 +125,7 @@ def cmd_sync(args):
         sorted_events = sorted(events, key=lambda item: item.get("timestamp", ""))
         for item in sorted_events:
             account_name = infer_account_name(item)
-            event = Event.from_dict(item)
+            event = Event.from_dict(normalize_event_for_pytr(item))
             for row in exporter.from_event(event):
                 writer.writerow({**row, "Account": account_name})
         csv_content = f.getvalue()
@@ -170,6 +170,11 @@ def infer_account_name(event):
         return "Trade Republic PEA"
 
     return ""
+
+def normalize_event_for_pytr(event):
+    if event.get("eventType") is None:
+        return {**event, "eventType": ""}
+    return event
 
 def cmd_version(args):
     try:
