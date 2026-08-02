@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { applySharingRulesToTransactionWithDb } from '../sharing/service';
 
 import { getDb } from '../../lib/db/client';
 import { migrateDatabase } from '../../lib/db/migrations';
@@ -308,6 +309,8 @@ function importParsedBankinWithDb(
         row.isExcludedFromCashflow || isInternalTransfer ? 1 : 0,
         transferGroupId
       );
+      const transactionId = Number(transaction.lastInsertRowid);
+      applySharingRulesToTransactionWithDb(db, transactionId);
 
       insertImportRow.run(
         batchId,
@@ -319,7 +322,7 @@ function importParsedBankinWithDb(
         row.sourceCategoryId,
         row.transactionHash,
         'imported',
-        Number(transaction.lastInsertRowid)
+        transactionId
       );
     });
 

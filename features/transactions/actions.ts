@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { getDb } from '../../lib/db/client';
+import { applySharingRulesToTransactionWithDb } from '../sharing/service';
 
 export async function createTransactionAction(formData: FormData) {
   const accountId = Number(formData.get('accountId'));
@@ -30,24 +31,27 @@ export async function createTransactionAction(formData: FormData) {
 
   const amountCents = Math.round(amount * 100);
 
-  db.prepare(
-    `
+  const transaction = db
+    .prepare(
+      `
     INSERT INTO transactions (
       account_id, person_id, booked_at, label, category, direction, amount_cents, source,
       is_excluded_from_cashflow
     )
     VALUES (?, ?, ?, ?, ?, ?, ?, 'manual', ?)
     `
-  ).run(
-    accountId,
-    account.person_id,
-    bookedAt,
-    label,
-    category,
-    direction,
-    amountCents,
-    isExcludedFromCashflow ? 1 : 0
-  );
+    )
+    .run(
+      accountId,
+      account.person_id,
+      bookedAt,
+      label,
+      category,
+      direction,
+      amountCents,
+      isExcludedFromCashflow ? 1 : 0
+    );
+  applySharingRulesToTransactionWithDb(db, Number(transaction.lastInsertRowid));
 
   revalidatePath('/transactions');
   revalidatePath('/comptes');
@@ -112,6 +116,7 @@ export async function updateTransactionAction(transactionId: number, formData: F
     isExcludedFromCashflow ? 1 : 0,
     transactionId
   );
+  applySharingRulesToTransactionWithDb(db, transactionId);
 
   revalidatePath('/transactions');
   revalidatePath('/comptes');
