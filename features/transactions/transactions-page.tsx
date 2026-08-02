@@ -6,6 +6,8 @@ import type { DataScope } from '@/lib/domain/scope';
 import { AddTransactionButton } from './add-transaction-button';
 import { DeleteTransactionButton } from './delete-transaction-button';
 import { EditTransactionButton } from './edit-transaction-button';
+import { SettlementButton } from '../sharing/settlement-button';
+import { ShareTransactionButton } from '../sharing/share-transaction-button';
 
 const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
   day: '2-digit',
@@ -105,6 +107,8 @@ export function TransactionsPage({ scope, scopeValue, searchParams }: PageProps)
               key={transaction.id}
               transaction={transaction}
               accounts={data.accounts}
+              creditAccounts={data.creditAccounts}
+              people={data.people}
             />
           ))}
         </div>
@@ -135,9 +139,13 @@ function Metric({
 function TransactionRow({
   transaction,
   accounts,
+  creditAccounts,
+  people,
 }: {
   transaction: TransactionPageItem;
   accounts: Array<{ id: number; name: string }>;
+  creditAccounts: Array<{ id: number; name: string }>;
+  people: Array<{ id: number; displayName: string }>;
 }) {
   const Icon = transaction.direction === 'inflow' ? ArrowUpRight : ArrowDownRight;
   const signedAmount =
@@ -157,6 +165,10 @@ function TransactionRow({
         <p className="mt-1 text-xs text-slate-500">
           {transaction.category} · {transaction.source}
           {transaction.isExcludedFromCashflow ? ' · Hors revenus/dépenses' : ''}
+          {transaction.sharing
+            ? ` · Partagée ${transaction.sharing.counterpartyPct}%${transaction.sharing.automatic ? ' · Automatique' : ''}`
+            : ''}
+          {transaction.isSettlement ? ' · Règlement entre nous' : ''}
         </p>
       </div>
       <span className="text-slate-600">{transaction.accountName}</span>
@@ -166,6 +178,16 @@ function TransactionRow({
         {formatSignedEuros(signedAmount)}
       </span>
       <div className="flex items-center gap-1 justify-end">
+        {people.length === 2 && !transaction.isSettlement && (
+          <>
+            <ShareTransactionButton
+              creditAccounts={creditAccounts}
+              people={people}
+              transaction={transaction}
+            />
+            <SettlementButton people={people} transactionId={transaction.id} />
+          </>
+        )}
         <EditTransactionButton transaction={transaction} accounts={accounts} />
         <DeleteTransactionButton transactionId={transaction.id} label={transaction.label} />
       </div>
