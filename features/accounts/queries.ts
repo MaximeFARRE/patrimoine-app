@@ -593,6 +593,14 @@ export function getAccountDetailPageData(
   const scopedBalanceCents = isBrokerage
     ? (conversion?.amountCents ?? 0) + (hasSecurities ? securitiesVal : 0)
     : (conversion?.amountCents ?? 0);
+  if (conversion === null) {
+    qualityIssues.push({
+      id: 'missing-account-fx-rate',
+      title: 'Taux de change manquant',
+      description: `Ajoute une parité ${accountRow.currency}/EUR pour valoriser ce compte.`,
+      severity: 'high',
+    });
+  }
   const interestSummary = getInterestSummary(
     transactions,
     accountRow.currency,

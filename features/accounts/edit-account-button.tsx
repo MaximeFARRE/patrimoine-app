@@ -188,7 +188,8 @@ export function EditAccountButton({ account }: EditAccountProps) {
                 placeholder="Ex: 3.0 pour 3 % (optionnel)"
               />
               <p className="mt-1 text-xs text-slate-500">
-                Taux de rémunération annuel appliqué aux liquidités de ce compte.
+                Taux courant indicatif. Les intérêts versés, saisis ou importés via Bankin, servent
+                au calcul du rendement réellement reçu.
               </p>
             </div>
           )}
