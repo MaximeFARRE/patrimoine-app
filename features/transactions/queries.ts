@@ -1,5 +1,7 @@
 import { getDb } from '../../lib/db/client';
+import { getFxRatesWithDb } from '../../lib/db/fx';
 import { migrateDatabase } from '../../lib/db/migrations';
+import { convertCurrencyCents, type CurrencyRate } from '../../lib/domain/currency';
 import type { DataScope } from '../../lib/domain/scope';
 import {
   calculateCounterpartyShareCents,
@@ -34,6 +36,7 @@ type TransactionRow = {
   counterparty_pct: number | null;
   allocation_source: 'manual' | 'rule' | null;
   settlement_id: number | null;
+  currency: string;
 };
 
 export type TransactionFilters = {
@@ -50,6 +53,9 @@ export type TransactionPageItem = {
   direction: 'inflow' | 'outflow';
   amountCents: number;
   scopeAmountCents: number;
+  scopeAmountNativeCents: number;
+  currency: string;
+  isFxMissing: boolean;
   source: string;
   isExcludedFromCashflow: boolean;
   accountId: number;
@@ -84,6 +90,7 @@ export function getTransactionsPageData(
 ): TransactionsPageData {
   migrateDatabase();
   const db = getDb();
+  const fxRates = getFxRatesWithDb(db);
   const filters = normalizeFilters(searchParams);
   const where: string[] = [];
   const params: Array<number | string> = [];
@@ -128,6 +135,7 @@ export function getTransactionsPageData(
         transactions.is_excluded_from_cashflow,
         transactions.account_id,
         accounts.name AS account_name,
+        accounts.currency,
         shared_transactions.payer_person_id,
         shared_transactions.counterparty_person_id,
         shared_transactions.counterparty_pct,
@@ -160,7 +168,7 @@ export function getTransactionsPageData(
   const scopedAccounts = accounts.filter(
     (account) => getAccountScopeOwnershipPctWithDb(db, account.id, scope) > 0
   );
-  const transactions = transactionRows.map((row) => toTransactionPageItem(row, scope));
+  const transactions = transactionRows.map((row) => toTransactionPageItem(row, scope, fxRates));
   const people = db
     .prepare('SELECT id, display_name AS displayName FROM persons ORDER BY display_name, id')
     .all() as TransactionsPageData['people'];
@@ -200,8 +208,12 @@ function normalizeFilters(searchParams: SearchParams): TransactionFilters {
   };
 }
 
-function toTransactionPageItem(row: TransactionRow, scope: DataScope): TransactionPageItem {
-  let scopeAmountCents = row.amount_cents;
+function toTransactionPageItem(
+  row: TransactionRow,
+  scope: DataScope,
+  fxRates: ReadonlyArray<CurrencyRate>
+): TransactionPageItem {
+  let scopeAmountNativeCents = row.amount_cents;
   if (
     scope.type === 'person' &&
     row.payer_person_id !== null &&
@@ -209,9 +221,16 @@ function toTransactionPageItem(row: TransactionRow, scope: DataScope): Transacti
     row.counterparty_pct !== null
   ) {
     const share = calculateCounterpartyShareCents(row.amount_cents, row.counterparty_pct);
-    scopeAmountCents =
+    scopeAmountNativeCents =
       scope.personId === row.counterparty_person_id ? share : row.amount_cents - share;
   }
+  const conversion = convertCurrencyCents(
+    scopeAmountNativeCents,
+    row.currency,
+    'EUR',
+    row.booked_at,
+    fxRates
+  );
   return {
     id: row.id,
     bookedAt: row.booked_at,
@@ -219,7 +238,10 @@ function toTransactionPageItem(row: TransactionRow, scope: DataScope): Transacti
     category: row.category ?? 'Non classe',
     direction: row.direction,
     amountCents: row.amount_cents,
-    scopeAmountCents,
+    scopeAmountCents: conversion?.amountCents ?? 0,
+    scopeAmountNativeCents,
+    currency: row.currency,
+    isFxMissing: conversion === null,
     source: row.source,
     isExcludedFromCashflow: Boolean(row.is_excluded_from_cashflow),
     accountId: row.account_id,

@@ -1,7 +1,7 @@
 import { ArrowDownRight, ArrowUpRight, Search } from 'lucide-react';
 
 import { getTransactionsPageData, type TransactionPageItem } from '@/features/transactions/queries';
-import { formatEuros, formatSignedEuros } from '@/lib/domain/format';
+import { formatCurrency, formatEuros, formatSignedEuros } from '@/lib/domain/format';
 import type { DataScope } from '@/lib/domain/scope';
 import { AddTransactionButton } from './add-transaction-button';
 import { DeleteTransactionButton } from './delete-transaction-button';
@@ -177,7 +177,13 @@ function TransactionRow({
       <span
         className={`text-right font-semibold ${transaction.direction === 'inflow' ? 'text-emerald-700' : 'text-slate-700'}`}
       >
-        {formatSignedEuros(signedAmount)}
+        {transaction.isFxMissing ? 'Taux manquant' : formatSignedEuros(signedAmount)}
+        {transaction.currency !== 'EUR' && (
+          <span className="mt-0.5 block text-xs font-medium text-slate-400">
+            {transaction.direction === 'inflow' ? '+' : '-'}
+            {formatCurrency(transaction.scopeAmountNativeCents, transaction.currency)}
+          </span>
+        )}
       </span>
       <div className="flex items-center gap-1 justify-end">
         {people.length === 2 && !transaction.isSettlement && (

@@ -49,4 +49,30 @@ describe('transactions queries', () => {
       count: 3,
     });
   });
+
+  it('keeps the native amount while using the booking-date euro value in totals', () => {
+    db.prepare(
+      `INSERT INTO accounts(id, person_id, name, account_type, currency)
+       VALUES (2, 1, 'Revolut USD', 'savings', 'USD')`
+    ).run();
+    db.prepare(
+      `INSERT INTO fx_rates(base_ccy, quote_ccy, asof, rate)
+       VALUES ('USD', 'EUR', '2026-01-01', 0.9)`
+    ).run();
+    db.prepare(
+      `INSERT INTO transactions(account_id, person_id, booked_at, label, category, direction, amount_cents)
+       VALUES (2, 1, '2026-01-02', 'Interest paid', 'Interest income', 'inflow', 10000)`
+    ).run();
+
+    const data = getTransactionsPageData({});
+
+    expect(data.transactions[0]).toMatchObject({
+      amountCents: 10000,
+      scopeAmountNativeCents: 10000,
+      scopeAmountCents: 9000,
+      currency: 'USD',
+      isFxMissing: false,
+    });
+    expect(data.totals.inflowCents).toBe(9000);
+  });
 });
