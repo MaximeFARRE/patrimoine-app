@@ -123,4 +123,62 @@ describe('transactions server actions', () => {
     const transactions = db.prepare('SELECT id FROM transactions').all();
     expect(transactions).toHaveLength(0);
   });
+
+  it('lets a manual edit include an imported transfer back in cashflow', async () => {
+    const txResult = db
+      .prepare(
+        `
+        INSERT INTO transactions (
+          account_id, person_id, booked_at, label, category, direction, amount_cents, source,
+          is_internal_transfer, is_excluded_from_cashflow, transfer_group_id
+        )
+        VALUES (?, 1, '2026-05-30', 'Virement', 'Flux financiers', 'outflow', 50000,
+          'bankin', 1, 1, 'transfer-1')
+        `
+      )
+      .run(accountId);
+    const txId = Number(txResult.lastInsertRowid);
+    const formData = new FormData();
+    formData.append('accountId', String(accountId));
+    formData.append('bookedAt', '2026-05-30');
+    formData.append('label', 'Dépense reclassée');
+    formData.append('category', 'Achats personnels');
+    formData.append('direction', 'outflow');
+    formData.append('amount', '500');
+
+    await updateTransactionAction(txId, formData);
+
+    expect(
+      db
+        .prepare(
+          `
+          SELECT category, is_internal_transfer, is_excluded_from_cashflow, transfer_group_id
+          FROM transactions WHERE id = ?
+          `
+        )
+        .get(txId)
+    ).toEqual({
+      category: 'Achats personnels',
+      is_internal_transfer: 0,
+      is_excluded_from_cashflow: 0,
+      transfer_group_id: null,
+    });
+  });
+
+  it('creates manually excluded transactions when requested', async () => {
+    const formData = new FormData();
+    formData.append('accountId', String(accountId));
+    formData.append('bookedAt', '2026-05-30');
+    formData.append('label', 'Épargne manuelle');
+    formData.append('category', 'Epargne');
+    formData.append('direction', 'outflow');
+    formData.append('amount', '250');
+    formData.append('excludeFromCashflow', 'on');
+
+    await createTransactionAction(formData);
+
+    expect(db.prepare('SELECT is_excluded_from_cashflow FROM transactions').get()).toEqual({
+      is_excluded_from_cashflow: 1,
+    });
+  });
 });

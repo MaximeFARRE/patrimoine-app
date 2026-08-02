@@ -10,6 +10,7 @@ export async function createTransactionAction(formData: FormData) {
   const category = (formData.get('category') as string)?.trim() || null;
   const direction = formData.get('direction') as 'inflow' | 'outflow';
   const amount = Number(formData.get('amount') || 0);
+  const isExcludedFromCashflow = formData.get('excludeFromCashflow') === 'on';
 
   if (!accountId || !bookedAt || !label || !direction || amount <= 0) {
     throw new Error(
@@ -31,10 +32,22 @@ export async function createTransactionAction(formData: FormData) {
 
   db.prepare(
     `
-    INSERT INTO transactions (account_id, person_id, booked_at, label, category, direction, amount_cents, source)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'manual')
+    INSERT INTO transactions (
+      account_id, person_id, booked_at, label, category, direction, amount_cents, source,
+      is_excluded_from_cashflow
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'manual', ?)
     `
-  ).run(accountId, account.person_id, bookedAt, label, category, direction, amountCents);
+  ).run(
+    accountId,
+    account.person_id,
+    bookedAt,
+    label,
+    category,
+    direction,
+    amountCents,
+    isExcludedFromCashflow ? 1 : 0
+  );
 
   revalidatePath('/transactions');
   revalidatePath('/comptes');
@@ -57,6 +70,7 @@ export async function updateTransactionAction(transactionId: number, formData: F
   const category = (formData.get('category') as string)?.trim() || null;
   const direction = formData.get('direction') as 'inflow' | 'outflow';
   const amount = Number(formData.get('amount') || 0);
+  const isExcludedFromCashflow = formData.get('excludeFromCashflow') === 'on';
 
   if (!accountId || !bookedAt || !label || !direction || amount <= 0) {
     throw new Error(
@@ -79,7 +93,10 @@ export async function updateTransactionAction(transactionId: number, formData: F
   db.prepare(
     `
     UPDATE transactions
-    SET account_id = ?, person_id = ?, booked_at = ?, label = ?, category = ?, direction = ?, amount_cents = ?
+    SET account_id = ?, person_id = ?, booked_at = ?, label = ?, category = ?, direction = ?,
+        amount_cents = ?, is_excluded_from_cashflow = ?,
+        is_internal_transfer = CASE WHEN ? = 1 THEN is_internal_transfer ELSE 0 END,
+        transfer_group_id = CASE WHEN ? = 1 THEN transfer_group_id ELSE NULL END
     WHERE id = ?
     `
   ).run(
@@ -90,6 +107,9 @@ export async function updateTransactionAction(transactionId: number, formData: F
     category,
     direction,
     amountCents,
+    isExcludedFromCashflow ? 1 : 0,
+    isExcludedFromCashflow ? 1 : 0,
+    isExcludedFromCashflow ? 1 : 0,
     transactionId
   );
 
