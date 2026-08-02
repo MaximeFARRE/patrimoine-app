@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { getAccountDetailPageData } from './queries';
+import { getAccountDetailPageData, getAccountsPageData } from './queries';
 
 describe('accounts queries', () => {
   let db: Database.Database;
@@ -208,5 +208,58 @@ describe('accounts queries', () => {
       Math.round((family!.account.balanceCents * 50) / 100)
     );
     expect(person2?.account.balanceCents).toBe(person1?.account.balanceCents);
+  });
+
+  it('keeps a foreign account in native currency and values it with the latest known rate', () => {
+    db.prepare(
+      `
+      INSERT INTO accounts (id, person_id, name, account_type, currency, institution, opening_balance_cents)
+      VALUES (45, 1, 'Revolut USD', 'savings', 'USD', 'Revolut', 10000)
+      `
+    ).run();
+    db.prepare(
+      `
+      INSERT INTO transactions(account_id, person_id, booked_at, label, category, direction, amount_cents)
+      VALUES (45, 1, '2026-06-15', 'Interest paid', 'Interest income', 'inflow', 1000)
+      `
+    ).run();
+    db.prepare(
+      `
+      INSERT OR REPLACE INTO fx_rates(base_ccy, quote_ccy, asof, rate)
+      VALUES ('USD', 'EUR', '2026-06-01', 0.9), ('USD', 'EUR', '2026-08-01', 0.8)
+      `
+    ).run();
+
+    const detail = getAccountDetailPageData(45);
+    const listItem = getAccountsPageData().accounts.find((account) => account.id === 45);
+
+    expect(detail?.account).toMatchObject({
+      currency: 'USD',
+      nativeBalanceCents: 11000,
+      balanceCents: 8800,
+      fxRate: 0.8,
+      fxRateDate: '2026-08-01',
+      isFxMissing: false,
+    });
+    expect(detail?.monthlyBalances.at(-1)?.balanceCents).toBe(9900);
+    expect(listItem).toMatchObject({ nativeBalanceCents: 11000, balanceCents: 8800 });
+  });
+
+  it('flags a foreign balance when no rate is available', () => {
+    db.prepare(
+      `
+      INSERT INTO accounts (id, person_id, name, account_type, currency, institution, opening_balance_cents)
+      VALUES (46, 1, 'Revolut CHF', 'savings', 'CHF', 'Revolut', 25000)
+      `
+    ).run();
+
+    const account = getAccountsPageData().accounts.find((item) => item.id === 46);
+
+    expect(account).toMatchObject({
+      nativeBalanceCents: 25000,
+      balanceCents: 0,
+      fxRate: null,
+      isFxMissing: true,
+    });
   });
 });
