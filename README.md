@@ -23,16 +23,10 @@ Installer les dependances:
 npm install
 ```
 
-Creer ou mettre a jour la base SQLite locale:
+Creer ou mettre a jour la base SQLite locale. Cette commande conserve les donnees existantes:
 
 ```bash
 npm run db:migrate
-```
-
-Charger les donnees de demonstration:
-
-```bash
-npm run db:seed
 ```
 
 Lancer l'app:
@@ -42,6 +36,35 @@ npm run dev
 ```
 
 Ouvrir [http://localhost:3000](http://localhost:3000).
+
+Sur ce Mac, le fichier local `lancer-app.command` permet aussi de demarrer l'app par double-clic
+lorsqu'il est present. Il contient un chemin propre a la machine et n'est pas une dependance du
+projet.
+
+### Donnees de demonstration
+
+Le seed est reserve aux essais avec des donnees fictives:
+
+```bash
+npm run db:seed
+```
+
+Attention: cette commande efface le contenu courant de la base avant de charger la demo. Ne pas
+l'executer apres avoir commence a utiliser des donnees personnelles.
+
+## Premier Chargement De Donnees Reelles
+
+Une base vide est un etat normal. Le parcours recommande est:
+
+1. Creer les membres du foyer dans `/parametres?tab=membres`.
+2. Selectionner la personne concernee dans le selecteur de scope.
+3. Creer manuellement les comptes necessaires ou ouvrir `/parametres?tab=donnees` pour importer.
+4. Creer une sauvegarde locale avant chaque import important.
+5. Previsualiser le fichier Bankin ou Trade Republic, verifier les comptes cibles, puis confirmer.
+6. Controler les transactions, les soldes et les alertes de qualite avant d'ajouter une autre source.
+
+Pour Bankin, un import lance depuis un scope personne ne peut utiliser que les comptes de cette
+personne. Chaque import est historise et peut etre annule apres confirmation depuis l'historique.
 
 ## Experience actuelle
 
@@ -82,6 +105,13 @@ La base locale par defaut est:
 data/patrimoine.db
 ```
 
+Les sauvegardes manuelles sont stockees dans `data/backups/`. Elles peuvent etre creees et
+restaurees depuis `/parametres?tab=donnees`; une restauration remplace toute la base active et
+demande une confirmation explicite.
+
+Les exports CSV couvrent les comptes et les transactions. Les snapshots patrimoniaux restent dans
+la base et ses sauvegardes, mais ne sont pas inclus dans ces exports CSV.
+
 Les bases SQLite, imports, exports, fichiers d'environnement et donnees financieres personnelles ne doivent pas etre commits.
 
 ## Architecture
@@ -101,7 +131,9 @@ app/ and components/ -> features/ -> lib/domain/ -> lib/db/
 
 ## Imports et Sync Marche
 
-L'import Bankin sait previsualiser, dedoublonner, inserer, historiser et annuler un batch. Les categories Bankin peuvent etre mappees vers des categories internes via `/parametres?tab=donnees`.
+L'import Bankin accepte les exports CSV et JSON pris en charge par l'assistant. Il sait
+previsualiser, dedoublonner, inserer, historiser et annuler un batch. Les categories Bankin peuvent
+etre mappees vers des categories internes via `/parametres?tab=donnees`.
 
 L'import Trade Republic couvre le CSV exporte et une integration locale via `pytr`. Cette integration depend de la session locale, du 2FA et des pre-requis Python; elle reste a valider sur une machine propre avant release.
 
