@@ -26,6 +26,7 @@ export type TrPortfolioSnapshot = {
       latestPriceCents: number;
       priceCurrency: string;
       valuationCents: number;
+      averageBuyInCents: number;
     }>;
   }>;
 };

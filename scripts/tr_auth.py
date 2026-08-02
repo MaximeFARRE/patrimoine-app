@@ -285,6 +285,7 @@ async def fetch_current_portfolio(tr):
                     "latestPriceCents": money_to_cents(price),
                     "priceCurrency": last.get("currencyId") or "EUR",
                     "valuationCents": money_to_cents(valuation),
+                    "averageBuyInCents": money_to_cents(raw_position.get("averageBuyIn") or 0),
                 })
 
             accounts.append({
