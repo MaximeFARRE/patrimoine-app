@@ -13,7 +13,7 @@ import {
   computePortfolioAnalytics,
   type PortfolioAnalytics,
 } from '../../lib/domain/portfolio-analytics';
-import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
+import type { DataScope } from '../../lib/domain/scope';
 import { getAccountScopeOwnershipPctWithDb } from '../sharing/service';
 
 export type PortfolioPageData = {
@@ -39,10 +39,6 @@ export type PortfolioPageData = {
 export function getPortfolioPageData(scope: DataScope = { type: 'family' }): PortfolioPageData {
   migrateDatabase();
   const db = getDb();
-  const accountFilter = scopePersonWhere(scope, 'person_id');
-  const accountWhere = accountFilter.sql ? `WHERE ${accountFilter.sql}` : '';
-  const txFilter = scopePersonWhere(scope, 't.person_id');
-  const txWhere = txFilter.sql ? `AND ${txFilter.sql}` : '';
 
   // 1. Fetch assets
   const assetRows = db
@@ -103,19 +99,25 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
     .all() as AssetSplit[];
 
   // 4. Fetch accounts
-  const accountRows = db
+  const allAccountRows = db
     .prepare(
       `
     SELECT id, name, currency
     FROM accounts
-    ${accountWhere}
     ORDER BY name
   `
     )
-    .all(...accountFilter.params) as { id: number; name: string; currency: string }[];
+    .all() as { id: number; name: string; currency: string }[];
+  const accountPcts = new Map(
+    allAccountRows.map((account) => [
+      account.id,
+      getAccountScopeOwnershipPctWithDb(db, account.id, scope),
+    ])
+  );
+  const accountRows = allAccountRows.filter((account) => (accountPcts.get(account.id) ?? 0) > 0);
 
   // 5. Fetch portfolio transactions
-  const txRows = db
+  const rawTxRows = db
     .prepare(
       `
     SELECT
@@ -139,15 +141,25 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
     JOIN assets a ON t.asset_id = a.id
     JOIN accounts ac ON t.account_id = ac.id
     WHERE t.asset_id IS NOT NULL AND t.transaction_type IS NOT NULL
-    ${txWhere}
     ORDER BY t.booked_at DESC, t.id DESC
   `
     )
-    .all(...txFilter.params) as (PortfolioTransaction & {
+    .all() as (PortfolioTransaction & {
     assetSymbol: string;
     assetName: string;
     accountName: string;
   })[];
+  const txRows = rawTxRows
+    .filter((transaction) => (accountPcts.get(transaction.accountId) ?? 0) > 0)
+    .map((transaction) => {
+      const factor = (accountPcts.get(transaction.accountId) ?? 0) / 100;
+      return {
+        ...transaction,
+        amountCents: Math.round(transaction.amountCents * factor),
+        quantity: transaction.quantity === null ? null : transaction.quantity * factor,
+        feesCents: Math.round(transaction.feesCents * factor),
+      };
+    });
 
   // 6. Map to domain transactions
   const domainTransactions: PortfolioTransaction[] = txRows.map((t) => ({
@@ -196,24 +208,29 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
     splitRows
   );
 
-  const interestRow = db
+  const interestRows = db
     .prepare(
       `
-    SELECT COALESCE(SUM(t.amount_cents), 0) AS interestCents
+    SELECT t.account_id AS accountId, COALESCE(SUM(t.amount_cents), 0) AS interestCents
     FROM transactions t
     JOIN accounts ac ON t.account_id = ac.id
     WHERE t.asset_id IS NULL
       AND t.direction = 'inflow'
       AND t.category = 'Intérêts'
-      ${txWhere}
+    GROUP BY t.account_id
   `
     )
-    .get(...txFilter.params) as { interestCents: number };
+    .all() as Array<{ accountId: number; interestCents: number }>;
+  const interestCents = interestRows.reduce(
+    (sum, row) =>
+      sum + Math.round((row.interestCents * (accountPcts.get(row.accountId) ?? 0)) / 100),
+    0
+  );
 
   const incomeSummary = {
     dividendsCents: summary.totalDividendsCents,
-    interestCents: interestRow.interestCents,
-    totalCents: summary.totalDividendsCents + interestRow.interestCents,
+    interestCents,
+    totalCents: summary.totalDividendsCents + interestCents,
   };
 
   return {
