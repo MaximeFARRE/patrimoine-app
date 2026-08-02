@@ -18,7 +18,7 @@ import React, { useState } from 'react';
 import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
 
 import { ChartFrame, StableResponsiveContainer } from '@/components/chart-frame';
-import { formatEuros, formatPercent, formatSignedEuros } from '@/lib/domain/format';
+import { formatCurrency, formatEuros, formatPercent, formatSignedEuros } from '@/lib/domain/format';
 import type { AccountDetailData } from './queries';
 import { DeleteAccountButton } from './delete-account-button';
 import { EditAccountButton } from './edit-account-button';
@@ -50,8 +50,15 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
   const searchParams = useSearchParams();
   const scope = searchParams.get('scope');
   const returnHref = scope ? `/comptes?scope=${encodeURIComponent(scope)}` : '/comptes';
-  const { account, transactions, monthlyBalances, qualityIssues, accounts, investmentPerformance } =
-    initialData;
+  const {
+    account,
+    transactions,
+    monthlyBalances,
+    qualityIssues,
+    accounts,
+    investmentPerformance,
+    interestSummary,
+  } = initialData;
 
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
 
@@ -135,9 +142,17 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
                 account.balanceCents < 0 ? 'text-amber-700' : 'text-slate-900'
               }`}
             >
-              {formatEuros(account.balanceCents)}
+              {account.currency === 'EUR'
+                ? formatEuros(account.balanceCents)
+                : formatCurrency(account.nativeBalanceCents, account.currency)}
             </p>
-            <p className="text-xs text-slate-500 font-medium">Solde calculé temps réel</p>
+            <p className="text-xs text-slate-500 font-medium">
+              {account.currency === 'EUR'
+                ? 'Solde calculé temps réel'
+                : account.isFxMissing
+                  ? `Taux ${account.currency}/EUR manquant`
+                  : `${formatEuros(account.balanceCents)} au taux de ${account.fxRate?.toFixed(4)}`}
+            </p>
           </div>
           <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
             <Coins className="size-5 text-slate-600" />
@@ -180,7 +195,7 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
               Solde initial
             </p>
             <p className="text-2xl font-bold text-slate-900 tracking-tight">
-              {formatEuros(account.openingBalanceCents)}
+              {formatCurrency(account.openingBalanceCents, account.currency)}
             </p>
             <p className="text-xs text-slate-500 font-medium">Solde à la création</p>
           </div>
@@ -210,6 +225,35 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
             label="Rendement annualisé (TRI)"
             tone={(investmentPerformance.annualizedReturn ?? 0) >= 0 ? 'positive' : 'negative'}
             value={formatNullablePercent(investmentPerformance.annualizedReturn)}
+          />
+        </section>
+      ) : null}
+
+      {interestSummary || account.interestRateAnnual !== null ? (
+        <section aria-label="Rémunération du compte" className="mt-4 grid gap-4 md:grid-cols-3">
+          <PerformanceMetric
+            label="Intérêts reçus sur 12 mois"
+            value={
+              interestSummary
+                ? formatCurrency(interestSummary.receivedNativeCents, account.currency)
+                : 'Aucun versement reconnu'
+            }
+          />
+          <PerformanceMetric
+            label="Taux annuel courant"
+            value={
+              account.interestRateAnnual === null
+                ? 'Non renseigné'
+                : `${account.interestRateAnnual}%`
+            }
+          />
+          <PerformanceMetric
+            label="Rendement réalisé annualisé"
+            value={
+              interestSummary?.realizedAnnualRate === null || !interestSummary
+                ? 'Non calculable'
+                : `${interestSummary.realizedAnnualRate.toFixed(2)}%`
+            }
           />
         </section>
       ) : null}
@@ -333,7 +377,12 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
                             tx.direction === 'inflow' ? 'text-emerald-600' : 'text-slate-700'
                           }`}
                         >
-                          {formatSignedEuros(signedAmount)}
+                          {tx.currency === 'EUR'
+                            ? formatSignedEuros(signedAmount)
+                            : `${tx.direction === 'inflow' ? '+' : '-'}${formatCurrency(
+                                tx.amountCents,
+                                tx.currency
+                              )}`}
                         </p>
                         <EditTransactionButton transaction={tx} accounts={accounts} />
                       </div>
@@ -438,7 +487,7 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
               <div className="flex justify-between border-b border-slate-50 pb-2">
                 <dt className="text-slate-400 font-medium">Solde initial</dt>
                 <dd className="font-semibold text-slate-700">
-                  {formatEuros(account.openingBalanceCents)}
+                  {formatCurrency(account.openingBalanceCents, account.currency)}
                 </dd>
               </div>
               {account.cashBalanceCents !== null && (
@@ -446,7 +495,9 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
                   <div className="flex justify-between border-b border-slate-50 pb-2">
                     <dt className="text-slate-400 font-medium">Poche espèces (liquidités)</dt>
                     <dd className="font-semibold text-slate-700">
-                      {formatEuros(account.cashBalanceCents)}
+                      {account.nativeCashBalanceCents === null
+                        ? formatEuros(account.cashBalanceCents)
+                        : formatCurrency(account.nativeCashBalanceCents, account.currency)}
                     </dd>
                   </div>
                   <div className="flex justify-between border-b border-slate-50 pb-2">
@@ -461,6 +512,14 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
                 <div className="flex justify-between border-b border-slate-50 pb-2">
                   <dt className="text-slate-400 font-medium">Taux d&apos;intérêt annuel</dt>
                   <dd className="font-semibold text-slate-700">{account.interestRateAnnual}%</dd>
+                </div>
+              )}
+              {account.currency !== 'EUR' && account.fxRate !== null && (
+                <div className="flex justify-between border-b border-slate-50 pb-2">
+                  <dt className="text-slate-400 font-medium">Dernier taux vers EUR</dt>
+                  <dd className="font-semibold text-slate-700">
+                    {account.fxRate.toFixed(4)} · {account.fxRateDate}
+                  </dd>
                 </div>
               )}
               <div className="flex justify-between">
