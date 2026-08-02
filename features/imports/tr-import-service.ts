@@ -12,6 +12,10 @@ type TrPreviewOptions = {
   portfolioSnapshot?: TrPortfolioSnapshot;
 };
 
+type TrImportOptions = TrPreviewOptions & {
+  customAssets?: Record<string, { symbol: string; name: string; currency: string }>;
+};
+
 export type TRPreviewRow = {
   date: string;
   type: ReturnType<typeof parseTrCsv>['rows'][number]['type'];
@@ -227,7 +231,7 @@ export function previewTrCsvWithDb(
         `
       SELECT
         asset_id AS assetId,
-        SUM(CASE WHEN direction = 'inflow' THEN quantity ELSE -quantity END) as qty
+        SUM(CASE WHEN transaction_type = 'ACHAT' THEN quantity ELSE -quantity END) as qty
       FROM transactions
       WHERE account_id = ? AND asset_id IS NOT NULL AND transaction_type IN ('ACHAT', 'VENTE')
       GROUP BY asset_id
@@ -627,10 +631,7 @@ export function importTrCsv(
   csv: string,
   assetMappings: Record<string, number>,
   filename: string | null = null,
-  options: {
-    personId?: number | null;
-    customAssets?: Record<string, { symbol: string; name: string; currency: string }>;
-  } = {}
+  options: TrImportOptions = {}
 ): TRImportResult {
   migrateDatabase();
   return importTrCsvWithDb(getDb(), csv, assetMappings, filename, options);
@@ -641,10 +642,7 @@ export function importTrCsvWithDb(
   csv: string,
   assetMappings: Record<string, number>,
   filename: string | null = null,
-  options: {
-    personId?: number | null;
-    customAssets?: Record<string, { symbol: string; name: string; currency: string }>;
-  } = {}
+  options: TrImportOptions = {}
 ): TRImportResult {
   const parsed = parseTrCsv(csv);
   const personId = resolveImportPerson(db, options.personId);
@@ -665,7 +663,13 @@ export function importTrCsvWithDb(
   });
   insertMappings();
 
-  ensureAutoCreatedAssets(db, parsed.rows, assetMappings, options.customAssets);
+  ensureAutoCreatedAssets(
+    db,
+    parsed.rows,
+    assetMappings,
+    options.customAssets,
+    options.portfolioSnapshot
+  );
 
   // Reload assets and aliases after explicit mappings and automatic ISIN creation.
   const assets = getExistingAssets(db);
@@ -820,7 +824,10 @@ export function importTrCsvWithDb(
   insert();
 
   // Generate preview of what we parsed
-  const preview = previewTrCsvWithDb(db, csv);
+  const preview = previewTrCsvWithDb(db, csv, {
+    personId,
+    portfolioSnapshot: options.portfolioSnapshot,
+  });
 
   return {
     ...preview,
@@ -834,7 +841,8 @@ function ensureAutoCreatedAssets(
   db: Database.Database,
   rows: ReturnType<typeof parseTrCsv>['rows'],
   assetMappings: Record<string, number>,
-  customAssets?: Record<string, { symbol: string; name: string; currency: string }>
+  customAssets?: Record<string, { symbol: string; name: string; currency: string }>,
+  portfolioSnapshot?: TrPortfolioSnapshot
 ) {
   const createAssets = db.transaction(() => {
     let assets = getExistingAssets(db);
@@ -876,6 +884,27 @@ function ensureAutoCreatedAssets(
         }
         assets = getExistingAssets(db);
         aliases = getStoredAliases(db);
+      }
+    }
+
+    for (const account of portfolioSnapshot?.accounts ?? []) {
+      for (const position of account.positions) {
+        if (resolveAsset(position.rawIdentifier, position.name, assets, aliases)) continue;
+
+        const custom = customAssets?.[position.rawIdentifier];
+        const symbol = custom?.symbol || position.rawIdentifier;
+        const name = custom?.name || position.name;
+        const currency = custom?.currency || position.priceCurrency;
+        insertAsset.run(symbol, name, inferAssetType(name), currency);
+
+        const asset = db.prepare('SELECT id FROM assets WHERE symbol = ?').get(symbol) as
+          | { id: number }
+          | undefined;
+        if (asset) {
+          insertAlias.run(position.rawIdentifier, asset.id);
+          assets = getExistingAssets(db);
+          aliases = getStoredAliases(db);
+        }
       }
     }
   });
