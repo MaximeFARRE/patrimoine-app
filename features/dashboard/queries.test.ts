@@ -84,4 +84,25 @@ describe('dashboard queries', () => {
     expect(alice.interPersonBalanceCents).toBe(100000);
     expect(bob.interPersonBalanceCents).toBe(-100000);
   });
+
+  it('values foreign balances at the latest rate and cashflow at the booking-date rate', () => {
+    const db = globalThis.patrimoineDb!;
+    db.prepare(
+      `INSERT INTO accounts(id, person_id, name, account_type, currency, opening_balance_cents)
+       VALUES (3, 1, 'Revolut USD', 'savings', 'USD', 10000)`
+    ).run();
+    db.prepare(
+      `INSERT INTO transactions(account_id, person_id, booked_at, label, category, direction, amount_cents)
+       VALUES (3, 1, '2026-06-10', 'Interest paid', 'Interest income', 'inflow', 10000)`
+    ).run();
+    db.prepare(
+      `INSERT INTO fx_rates(base_ccy, quote_ccy, asof, rate)
+       VALUES ('USD', 'EUR', '2026-06-01', 0.9), ('USD', 'EUR', '2026-08-01', 0.8)`
+    ).run();
+
+    const family = getDashboardData({ type: 'family' }, 'Famille');
+
+    expect(family.summary.liquidAssetsCents).toBe(516000);
+    expect(family.summary.monthInflowCents).toBe(809000);
+  });
 });
