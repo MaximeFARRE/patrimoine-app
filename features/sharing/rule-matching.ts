@@ -46,12 +46,15 @@ export function getMatchingTransactions(
 export function countMatchingHistoryWithDb(db: Database.Database, transactionId: number): number {
   const transaction = getTransactionForSharing(db, transactionId);
   if (!transaction) return 0;
-  return getMatchingTransactions(
-    db,
-    transaction.account_id,
-    transaction.direction,
-    normalizeSharingLabel(transaction.label)
-  ).length;
+  return Math.max(
+    getMatchingTransactions(
+      db,
+      transaction.account_id,
+      transaction.direction,
+      normalizeSharingLabel(transaction.label)
+    ).length - 1,
+    0
+  );
 }
 
 export function applySharingRulesToTransactionWithDb(
