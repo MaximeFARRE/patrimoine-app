@@ -28,8 +28,18 @@ export function SharingPairForm({ people }: { people: SharingPerson[] }) {
         Ce choix est fait une seule fois et limite les règles et le compteur à ces deux personnes.
       </p>
       <form action={submit} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
-        <PairSelect label="Première personne" name="personAId" people={people} />
-        <PairSelect label="Deuxième personne" name="personBId" people={people} />
+        <PairSelect
+          defaultValue={people[0]?.id}
+          label="Première personne"
+          name="personAId"
+          people={people}
+        />
+        <PairSelect
+          defaultValue={people[1]?.id}
+          label="Deuxième personne"
+          name="personBId"
+          people={people}
+        />
         <button
           className="h-10 rounded-md bg-slate-950 px-4 text-sm font-medium text-white"
           type="submit"
@@ -46,7 +56,9 @@ function PairSelect({
   label,
   name,
   people,
+  defaultValue,
 }: {
+  defaultValue?: number;
   label: string;
   name: string;
   people: SharingPerson[];
@@ -54,7 +66,11 @@ function PairSelect({
   return (
     <label className="text-sm font-medium text-slate-700">
       {label}
-      <select className="mt-1 block h-10 min-w-48 rounded-md border bg-white px-3" name={name}>
+      <select
+        className="mt-1 block h-10 min-w-48 rounded-md border bg-white px-3"
+        defaultValue={defaultValue}
+        name={name}
+      >
         {people.map((person) => (
           <option key={person.id} value={person.id}>
             {person.displayName}
