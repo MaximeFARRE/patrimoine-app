@@ -135,3 +135,27 @@ Consequences:
 - Restore refuses path traversal and only accepts timestamped backup filenames.
 - The app closes the active SQLite connection before replacing `data/patrimoine.db`.
 - Account and transaction CSV exports are served by local API routes without including filesystem paths.
+
+## 2026-07-30 - Keep the progression cockpit factual and automatic
+
+Decision: derive the investment-capacity cockpit from existing transactions and balances without
+asking users to create a strategy or accepting personal investment decisions from the app.
+
+Reasons:
+
+- The app should reduce data-entry time and make financial progress visible at a glance.
+- Income, expenses, savings capacity, liquidity coverage and trends are mathematical observations.
+- Allocation targets, reserve thresholds and product choices depend on personal circumstances.
+- Neutral facts remain useful to every family member without presenting financial advice.
+
+Consequences:
+
+- Cashflow calculations exclude internal transfers and investment movements according to shared
+  domain rules.
+- Negative investment capacity remains visible and is never clamped to zero.
+- Three-month comparisons require six covered months; incomplete history is stated explicitly.
+- Monthly wealth snapshots are idempotent per family/person scope and are never backfilled with
+  invented history.
+- Projection income and expenses evolve with their assumptions and are displayed in today's
+  constant euros.
+- The UI does not qualify results as good or bad and does not prescribe personal actions.

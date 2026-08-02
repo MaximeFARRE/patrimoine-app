@@ -37,9 +37,9 @@ npm run dev
 
 Ouvrir [http://localhost:3000](http://localhost:3000).
 
-Sur ce Mac, le fichier local `lancer-app.command` permet aussi de demarrer l'app par double-clic
-lorsqu'il est present. Il contient un chemin propre a la machine et n'est pas une dependance du
-projet.
+Deux lanceurs macOS peuvent etre utilises: `patrimoine.command`, version portable du projet qui
+lance le build de production sur le port 3001, et `lancer-app.command`, raccourci local simplifie
+qui lance le serveur de developpement sur le port 3000 avec un chemin propre a ce Mac.
 
 ### Donnees de demonstration
 

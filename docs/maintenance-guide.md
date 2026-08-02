@@ -1,6 +1,6 @@
 # Guide de maintenance
 
-Derniere mise a jour: 2026-07-12
+Derniere mise a jour: 2026-08-02
 
 Ce guide complete `AGENTS.md`. Il sert de reference rapide pour modifier l'application sans
 regrossir les fichiers deja sensibles.
@@ -45,21 +45,25 @@ app/ and components/ -> features/ -> lib/domain/ -> lib/db/
 | Projections           | `app/projections/page.tsx`, `features/projections/*`, `lib/domain/projections.ts`, `lib/domain/credits.ts` |
 | Parametres et qualite | `app/parametres/page.tsx`, `features/settings/*`, `features/data-quality/*`, `features/backups/*`          |
 | Recherche             | `app/recherche/page.tsx`, `features/search/*`                                                              |
+| Dashboard             | `features/dashboard/*`, `lib/domain/dashboard.ts`, `lib/domain/investment-capacity.ts`                     |
 
 ## Cibles De Refactor Prioritaires
 
 ### Portefeuille
 
-Extraire progressivement:
+Deja extrait: onglets, alertes qualite, KPI, historique de marche, formulaire actif et formatters.
 
-- formulaires actifs, operations, prix et FX;
+Prochaines extractions rentables dans `portfolio-page.tsx`:
+
+- formulaires operations, prix et FX;
 - table des positions;
 - table des operations;
-- diagnostics et cartes de synthese.
+- orchestration des modales et feedbacks.
 
 ### Trade Republic
 
-Isoler par etape:
+Les types, helpers UI, onglets, entete et maintenance `pytr` ont ete extraits. Les prochains blocs
+rentables dans `tr-import-client.tsx` sont:
 
 - statut/session;
 - login 2FA;
@@ -69,12 +73,23 @@ Isoler par etape:
 
 ### Actifs Prives
 
-Isoler:
+Le chrome de page, le resume, les dialogues de confirmation, l'etat vide et les helpers
+d'affichage sont deja separes. Il reste surtout a isoler:
 
 - formulaire actif;
 - edition des quote-parts;
 - ajout/suppression de valorisation;
 - liste/cartes d'actifs.
+
+## Securite Des Donnees Locales
+
+- `npm run db:migrate` met a jour le schema sans effacer les donnees.
+- `npm run db:seed` efface les donnees courantes avant de charger la demo.
+- Creer une sauvegarde depuis `/parametres?tab=donnees` avant une migration sensible ou un import
+  important.
+- Ne jamais utiliser une base personnelle dans un test automatise; definir `PATRIMOINE_DB_PATH`
+  vers un dossier temporaire.
+- Ne jamais stage les bases, sauvegardes, imports, exports ou donnees financieres.
 
 ## Pattern Server Action
 
@@ -125,6 +140,9 @@ Smoke tests recommandes avant release:
 - creer un actif cote, une operation, un prix et un taux FX;
 - creer un actif prive avec quote-parts et valorisation;
 - sauvegarder un scenario ou objectif de projection.
+
+Reference au 2026-08-01: 36 fichiers de tests et 160 tests. Ce nombre est un repere, pas un objectif
+de couverture; chaque changement doit executer les tests du domaine touche.
 
 ## Anti-Patterns
 
