@@ -60,6 +60,7 @@ describe('accounts queries', () => {
       latestTransactionDate: '2026-05-15',
       cashBalanceCents: null,
       interestRateAnnual: null,
+      ownerships: [{ personId: 1, displayName: 'Famille', ownershipPct: 100 }],
     });
 
     // Validate transactions list (sorted DESC by bookedAt)
