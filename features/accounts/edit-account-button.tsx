@@ -88,6 +88,7 @@ export function EditAccountButton({ account }: EditAccountProps) {
               <option value="checking">Compte courant</option>
               <option value="savings">Épargne</option>
               <option value="brokerage">Bourse / Titres</option>
+              <option value="life_insurance">Assurance-vie</option>
               <option value="loan">Crédit / Prêt</option>
               <option value="real_estate">Immobilier</option>
               <option value="private_equity">Private Equity</option>
@@ -123,7 +124,9 @@ export function EditAccountButton({ account }: EditAccountProps) {
             />
           </div>
 
-          {['brokerage', 'real_estate', 'private_equity', 'business'].includes(accountType) && (
+          {['brokerage', 'life_insurance', 'real_estate', 'private_equity', 'business'].includes(
+            accountType
+          ) && (
             <div>
               <label htmlFor="cashBalance" className="block text-sm font-medium text-slate-700">
                 Poche espèces / Liquidités (en €)

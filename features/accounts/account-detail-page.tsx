@@ -34,6 +34,7 @@ const accountTypeLabels: Record<string, string> = {
   checking: 'Compte courant',
   savings: 'Épargne',
   brokerage: 'Bourse / Titres',
+  life_insurance: 'Assurance-vie',
   loan: 'Crédit',
   real_estate: 'Immobilier',
   private_equity: 'Private equity',
