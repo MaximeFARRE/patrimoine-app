@@ -136,6 +136,10 @@ export function getTransactionsPageData(
       JOIN accounts ON accounts.id = transactions.account_id
       LEFT JOIN shared_transactions ON shared_transactions.transaction_id = transactions.id
       LEFT JOIN inter_person_entries ON inter_person_entries.transaction_id = transactions.id
+        OR (
+          inter_person_entries.transfer_group_id IS NOT NULL
+          AND inter_person_entries.transfer_group_id = transactions.transfer_group_id
+        )
       ${whereSql}
       ORDER BY transactions.booked_at DESC, transactions.id DESC
       LIMIT 100
