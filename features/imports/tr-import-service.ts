@@ -816,6 +816,10 @@ export function importTrCsvWithDb(
       insertedCount += 1;
     });
 
+    if (options.portfolioSnapshot) {
+      reconcilePortfolioSnapshot(db, personId, batchId, options.portfolioSnapshot, assets, aliases);
+    }
+
     refreshTradeRepublicCashBalances(db, personId);
 
     db.prepare('UPDATE import_batches SET row_count = ? WHERE id = ?').run(insertedCount, batchId);
@@ -910,6 +914,113 @@ function ensureAutoCreatedAssets(
   });
 
   createAssets();
+}
+
+function reconcilePortfolioSnapshot(
+  db: Database.Database,
+  personId: number,
+  batchId: number,
+  snapshot: TrPortfolioSnapshot,
+  assets: Array<{ id: number; symbol: string; name: string; currency: string }>,
+  aliases: Map<string, number>
+): void {
+  const insertAdjustment = db.prepare(`
+    INSERT INTO transactions(
+      account_id, person_id, booked_at, label, category, direction, amount_cents,
+      transaction_type, asset_id, quantity, unit_price_cents, fees_cents, source,
+      import_batch_id, is_excluded_from_cashflow
+    ) VALUES (?, ?, ?, ?, 'Ajustement de synchronisation', ?, ?, ?, ?, ?, ?, 0,
+      'trade_republic', ?, 1)
+  `);
+  const upsertPrice = db.prepare(`
+    INSERT INTO prices(asset_id, date, price_cents, currency, source)
+    VALUES (?, ?, ?, ?, 'trade_republic')
+    ON CONFLICT(asset_id, date) DO UPDATE SET
+      price_cents = excluded.price_cents,
+      currency = excluded.currency,
+      source = excluded.source
+  `);
+  const today = new Date().toISOString().slice(0, 10);
+
+  for (const snapshotAccount of snapshot.accounts) {
+    const accountId = ensureTrAccount(db, personId, snapshotAccount.accountName);
+    const currentRows = db
+      .prepare(
+        `
+        SELECT asset_id AS assetId,
+          SUM(CASE WHEN transaction_type = 'ACHAT' THEN quantity ELSE -quantity END) AS quantity
+        FROM transactions
+        WHERE account_id = ? AND asset_id IS NOT NULL
+          AND transaction_type IN ('ACHAT', 'VENTE')
+        GROUP BY asset_id
+        `
+      )
+      .all(accountId) as Array<{ assetId: number; quantity: number }>;
+    const currentQuantities = new Map(currentRows.map((row) => [row.assetId, row.quantity]));
+    const targetPositions = new Map<number, (typeof snapshotAccount.positions)[number]>();
+
+    for (const position of snapshotAccount.positions) {
+      const asset = resolveAsset(position.rawIdentifier, position.name, assets, aliases);
+      if (!asset) {
+        throw new Error(`Actif Trade Republic non résolu : ${position.rawIdentifier}`);
+      }
+      targetPositions.set(asset.id, position);
+      upsertPrice.run(asset.id, today, position.latestPriceCents, position.priceCurrency);
+    }
+
+    const assetIds = new Set([...currentQuantities.keys(), ...targetPositions.keys()]);
+    for (const assetId of assetIds) {
+      const currentQuantity = currentQuantities.get(assetId) ?? 0;
+      const target = targetPositions.get(assetId);
+      const targetQuantity = target?.quantity ?? 0;
+      const difference = targetQuantity - currentQuantity;
+      if (Math.abs(difference) < 0.0000001) continue;
+
+      const isPurchase = difference > 0;
+      insertAdjustment.run(
+        accountId,
+        personId,
+        today,
+        `Ajustement quantité Trade Republic - ${target?.name ?? assetId}`,
+        isPurchase ? 'outflow' : 'inflow',
+        0,
+        isPurchase ? 'ACHAT' : 'VENTE',
+        assetId,
+        Math.abs(difference),
+        isPurchase ? (target?.averageBuyInCents ?? 0) : (target?.latestPriceCents ?? 0),
+        batchId
+      );
+    }
+
+    const derivedCash = db
+      .prepare(
+        `
+        SELECT opening_balance_cents + COALESCE(SUM(
+          CASE WHEN direction = 'inflow' THEN amount_cents ELSE -amount_cents END
+        ), 0) AS balance
+        FROM accounts
+        LEFT JOIN transactions ON transactions.account_id = accounts.id
+        WHERE accounts.id = ?
+        `
+      )
+      .get(accountId) as { balance: number };
+    const cashDifference = snapshotAccount.cashCents - derivedCash.balance;
+    if (cashDifference !== 0) {
+      insertAdjustment.run(
+        accountId,
+        personId,
+        today,
+        'Ajustement solde espèces Trade Republic',
+        cashDifference > 0 ? 'inflow' : 'outflow',
+        Math.abs(cashDifference),
+        null,
+        null,
+        null,
+        null,
+        batchId
+      );
+    }
+  }
 }
 
 function inferAssetType(name: string): string {
