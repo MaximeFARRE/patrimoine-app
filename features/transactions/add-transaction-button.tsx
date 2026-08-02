@@ -110,6 +110,18 @@ export function AddTransactionButton({ accounts }: { accounts: AccountOption[] }
             />
           </div>
 
+          <label className="flex items-start gap-3 rounded-md border border-slate-200 p-3">
+            <input className="mt-0.5 accent-slate-950" name="excludeFromCashflow" type="checkbox" />
+            <span>
+              <span className="block text-sm font-medium text-slate-700">
+                Exclure des revenus et dépenses
+              </span>
+              <span className="mt-1 block text-xs text-slate-500">
+                Pour un virement interne, un versement d’épargne ou un autre mouvement patrimonial.
+              </span>
+            </span>
+          </label>
+
           <div>
             <label className="block text-sm font-medium text-slate-700">Sens *</label>
             <div className="mt-1 flex gap-4">

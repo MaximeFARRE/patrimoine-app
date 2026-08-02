@@ -18,6 +18,7 @@ type TransactionData = {
   direction: 'inflow' | 'outflow';
   amountCents: number;
   accountId: number;
+  isExcludedFromCashflow?: boolean;
 };
 
 type EditTransactionProps = {
@@ -128,6 +129,24 @@ export function EditTransactionButton({ transaction, accounts }: EditTransaction
               placeholder="Ex: Vie courante, Logement, Revenus"
             />
           </div>
+
+          <label className="flex items-start gap-3 rounded-md border border-slate-200 p-3">
+            <input
+              className="mt-0.5 accent-slate-950"
+              defaultChecked={Boolean(transaction.isExcludedFromCashflow)}
+              name="excludeFromCashflow"
+              type="checkbox"
+            />
+            <span>
+              <span className="block text-sm font-medium text-slate-700">
+                Exclure des revenus et dépenses
+              </span>
+              <span className="mt-1 block text-xs text-slate-500">
+                À utiliser pour les virements internes, l’épargne et les autres mouvements entre vos
+                comptes.
+              </span>
+            </span>
+          </label>
 
           <div>
             <label className="block text-sm font-medium text-slate-700">Sens *</label>
