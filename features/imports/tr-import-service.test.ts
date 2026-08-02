@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { previewTrCsvWithDb, importTrCsvWithDb } from './tr-import-service';
 import { rollbackImportBatchWithDb } from './bankin-import-service';
+import type { TrPortfolioSnapshot } from '../../lib/legacy/trade-republic';
 
 describe('Trade Republic CSV Import Service', () => {
   let db: Database.Database;
@@ -122,6 +123,111 @@ describe('Trade Republic CSV Import Service', () => {
       { name: 'Trade Republic CTO', txCount: 1 },
       { name: 'Trade Republic PEA', txCount: 1 },
     ]);
+  });
+
+  it('uses the current snapshot for account values and reconciles the imported portfolio', () => {
+    const csv = `Date,Type,ISIN,Name,Shares,Price,Amount,Fees,Currency,Account
+2026-06-01,Achat,CW8,Amundi MSCI World,2,300.00,600.00,0.00,EUR,PEA
+2026-06-02,Achat,US0378331005,Apple Inc.,1,100.00,100.00,0.00,EUR,CTO`;
+    const portfolioSnapshot: TrPortfolioSnapshot = {
+      accounts: [
+        {
+          accountName: 'Trade Republic CTO',
+          currency: 'EUR',
+          cashCents: 500,
+          positions: [
+            {
+              rawIdentifier: 'US0378331005',
+              name: 'Apple Inc.',
+              quantity: 2,
+              latestPriceCents: 20000,
+              priceCurrency: 'EUR',
+              valuationCents: 40000,
+              averageBuyInCents: 12500,
+            },
+          ],
+        },
+        {
+          accountName: 'Trade Republic PEA',
+          currency: 'EUR',
+          cashCents: 0,
+          positions: [
+            {
+              rawIdentifier: 'CW8',
+              name: 'Amundi MSCI World',
+              quantity: 3,
+              latestPriceCents: 40000,
+              priceCurrency: 'EUR',
+              valuationCents: 120000,
+              averageBuyInCents: 32000,
+            },
+            {
+              rawIdentifier: 'FR001400TES1',
+              name: 'PEA US Tech ESG',
+              quantity: 20,
+              latestPriceCents: 7500,
+              priceCurrency: 'EUR',
+              valuationCents: 150000,
+              averageBuyInCents: 7000,
+            },
+          ],
+        },
+      ],
+    };
+
+    const preview = previewTrCsvWithDb(db, csv, { portfolioSnapshot });
+    expect(preview.accounts).toMatchObject([
+      { accountName: 'Trade Republic CTO', projectedTotalValuationCents: 40500 },
+      { accountName: 'Trade Republic PEA', projectedTotalValuationCents: 270000 },
+    ]);
+    expect(preview.positions.find((position) => position.name === 'Apple Inc.')).toMatchObject({
+      projectedQuantity: 2,
+      latestPriceCents: 20000,
+      projectedValuationCents: 40000,
+    });
+    expect(preview.autoCreatedAssets).toContainEqual({
+      rawIdentifier: 'FR001400TES1',
+      name: 'PEA US Tech ESG',
+      currency: 'EUR',
+    });
+
+    const imported = importTrCsvWithDb(db, csv, { US0378331005: 2 }, 'sync.csv', {
+      portfolioSnapshot,
+    });
+    const quantities = db
+      .prepare(
+        `
+        SELECT accounts.name, assets.name AS assetName,
+          SUM(CASE WHEN transaction_type = 'ACHAT' THEN quantity ELSE -quantity END) AS quantity
+        FROM transactions
+        JOIN accounts ON accounts.id = transactions.account_id
+        JOIN assets ON assets.id = transactions.asset_id
+        GROUP BY accounts.id, assets.id
+        ORDER BY accounts.name, assets.name
+        `
+      )
+      .all();
+    expect(quantities).toEqual([
+      { name: 'Trade Republic CTO', assetName: 'Apple Inc.', quantity: 2 },
+      { name: 'Trade Republic PEA', assetName: 'Amundi MSCI World', quantity: 3 },
+      { name: 'Trade Republic PEA', assetName: 'PEA US Tech ESG', quantity: 20 },
+    ]);
+    expect(
+      db
+        .prepare(
+          "SELECT name, cash_balance_cents FROM accounts WHERE institution = 'Trade Republic' ORDER BY name"
+        )
+        .all()
+    ).toEqual([
+      { name: 'Trade Republic CTO', cash_balance_cents: 500 },
+      { name: 'Trade Republic PEA', cash_balance_cents: 0 },
+    ]);
+
+    rollbackImportBatchWithDb(db, imported.batchId);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM transactions').get()).toEqual({ count: 0 });
+    expect(db.prepare('SELECT SUM(cash_balance_cents) AS balance FROM accounts').get()).toEqual({
+      balance: 0,
+    });
   });
 
   it('imports cash movements without assigning them to assets', () => {
