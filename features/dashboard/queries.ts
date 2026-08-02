@@ -10,10 +10,15 @@ import {
   computeInvestmentCapacity,
   type InvestmentCapacitySummary,
 } from '../../lib/domain/investment-capacity';
-import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
+import type { DataScope } from '../../lib/domain/scope';
 import { getMilestoneProgress, type MilestoneProgress } from '../../lib/domain/milestones';
 import { getPrivateAssetsSumCents } from '../private-assets/queries';
 import { getSecuritiesValuations } from '../portfolio/queries';
+import {
+  calculateCounterpartyShareCents,
+  getAccountScopeOwnershipPctWithDb,
+  getInterPersonBalancesWithDb,
+} from '../sharing/service';
 import { getWealthHistory, recordWealthSnapshot, type WealthHistory } from './snapshot-service';
 
 type AccountRow = {
@@ -30,11 +35,11 @@ type TransactionRow = {
   amount_cents: number;
   category: string | null;
   is_excluded_from_cashflow: number;
-};
-
-type RecentTransactionRow = TransactionRow & {
   label: string;
-  category: string | null;
+  person_id: number;
+  payer_person_id: number | null;
+  counterparty_person_id: number | null;
+  counterparty_pct: number | null;
 };
 
 type PersonRow = {
@@ -56,14 +61,12 @@ export type DashboardData = {
   milestoneProgress: MilestoneProgress;
   investmentCapacity: InvestmentCapacitySummary;
   wealthHistory: WealthHistory;
+  interPersonBalanceCents: number;
 };
 
 export function getDashboardData(scope: DataScope, scopeLabel: string): DashboardData {
   migrateDatabase();
   const db = getDb();
-  const personFilter = scopePersonWhere(scope, 'person_id');
-  const personWhere = personFilter.sql ? `WHERE ${personFilter.sql}` : '';
-
   const person = db.prepare('SELECT id, display_name FROM persons ORDER BY id LIMIT 1').get() as
     | PersonRow
     | undefined;
@@ -77,46 +80,47 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
       `
       SELECT id, account_type, opening_balance_cents, cash_balance_cents
       FROM accounts
-      ${personWhere}
       ORDER BY id
     `
     )
-    .all(...personFilter.params) as AccountRow[];
+    .all() as AccountRow[];
 
   const transactionRows = db
     .prepare(
       `
-      SELECT account_id, booked_at, direction, amount_cents, category, is_excluded_from_cashflow
+      SELECT transactions.account_id, transactions.booked_at, transactions.label,
+        transactions.direction, transactions.amount_cents, transactions.category,
+        transactions.is_excluded_from_cashflow, transactions.person_id,
+        shared_transactions.payer_person_id, shared_transactions.counterparty_person_id,
+        shared_transactions.counterparty_pct
       FROM transactions
-      ${personWhere}
-      ORDER BY booked_at
+      LEFT JOIN shared_transactions ON shared_transactions.transaction_id = transactions.id
+      ORDER BY transactions.booked_at, transactions.id
     `
     )
-    .all(...personFilter.params) as TransactionRow[];
-
-  const recentRows = db
-    .prepare(
-      `
-      SELECT account_id, booked_at, label, category, direction, amount_cents
-      FROM transactions
-      ${personWhere}
-      ORDER BY booked_at DESC, id DESC
-      LIMIT 6
-    `
-    )
-    .all(...personFilter.params) as RecentTransactionRow[];
+    .all() as TransactionRow[];
 
   const valuations = getSecuritiesValuations(scope);
 
-  const accounts: DashboardAccount[] = accountRows.map((row) => ({
-    id: row.id,
-    accountType: row.account_type,
-    openingBalanceCents: row.opening_balance_cents,
-    cashBalanceCents: row.cash_balance_cents,
-    securitiesValuationCents: valuations.get(row.id) ?? 0,
-  }));
+  const accounts: DashboardAccount[] = accountRows.flatMap((row) => {
+    const pct = getAccountScopeOwnershipPctWithDb(db, row.id, scope);
+    if (pct <= 0) return [];
+    return [
+      {
+        id: row.id,
+        accountType: row.account_type,
+        openingBalanceCents: Math.round((row.opening_balance_cents * pct) / 100),
+        cashBalanceCents:
+          row.cash_balance_cents === null ? null : Math.round((row.cash_balance_cents * pct) / 100),
+        securitiesValuationCents: valuations.get(row.id) ?? 0,
+      },
+    ];
+  });
 
-  const transactions: DashboardTransaction[] = transactionRows.map((row) => ({
+  const scopedRows = transactionRows
+    .map((row) => allocateTransaction(row, scope))
+    .filter((row): row is TransactionRow => row !== null);
+  const transactions: DashboardTransaction[] = scopedRows.map((row) => ({
     accountId: row.account_id,
     bookedAt: row.booked_at,
     direction: row.direction,
@@ -125,11 +129,16 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
     isExcludedFromCashflow: Boolean(row.is_excluded_from_cashflow),
   }));
 
-  const month =
-    transactionRows.at(-1)?.booked_at.slice(0, 7) ?? new Date().toISOString().slice(0, 7);
+  const month = scopedRows.at(-1)?.booked_at.slice(0, 7) ?? new Date().toISOString().slice(0, 7);
 
   const privateAssets = getPrivateAssetsSumCents(scope);
   const summary = computeDashboardSummary(accounts, transactions, month, privateAssets.totalCents);
+  const interPersonBalanceCents =
+    scope.type === 'person'
+      ? (getInterPersonBalancesWithDb(db).find((balance) => balance.personId === scope.personId)
+          ?.netReceivableCents ?? 0)
+      : 0;
+  summary.netWorthCents += interPersonBalanceCents;
   const milestoneProgress = getMilestoneProgress(summary.netWorthCents);
   const investmentCapacity = computeInvestmentCapacity(
     transactions,
@@ -151,16 +160,20 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
     personName: scopeLabel,
     month,
     summary,
-    recentTransactions: recentRows.map((row) => ({
-      label: row.label,
-      category: row.category ?? 'Non classe',
-      bookedAt: row.booked_at,
-      direction: row.direction,
-      amountCents: row.amount_cents,
-    })),
+    recentTransactions: scopedRows
+      .slice(-6)
+      .reverse()
+      .map((row) => ({
+        label: row.label,
+        category: row.category ?? 'Non classe',
+        bookedAt: row.booked_at,
+        direction: row.direction,
+        amountCents: row.amount_cents,
+      })),
     milestoneProgress,
     investmentCapacity,
     wealthHistory,
+    interPersonBalanceCents,
   };
 }
 
@@ -192,5 +205,22 @@ function emptyDashboardData(): DashboardData {
     milestoneProgress: getMilestoneProgress(0),
     investmentCapacity: computeInvestmentCapacity([], new Date().toISOString().slice(0, 7), 0),
     wealthHistory: { points: [], hasMissingMonths: false },
+    interPersonBalanceCents: 0,
   };
+}
+
+function allocateTransaction(row: TransactionRow, scope: DataScope): TransactionRow | null {
+  if (scope.type === 'family') return row;
+  if (
+    row.payer_person_id !== null &&
+    row.counterparty_person_id !== null &&
+    row.counterparty_pct !== null
+  ) {
+    const share = calculateCounterpartyShareCents(row.amount_cents, row.counterparty_pct);
+    if (scope.personId === row.counterparty_person_id) return { ...row, amount_cents: share };
+    if (scope.personId === row.payer_person_id)
+      return { ...row, amount_cents: row.amount_cents - share };
+    return null;
+  }
+  return row.person_id === scope.personId ? row : null;
 }
