@@ -41,7 +41,7 @@ export async function POST(request: Request) {
     }
 
     // Run preview on downloaded CSV
-    const preview = previewTrCsv(csv, { personId });
+    const preview = previewTrCsv(csv, { personId, portfolioSnapshot: res.portfolio });
 
     // Always return verification_required so the user can check tickers, prices, and balances
     return NextResponse.json({
@@ -49,6 +49,7 @@ export async function POST(request: Request) {
       status: 'verification_required',
       preview,
       csv,
+      portfolio: res.portfolio,
     });
   } catch (error) {
     return NextResponse.json(

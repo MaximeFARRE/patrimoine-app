@@ -14,6 +14,22 @@ export type TrAuthReason =
   | 'sync_failed'
   | 'bridge_failed';
 
+export type TrPortfolioSnapshot = {
+  accounts: Array<{
+    accountName: string;
+    currency: string;
+    cashCents: number;
+    positions: Array<{
+      rawIdentifier: string;
+      name: string;
+      quantity: number;
+      latestPriceCents: number;
+      priceCurrency: string;
+      valuationCents: number;
+    }>;
+  }>;
+};
+
 export interface TrAuthResult {
   success: boolean;
   connected?: boolean;
@@ -22,6 +38,7 @@ export interface TrAuthResult {
   processId?: string;
   countdown?: number;
   csv?: string;
+  portfolio?: TrPortfolioSnapshot;
   version?: string;
   error?: string;
 }
