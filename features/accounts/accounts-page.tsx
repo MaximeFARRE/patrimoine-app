@@ -6,7 +6,7 @@ import {
   type AccountListItem,
   type TransactionListItem,
 } from '@/features/accounts/queries';
-import { formatEuros, formatSignedEuros } from '@/lib/domain/format';
+import { formatCurrency, formatEuros, formatSignedEuros } from '@/lib/domain/format';
 import type { DataScope } from '@/lib/domain/scope';
 import { getSharingOverview } from '../sharing/queries';
 import { SharingOverview } from '../sharing/sharing-overview';
@@ -145,8 +145,17 @@ function AccountRow({ account, scopeValue }: { account: AccountListItem; scopeVa
         <p
           className={`text-lg font-semibold ${account.balanceCents < 0 ? 'text-amber-700' : 'text-slate-950'}`}
         >
-          {formatEuros(account.balanceCents)}
+          {account.isFxMissing
+            ? formatCurrency(account.nativeBalanceCents, account.currency)
+            : formatEuros(account.balanceCents)}
         </p>
+        {account.currency !== 'EUR' && (
+          <p className="mt-0.5 text-xs font-medium text-slate-500">
+            {account.isFxMissing
+              ? `Taux ${account.currency}/EUR manquant`
+              : `${formatCurrency(account.nativeBalanceCents, account.currency)} · 1 ${account.currency} = ${account.fxRate?.toFixed(4)} EUR`}
+          </p>
+        )}
         {account.cashBalanceCents !== null && (
           <p className="text-xs text-slate-400 font-medium mt-0.5">
             dont liquidités : {formatEuros(account.cashBalanceCents)}
@@ -181,7 +190,12 @@ function TransactionRow({ transaction }: { transaction: TransactionListItem }) {
       <p
         className={`shrink-0 text-sm font-semibold ${transaction.direction === 'inflow' ? 'text-emerald-700' : 'text-slate-700'}`}
       >
-        {formatSignedEuros(signedAmount)}
+        {transaction.currency === 'EUR'
+          ? formatSignedEuros(signedAmount)
+          : `${transaction.direction === 'inflow' ? '+' : '-'}${formatCurrency(
+              transaction.amountCents,
+              transaction.currency
+            )}`}
       </p>
     </div>
   );
