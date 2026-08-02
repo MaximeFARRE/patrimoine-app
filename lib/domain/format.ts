@@ -11,6 +11,14 @@ export function formatSignedEuros(cents: number): string {
   return cents >= 0 ? `+${formatted}` : `-${formatted}`;
 }
 
+export function formatCurrency(cents: number, currency: string): string {
+  return new Intl.NumberFormat('fr-FR', {
+    style: 'currency',
+    currency: currency.toUpperCase(),
+    maximumFractionDigits: 2,
+  }).format(cents / 100);
+}
+
 export function formatPercent(value: number): string {
   return new Intl.NumberFormat('fr-FR', {
     style: 'percent',
