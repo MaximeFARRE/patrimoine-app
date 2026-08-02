@@ -4,6 +4,7 @@ export type AccountKind =
   | 'checking'
   | 'savings'
   | 'brokerage'
+  | 'life_insurance'
   | 'loan'
   | 'real_estate'
   | 'private_equity'
@@ -75,7 +76,13 @@ export type WealthBreakdown = {
 };
 
 const LIQUID_ACCOUNT_TYPES = new Set(['checking', 'savings']);
-const INVESTED_ACCOUNT_TYPES = new Set(['brokerage', 'real_estate', 'private_equity', 'business']);
+const INVESTED_ACCOUNT_TYPES = new Set([
+  'brokerage',
+  'life_insurance',
+  'real_estate',
+  'private_equity',
+  'business',
+]);
 const DEBT_ACCOUNT_TYPES = new Set(['loan']);
 
 export function computeAccountBalances(
@@ -139,14 +146,14 @@ export function computeWealthBreakdown(
       const cash =
         account.cashBalanceCents !== null && account.cashBalanceCents !== undefined
           ? account.cashBalanceCents
-          : account.accountType === 'brokerage' && hasSecurities
+          : ['brokerage', 'life_insurance'].includes(account.accountType) && hasSecurities
             ? balance
             : 0;
       const securitiesVal = account.securitiesValuationCents ?? 0;
       liquidAssetsCents += cash;
       const investedBalanceCents = balance - cash + securitiesVal;
 
-      if (account.accountType === 'brokerage') {
+      if (account.accountType === 'brokerage' || account.accountType === 'life_insurance') {
         equityCents += investedBalanceCents;
       } else if (account.accountType === 'real_estate') {
         realEstateCents += investedBalanceCents;

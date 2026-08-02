@@ -147,7 +147,7 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
 }
 
 function toAccountListItem(row: AccountRow, valuations: Map<number, number>): AccountListItem {
-  const isBrokerage = row.account_type === 'brokerage';
+  const isBrokerage = ['brokerage', 'life_insurance'].includes(row.account_type);
   const securitiesVal = valuations.get(row.id) ?? 0;
   const hasSecurities = securitiesVal > 0;
 
@@ -400,7 +400,7 @@ export function getAccountDetailPageData(
   const valuations = getSecuritiesValuations(scope);
   const securitiesVal = valuations.get(accountId) ?? 0;
   const hasSecurities = securitiesVal > 0;
-  const isBrokerage = accountRow.account_type === 'brokerage';
+  const isBrokerage = ['brokerage', 'life_insurance'].includes(accountRow.account_type);
 
   const bookCashBalance =
     accountRow.opening_balance_cents + (accountRow.transaction_balance_cents ?? 0);
