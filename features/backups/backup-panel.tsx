@@ -4,16 +4,10 @@ import { Download, RotateCcw, ShieldCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 
+import { formatFrenchDateTime } from '@/lib/domain/format';
+
 import { createBackupAction, restoreBackupAction } from './actions';
 import type { BackupOverview } from './backup-service';
-
-const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-});
 
 export function BackupPanel({ overview }: { overview: BackupOverview }) {
   const router = useRouter();
@@ -107,7 +101,7 @@ function BackupRow({ backup }: { backup: BackupOverview['backups'][number] }) {
         {error ? <p className="mt-2 text-sm font-medium text-red-700">{error}</p> : null}
       </div>
       <span className="text-slate-500">{formatBytes(backup.sizeBytes)}</span>
-      <span className="text-slate-500">{dateFormatter.format(new Date(backup.createdAt))}</span>
+      <span className="text-slate-500">{formatFrenchDateTime(backup.createdAt)}</span>
       <input
         className="h-10 rounded-md border border-slate-200 px-3 text-sm outline-none focus:border-slate-400"
         onChange={(event) => setConfirmation(event.target.value)}

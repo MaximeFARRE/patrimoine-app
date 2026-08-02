@@ -17,3 +17,18 @@ export function formatPercent(value: number): string {
     maximumFractionDigits: 1,
   }).format(value);
 }
+
+export function formatFrenchDateTime(value: string | Date): string {
+  const parts = new Intl.DateTimeFormat('fr-FR', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'Europe/Paris',
+  }).formatToParts(typeof value === 'string' ? new Date(value) : value);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+
+  return `${values.day} ${values.month} ${values.year} à ${values.hour}:${values.minute}`;
+}
