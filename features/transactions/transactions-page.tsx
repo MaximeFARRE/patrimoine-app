@@ -149,7 +149,9 @@ function TransactionRow({
 }) {
   const Icon = transaction.direction === 'inflow' ? ArrowUpRight : ArrowDownRight;
   const signedAmount =
-    transaction.direction === 'inflow' ? transaction.amountCents : -transaction.amountCents;
+    transaction.direction === 'inflow'
+      ? transaction.scopeAmountCents
+      : -transaction.scopeAmountCents;
 
   return (
     <div className="grid gap-3 px-5 py-4 text-sm md:grid-cols-[120px_1fr_180px_130px_auto] md:items-center">
