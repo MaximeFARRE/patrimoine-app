@@ -2,6 +2,7 @@ import { AppShell } from '@/components/app-shell';
 import { ProjectionsPage } from '@/features/projections/projections-page';
 import { getProjectionsPageData } from '@/features/projections/queries';
 import { getScopeSelectorData } from '@/features/scope/queries';
+import { getAccountScopeOwnershipPctWithDb } from '@/features/sharing/service';
 import { getDb } from '@/lib/db/client';
 
 export const dynamic = 'force-dynamic';
@@ -14,14 +15,14 @@ export default async function Page({ searchParams }: PageProps) {
   const scopeData = getScopeSelectorData((await searchParams).scope);
   const data = getProjectionsPageData(scopeData.activeScope, scopeData.activeLabel);
   const db = getDb();
-  const loanWhere = scopeData.activeScope.type === 'person' ? 'AND person_id = ?' : '';
-  const loanParams =
-    scopeData.activeScope.type === 'person' ? [scopeData.activeScope.personId] : [];
-
   // Query all accounts of type 'loan' to allow linking credit details
-  const loanAccounts = db
-    .prepare(`SELECT id, name FROM accounts WHERE account_type = 'loan' ${loanWhere} ORDER BY name`)
-    .all(...loanParams) as Array<{ id: number; name: string }>;
+  const loanAccounts = (
+    db
+      .prepare("SELECT id, name FROM accounts WHERE account_type = 'loan' ORDER BY name")
+      .all() as Array<{ id: number; name: string }>
+  ).filter(
+    (account) => getAccountScopeOwnershipPctWithDb(db, account.id, scopeData.activeScope) > 0
+  );
 
   return (
     <AppShell activeHref="/projections" scopeData={scopeData}>
