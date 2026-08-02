@@ -6,7 +6,7 @@ import {
   type AccountListItem,
   type TransactionListItem,
 } from '@/features/accounts/queries';
-import { formatCurrency, formatEuros, formatSignedEuros } from '@/lib/domain/format';
+import { formatCurrency, formatEuros, formatPercent, formatSignedEuros } from '@/lib/domain/format';
 import type { DataScope } from '@/lib/domain/scope';
 import { getSharingOverview } from '../sharing/queries';
 import { SharingOverview } from '../sharing/sharing-overview';
@@ -33,6 +33,7 @@ const accountTypeLabels: Record<string, string> = {
 export function AccountsPage({ scope, scopeValue }: { scope: DataScope; scopeValue: string }) {
   const data = getAccountsPageData(scope);
   const sharing = getSharingOverview();
+  const foreignExposures = data.currencyExposure.filter((exposure) => exposure.currency !== 'EUR');
 
   return (
     <div className="px-5 py-5 lg:px-8 lg:py-7">
@@ -62,6 +63,46 @@ export function AccountsPage({ scope, scopeValue }: { scope: DataScope; scopeVal
       </section>
 
       <SharingOverview data={sharing} />
+
+      {foreignExposures.length > 0 && (
+        <section className="mt-6 rounded-lg border border-slate-200 bg-white p-5">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-sm font-medium text-slate-500">Exposition monétaire</p>
+              <h3 className="mt-1 text-lg font-semibold text-slate-950">Devises des liquidités</h3>
+            </div>
+            <p className="text-sm text-slate-600">
+              Baisse simultanée de 10 % hors EUR :{' '}
+              <span className="font-semibold text-amber-700">
+                -{formatEuros(data.fxDownTenPercentImpactCents)}
+              </span>
+            </p>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {foreignExposures.map((exposure) => (
+              <div
+                className="rounded-md border border-slate-100 bg-slate-50 p-3"
+                key={exposure.currency}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-semibold text-slate-900">{exposure.currency}</span>
+                  <span className="text-xs font-medium text-slate-500">
+                    {formatPercent(exposure.share)}
+                  </span>
+                </div>
+                <p className="mt-2 text-base font-semibold text-slate-900">
+                  {formatCurrency(exposure.nativeBalanceCents, exposure.currency)}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {exposure.isFxMissing
+                    ? 'Valorisation EUR indisponible : ajoute un taux'
+                    : `Contre-valeur ${formatEuros(exposure.eurValueCents)}`}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="mt-6 grid gap-6 xl:grid-cols-[1fr_420px]">
         <div className="rounded-lg border border-slate-200 bg-white">
