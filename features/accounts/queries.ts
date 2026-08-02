@@ -3,6 +3,10 @@ import { migrateDatabase } from '../../lib/db/migrations';
 import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 import { getSecuritiesValuations } from '../portfolio/queries';
 import { computeWealthAggregates } from '../../lib/domain/dashboard';
+import {
+  computeInvestmentPerformance,
+  type InvestmentPerformance,
+} from '../../lib/domain/investment-performance';
 
 type AccountRow = {
   id: number;
@@ -228,6 +232,7 @@ export type AccountDetailData = {
     description: string;
     severity: 'high' | 'medium' | 'low';
   }[];
+  investmentPerformance: InvestmentPerformance | null;
   accounts: { id: number; name: string }[];
 };
 
@@ -417,6 +422,10 @@ export function getAccountDetailPageData(
       ? (cashBalanceCents ?? 0) + securitiesVal
       : bookCashBalance
     : bookCashBalance;
+  const investmentPerformance =
+    accountRow.account_type === 'life_insurance'
+      ? getLifeInsurancePerformance(db, accountId, balanceCents, accountRow.latest_transaction_date)
+      : null;
 
   return {
     account: {
@@ -435,6 +444,51 @@ export function getAccountDetailPageData(
     transactions,
     monthlyBalances,
     qualityIssues,
+    investmentPerformance,
     accounts: allAccounts,
   };
+}
+
+function getLifeInsurancePerformance(
+  db: ReturnType<typeof getDb>,
+  accountId: number,
+  currentValueCents: number,
+  fallbackDate: string | null
+): InvestmentPerformance | null {
+  const rows = db
+    .prepare(
+      `
+      SELECT booked_at AS date, direction, amount_cents AS amountCents
+      FROM transactions
+      WHERE account_id = ?
+        AND category IN ('Versement assurance-vie', 'Rachat assurance-vie')
+      ORDER BY booked_at, id
+      `
+    )
+    .all(accountId) as Array<{
+    date: string;
+    direction: 'inflow' | 'outflow';
+    amountCents: number;
+  }>;
+  if (rows.length === 0) return null;
+
+  const valuation = db
+    .prepare(
+      `
+      SELECT MAX(prices.date) AS date
+      FROM prices
+      JOIN transactions ON transactions.asset_id = prices.asset_id
+      WHERE transactions.account_id = ?
+      `
+    )
+    .get(accountId) as { date: string | null };
+
+  return computeInvestmentPerformance(
+    currentValueCents,
+    rows.map((row) => ({
+      date: row.date,
+      amountCents: row.direction === 'inflow' ? row.amountCents : -row.amountCents,
+    })),
+    valuation.date ?? fallbackDate ?? new Date().toISOString().slice(0, 10)
+  );
 }
