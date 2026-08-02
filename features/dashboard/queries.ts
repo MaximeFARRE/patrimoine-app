@@ -1,5 +1,7 @@
 import { getDb } from '../../lib/db/client';
+import { getFxRatesWithDb } from '../../lib/db/fx';
 import { migrateDatabase } from '../../lib/db/migrations';
+import { convertCurrencyCents, type CurrencyRate } from '../../lib/domain/currency';
 import {
   computeDashboardSummary,
   type DashboardAccount,
@@ -26,6 +28,8 @@ type AccountRow = {
   account_type: string;
   opening_balance_cents: number;
   cash_balance_cents: number | null;
+  balance_cents: number;
+  currency: string;
 };
 
 type TransactionRow = {
@@ -40,6 +44,7 @@ type TransactionRow = {
   payer_person_id: number | null;
   counterparty_person_id: number | null;
   counterparty_pct: number | null;
+  currency: string;
 };
 
 type PersonRow = {
@@ -67,6 +72,8 @@ export type DashboardData = {
 export function getDashboardData(scope: DataScope, scopeLabel: string): DashboardData {
   migrateDatabase();
   const db = getDb();
+  const fxRates = getFxRatesWithDb(db);
+  const valuationDate = new Date().toISOString().slice(0, 10);
   const person = db.prepare('SELECT id, display_name FROM persons ORDER BY id LIMIT 1').get() as
     | PersonRow
     | undefined;
@@ -78,9 +85,16 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
   const accountRows = db
     .prepare(
       `
-      SELECT id, account_type, opening_balance_cents, cash_balance_cents
+      SELECT accounts.id, accounts.account_type, accounts.opening_balance_cents,
+        accounts.cash_balance_cents, accounts.currency,
+        accounts.opening_balance_cents + COALESCE(SUM(
+          CASE transactions.direction WHEN 'inflow' THEN transactions.amount_cents
+            ELSE -transactions.amount_cents END
+        ), 0) AS balance_cents
       FROM accounts
-      ORDER BY id
+      LEFT JOIN transactions ON transactions.account_id = accounts.id
+      GROUP BY accounts.id
+      ORDER BY accounts.id
     `
     )
     .all() as AccountRow[];
@@ -91,9 +105,11 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
       SELECT transactions.account_id, transactions.booked_at, transactions.label,
         transactions.direction, transactions.amount_cents, transactions.category,
         transactions.is_excluded_from_cashflow, transactions.person_id,
+        accounts.currency,
         shared_transactions.payer_person_id, shared_transactions.counterparty_person_id,
         shared_transactions.counterparty_pct
       FROM transactions
+      JOIN accounts ON accounts.id = transactions.account_id
       LEFT JOIN shared_transactions ON shared_transactions.transaction_id = transactions.id
       ORDER BY transactions.booked_at, transactions.id
     `
@@ -105,13 +121,30 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
   const accounts: DashboardAccount[] = accountRows.flatMap((row) => {
     const pct = getAccountScopeOwnershipPctWithDb(db, row.id, scope);
     if (pct <= 0) return [];
+    const currentBalance = convertCurrencyCents(
+      Math.round((row.balance_cents * pct) / 100),
+      row.currency,
+      'EUR',
+      valuationDate,
+      fxRates
+    );
+    const cashBalance =
+      row.cash_balance_cents === null
+        ? null
+        : convertCurrencyCents(
+            Math.round((row.cash_balance_cents * pct) / 100),
+            row.currency,
+            'EUR',
+            valuationDate,
+            fxRates
+          );
     return [
       {
         id: row.id,
         accountType: row.account_type,
-        openingBalanceCents: Math.round((row.opening_balance_cents * pct) / 100),
-        cashBalanceCents:
-          row.cash_balance_cents === null ? null : Math.round((row.cash_balance_cents * pct) / 100),
+        openingBalanceCents: 0,
+        currentBalanceCents: currentBalance?.amountCents ?? 0,
+        cashBalanceCents: cashBalance?.amountCents ?? null,
         securitiesValuationCents: valuations.get(row.id) ?? 0,
       },
     ];
@@ -119,6 +152,8 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
 
   const scopedRows = transactionRows
     .map((row) => allocateTransaction(row, scope))
+    .filter((row): row is TransactionRow => row !== null)
+    .map((row) => convertTransaction(row, fxRates))
     .filter((row): row is TransactionRow => row !== null);
   const transactions: DashboardTransaction[] = scopedRows.map((row) => ({
     accountId: row.account_id,
@@ -175,6 +210,20 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
     wealthHistory,
     interPersonBalanceCents,
   };
+}
+
+function convertTransaction(
+  row: TransactionRow,
+  fxRates: ReadonlyArray<CurrencyRate>
+): TransactionRow | null {
+  const conversion = convertCurrencyCents(
+    row.amount_cents,
+    row.currency,
+    'EUR',
+    row.booked_at,
+    fxRates
+  );
+  return conversion ? { ...row, amount_cents: conversion.amountCents, currency: 'EUR' } : null;
 }
 
 function emptyDashboardData(): DashboardData {
