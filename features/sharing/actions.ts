@@ -5,10 +5,15 @@ import { revalidatePath } from 'next/cache';
 import { getDb } from '../../lib/db/client';
 import {
   addInterPersonEntryWithDb,
+  countMatchingHistoryWithDb,
   createSharingRuleWithDb,
   saveAccountOwnershipsWithDb,
   shareTransactionWithDb,
 } from './service';
+
+export async function previewSharingRuleAction(transactionId: number) {
+  return { matchedHistoryCount: countMatchingHistoryWithDb(getDb(), transactionId) };
+}
 
 export async function saveAccountOwnershipsAction(
   accountId: number,
