@@ -62,4 +62,26 @@ describe('dashboard queries', () => {
     expect(family.investmentCapacity.observedMonths).toBe(1);
     expect(family.investmentCapacity.trend).toBeNull();
   });
+
+  it('splits shared expenses and exposes a zero-sum personal counter', () => {
+    const db = globalThis.patrimoineDb!;
+    const expense = db
+      .prepare("SELECT id FROM transactions WHERE label = 'Dépenses Alice'")
+      .get() as { id: number };
+    db.prepare(
+      `INSERT INTO shared_transactions(
+        transaction_id, payer_person_id, counterparty_person_id, counterparty_pct, allocation_source
+      ) VALUES (?, 1, 2, 50, 'manual')`
+    ).run(expense.id);
+
+    const alice = getDashboardData({ type: 'person', personId: 1 }, 'Alice');
+    const bob = getDashboardData({ type: 'person', personId: 2 }, 'Bob');
+    const family = getDashboardData({ type: 'family' }, 'Famille');
+
+    expect(alice.summary.monthOutflowCents).toBe(100000);
+    expect(bob.summary.monthOutflowCents).toBe(450000);
+    expect(family.summary.monthOutflowCents).toBe(550000);
+    expect(alice.interPersonBalanceCents).toBe(100000);
+    expect(bob.interPersonBalanceCents).toBe(-100000);
+  });
 });
