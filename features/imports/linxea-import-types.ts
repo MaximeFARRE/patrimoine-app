@@ -66,3 +66,19 @@ export type LinxeaImportResult = LinxeaPreview & {
   inserted: number;
   duplicates: number;
 };
+
+export type LinxeaTransactionType = 'ACHAT' | 'VENTE' | 'DIVIDENDE' | null;
+
+export type LinxeaNormalizedTransaction = {
+  fingerprint: string;
+  date: string;
+  label: string;
+  category: string;
+  direction: 'inflow' | 'outflow';
+  amountCents: number;
+  transactionType: LinxeaTransactionType;
+  symbol: string | null;
+  quantity: number | null;
+  unitPriceCents: number | null;
+  raw: Record<string, unknown>;
+};
