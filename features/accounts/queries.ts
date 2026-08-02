@@ -10,6 +10,7 @@ import {
 import {
   getAccountOwnershipsWithDb,
   getAccountScopeOwnershipPctWithDb,
+  getInterPersonBalancesWithDb,
   type AccountOwnership,
 } from '../sharing/service';
 
@@ -147,6 +148,13 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
     .filter((item) => item.pct > 0)
     .map((item) => toAccountListItem(item.row, valuations, item.pct));
 
+  const totals = computeTotals(accounts);
+  if (scope.type === 'person') {
+    totals.totalBalanceCents +=
+      getInterPersonBalancesWithDb(db).find((item) => item.personId === scope.personId)
+        ?.netReceivableCents ?? 0;
+  }
+
   return {
     accounts,
     recentTransactions: recentRows.map((row) => ({
@@ -161,7 +169,7 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
       accountName: row.account_name,
       accountType: row.account_type,
     })),
-    totals: computeTotals(accounts),
+    totals,
   };
 }
 
