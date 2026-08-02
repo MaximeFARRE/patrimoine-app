@@ -44,6 +44,8 @@ export type BankinAccount = {
   sourceAccountId: string;
   accountName: string;
   accountType: string | null;
+  accountSubtype: string | null;
+  bankName: string | null;
   currency: string;
   balanceCents: number | null;
 };
@@ -66,6 +68,7 @@ export type BankinParseResult = {
 
 type PatrimoineBankinExport = {
   source?: string;
+  exportVersion?: string;
   metadata?: {
     fromDate?: string;
     toDate?: string;
@@ -73,7 +76,14 @@ type PatrimoineBankinExport = {
   accounts?: Array<{
     sourceAccountId?: string | number | null;
     accountName?: string | null;
+    bankName?: string | null;
     accountType?: string | null;
+    sourceAccountType?: string | null;
+    accountKind?: string | null;
+    accountSubtype?: string | null;
+    balanceKind?: string | null;
+    isAsset?: boolean | null;
+    isLiability?: boolean | null;
     balance?: number | null;
     currency?: string | null;
     source?: string | null;
@@ -188,7 +198,9 @@ export function parseBankinJson(
       return {
         sourceAccountId: sourceAccountId || accountName,
         accountName: accountName || `Compte Bankin ${sourceAccountId}`,
-        accountType: cleanText(account.accountType ?? '') || null,
+        accountType: resolveLocalAccountType(account.accountKind, account.accountType),
+        accountSubtype: cleanText(account.accountSubtype ?? '') || null,
+        bankName: cleanText(account.bankName ?? '') || null,
         currency: cleanText(account.currency ?? '') || 'EUR',
         balanceCents:
           account.balance === null || account.balance === undefined
@@ -477,12 +489,44 @@ function mergeAccounts(accounts: BankinAccount[], rows: BankinTransaction[]): Ba
       sourceAccountId,
       accountName: row.accountName,
       accountType: null,
+      accountSubtype: null,
+      bankName: null,
       currency: row.currency,
       balanceCents: null,
     });
   }
 
+  for (const row of rows) {
+    const sourceAccountId = row.sourceAccountId ?? row.accountName;
+    const account = byId.get(sourceAccountId);
+    if (account && account.accountType === null && account.balanceCents === null) {
+      account.currency = row.currency;
+    }
+  }
+
   return [...byId.values()].sort((a, b) => a.accountName.localeCompare(b.accountName));
+}
+
+function resolveLocalAccountType(
+  accountKind: string | null | undefined,
+  legacyType: string | null | undefined
+): string | null {
+  const sourceType = cleanText(accountKind ?? '') || cleanText(legacyType ?? '');
+
+  switch (sourceType) {
+    case 'checking':
+      return 'checking';
+    case 'savings':
+      return 'savings';
+    case 'investment':
+      return 'brokerage';
+    case 'loan':
+      return 'loan';
+    case 'card':
+      return 'checking';
+    default:
+      return null;
+  }
 }
 
 function buildSourceCategories(rows: BankinTransaction[]): BankinParseResult['sourceCategories'] {

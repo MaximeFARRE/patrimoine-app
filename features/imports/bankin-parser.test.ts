@@ -140,4 +140,67 @@ describe('parseBankinCsv', () => {
       },
     ]);
   });
+
+  it('maps version two account classifications and keeps transaction-only currencies', () => {
+    const result = parseBankinJson(
+      JSON.stringify({
+        source: 'bankin',
+        exportVersion: '2.0',
+        accounts: [
+          {
+            sourceAccountId: 'savings-1',
+            accountName: 'Plan logement',
+            bankName: 'Banque test',
+            accountType: 'savings',
+            sourceAccountType: 'savings',
+            accountKind: 'savings',
+            accountSubtype: 'pel',
+            balanceKind: 'cash',
+            balance: 5000,
+            currency: 'EUR',
+            isAsset: true,
+            isLiability: false,
+          },
+          {
+            sourceAccountId: 'transaction-only',
+            accountName: 'Poche devise',
+            accountType: 'unknown',
+            sourceAccountType: 'unknown',
+            accountKind: 'unknown',
+            accountSubtype: 'unknown',
+            balanceKind: 'unknown',
+            currency: 'EUR',
+          },
+        ],
+        categories: [],
+        transactions: [
+          {
+            sourceTransactionId: 'tx-usd',
+            sourceAccountId: 'transaction-only',
+            date: '2026-01-02',
+            amount: -10,
+            currency: 'USD',
+            labelClean: 'conversion',
+            transactionHash: 'hash-usd',
+          },
+        ],
+        loans: [],
+        positions: [],
+      })
+    );
+
+    expect(result.accounts).toEqual([
+      expect.objectContaining({
+        sourceAccountId: 'savings-1',
+        accountType: 'savings',
+        accountSubtype: 'pel',
+        bankName: 'Banque test',
+      }),
+      expect.objectContaining({
+        sourceAccountId: 'transaction-only',
+        accountType: null,
+        currency: 'USD',
+      }),
+    ]);
+  });
 });
