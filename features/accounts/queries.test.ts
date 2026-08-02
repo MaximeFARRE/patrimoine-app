@@ -187,4 +187,20 @@ describe('accounts queries', () => {
     expect(correctData?.accounts).toHaveLength(1);
     expect(correctData?.accounts[0].id).toBe(44);
   });
+
+  it('shows the same shared account at each personal quote-part', () => {
+    db.prepare("INSERT OR IGNORE INTO persons(id, display_name) VALUES (2, 'Personne 2')").run();
+    db.prepare(
+      'INSERT INTO account_ownerships(account_id, person_id, ownership_pct) VALUES (42, 1, 50), (42, 2, 50)'
+    ).run();
+
+    const family = getAccountDetailPageData(42, { type: 'family' });
+    const person1 = getAccountDetailPageData(42, { type: 'person', personId: 1 });
+    const person2 = getAccountDetailPageData(42, { type: 'person', personId: 2 });
+
+    expect(person1?.account.balanceCents).toBe(
+      Math.round((family!.account.balanceCents * 50) / 100)
+    );
+    expect(person2?.account.balanceCents).toBe(person1?.account.balanceCents);
+  });
 });
