@@ -211,6 +211,67 @@ describe('bankin import service', () => {
     ).toEqual({ count: 2 });
   });
 
+  it('keeps manually edited and deleted transactions authoritative on reimport', () => {
+    const db = createTestDb();
+    importBankinContentWithDb(db, jsonExport, 'bankin.json');
+
+    const edited = db
+      .prepare(
+        `
+        SELECT transactions.id
+        FROM transactions
+        JOIN import_rows ON import_rows.transaction_id = transactions.id
+        WHERE import_rows.source_row_id = 'tx-fee'
+        `
+      )
+      .get() as { id: number };
+    const deleted = db
+      .prepare(
+        `
+        SELECT transactions.id
+        FROM transactions
+        JOIN import_rows ON import_rows.transaction_id = transactions.id
+        WHERE import_rows.source_row_id = 'tx-out'
+        `
+      )
+      .get() as { id: number };
+
+    db.prepare(
+      `
+      UPDATE transactions
+      SET label = 'Libellé corrigé', category = 'Catégorie manuelle', amount_cents = 999
+      WHERE id = ?
+      `
+    ).run(edited.id);
+    db.prepare('DELETE FROM transactions WHERE id = ?').run(deleted.id);
+
+    const reimported = importBankinContentWithDb(db, jsonExport, 'bankin.json');
+    const remaining = db
+      .prepare('SELECT label, category, amount_cents FROM transactions ORDER BY id')
+      .all();
+
+    expect(reimported).toMatchObject({ inserted: 0, duplicates: 3 });
+    expect(remaining).toEqual([
+      expect.objectContaining({ label: 'virement de compte courant' }),
+      {
+        label: 'Libellé corrigé',
+        category: 'Catégorie manuelle',
+        amount_cents: 999,
+      },
+    ]);
+    expect(
+      db
+        .prepare(
+          `
+          SELECT COUNT(*) AS count
+          FROM import_rows
+          WHERE source_row_id = 'tx-out' AND transaction_id IS NOT NULL
+          `
+        )
+        .get()
+    ).toEqual({ count: 0 });
+  });
+
   it('marks accepted transfers as excluded from cashflow', () => {
     const db = createTestDb();
     const preview = previewBankinContentWithDb(db, jsonExport);
