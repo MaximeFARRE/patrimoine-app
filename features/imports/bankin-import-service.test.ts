@@ -303,6 +303,90 @@ describe('bankin import service', () => {
     ]);
   });
 
+  it('excludes both legs when only one side is categorized as an internal transfer', () => {
+    const db = createTestDb();
+    const content = JSON.stringify({
+      source: 'bankin',
+      exportVersion: '2.0',
+      accounts: [
+        {
+          sourceAccountId: 'checking',
+          accountName: 'Compte courant',
+          accountKind: 'checking',
+          currency: 'EUR',
+        },
+        {
+          sourceAccountId: 'savings',
+          accountName: 'Livret',
+          accountKind: 'savings',
+          currency: 'EUR',
+        },
+      ],
+      categories: [
+        {
+          sourceCategoryId: 'internal',
+          name: 'Virements internes',
+          parentName: 'Retraits, Chq. et Vir.',
+        },
+        {
+          sourceCategoryId: 'other-income',
+          name: 'Autres rentrées',
+          parentName: "Entrées d'argent",
+        },
+      ],
+      transactions: [
+        {
+          sourceTransactionId: 'transfer-out',
+          sourceAccountId: 'checking',
+          sourceCategoryId: 'internal',
+          date: '2026-01-10',
+          amount: -500,
+          currency: 'EUR',
+          labelClean: 'virement livret',
+          transactionHash: 'out-hash',
+        },
+        {
+          sourceTransactionId: 'transfer-in',
+          sourceAccountId: 'savings',
+          sourceCategoryId: 'other-income',
+          date: '2026-01-11',
+          amount: 500,
+          currency: 'EUR',
+          labelClean: 'reception virement',
+          transactionHash: 'in-hash',
+        },
+      ],
+    });
+    const preview = previewBankinContentWithDb(db, content);
+
+    expect(preview.transferCandidates).toHaveLength(1);
+    importBankinContentWithDb(db, content, 'bankin.json', {
+      acceptTransferGroups: [preview.transferCandidates[0].groupId],
+    });
+
+    expect(
+      db
+        .prepare(
+          `
+          SELECT label, is_internal_transfer, is_excluded_from_cashflow
+          FROM transactions ORDER BY booked_at
+          `
+        )
+        .all()
+    ).toEqual([
+      {
+        label: 'virement livret',
+        is_internal_transfer: 1,
+        is_excluded_from_cashflow: 1,
+      },
+      {
+        label: 'reception virement',
+        is_internal_transfer: 1,
+        is_excluded_from_cashflow: 1,
+      },
+    ]);
+  });
+
   it('keeps probable hash duplicates visible without dropping them automatically', () => {
     const db = createTestDb();
     const duplicateHashExport = JSON.stringify({
