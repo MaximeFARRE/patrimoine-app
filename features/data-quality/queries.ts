@@ -35,6 +35,7 @@ type AssetRow = {
   currency: string;
   activeQuantity: number;
   latestPriceDate: string | null;
+  assetType: string;
 };
 
 type FxRateRow = {
@@ -183,6 +184,7 @@ function toDataQualityAsset(row: AssetRow): DataQualityAsset {
     currency: row.currency,
     activeQuantity: row.activeQuantity,
     latestPriceDate: row.latestPriceDate,
+    assetType: row.assetType,
   };
 }
 
@@ -203,6 +205,7 @@ export function getPortfolioQualityAssets(scope: DataScope): AssetRow[] {
       currency: position.currency,
       activeQuantity: (current?.activeQuantity ?? 0) + position.quantity,
       latestPriceDate: position.latestPriceDate,
+      assetType: position.assetType,
     });
   }
 

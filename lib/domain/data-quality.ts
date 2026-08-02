@@ -39,6 +39,7 @@ export type DataQualityAsset = {
   currency: string;
   activeQuantity: number;
   latestPriceDate: string | null;
+  assetType?: string;
 };
 
 export type DataQualityFxRate = {
@@ -213,6 +214,9 @@ function findAssetsWithStalePrices(
   stalePriceDays: number
 ): DataQualityIssue | null {
   const count = activeAssets(assets).filter((asset) => {
+    if (asset.assetType && !['action', 'etf', 'crypto'].includes(asset.assetType)) {
+      return false;
+    }
     if (asset.latestPriceDate === null) {
       return false;
     }

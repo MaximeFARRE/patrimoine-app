@@ -101,7 +101,9 @@ export interface PortfolioSummary {
 }
 
 export function getAssetDisplayLabel(asset: { symbol: string; name: string }): string {
-  return isLikelyIsin(asset.symbol) ? asset.name : asset.symbol;
+  return isLikelyIsin(asset.symbol) || asset.symbol.startsWith('LINXEA-')
+    ? asset.name
+    : asset.symbol;
 }
 
 /**
@@ -285,11 +287,12 @@ export function computePortfolioPositions(
       );
     const isFxMissing = asset.currency !== targetCurrency && !hasFxRateInDb;
 
+    const expectsFrequentPrices = ['action', 'etf', 'crypto'].includes(asset.assetType);
     let isPriceStale = false;
-    if (latestPriceDate) {
+    if (latestPriceDate && expectsFrequentPrices) {
       const today = new Date().toISOString().slice(0, 10);
       isPriceStale = daysBetween(latestPriceDate, today) > 7;
-    } else {
+    } else if (expectsFrequentPrices) {
       isPriceStale = true; // no price date means it is stale or missing
     }
 
