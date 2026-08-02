@@ -5,6 +5,12 @@ import { migrateDatabase } from '../../lib/db/migrations';
 import { parseTrCsv } from './tr-parser';
 
 import { getFxRate } from '../../lib/domain/portfolio';
+import type { TrPortfolioSnapshot } from '../../lib/legacy/trade-republic';
+
+type TrPreviewOptions = {
+  personId?: number | null;
+  portfolioSnapshot?: TrPortfolioSnapshot;
+};
 
 export type TRPreviewRow = {
   date: string;
@@ -83,7 +89,7 @@ export type TRImportResult = TRPreview & {
   duplicates: number;
 };
 
-export function previewTrCsv(csv: string, options: { personId?: number | null } = {}): TRPreview {
+export function previewTrCsv(csv: string, options: TrPreviewOptions = {}): TRPreview {
   migrateDatabase();
   return previewTrCsvWithDb(getDb(), csv, options);
 }
@@ -95,7 +101,7 @@ function isLikelyIsin(value: string): boolean {
 export function previewTrCsvWithDb(
   db: Database.Database,
   csv: string,
-  options: { personId?: number | null } = {}
+  options: TrPreviewOptions = {}
 ): TRPreview {
   const parsed = parseTrCsv(csv);
   const personId = resolveImportPerson(db, options.personId);
@@ -198,6 +204,17 @@ export function previewTrCsvWithDb(
         id: null,
         name: actName,
         currency: 'EUR',
+        currentCashCents: 0,
+      });
+    }
+  }
+
+  for (const snapshotAccount of options.portfolioSnapshot?.accounts ?? []) {
+    if (!accountsMap.has(snapshotAccount.accountName)) {
+      accountsMap.set(snapshotAccount.accountName, {
+        id: null,
+        name: snapshotAccount.accountName,
+        currency: snapshotAccount.currency,
         currentCashCents: 0,
       });
     }
@@ -316,6 +333,19 @@ export function previewTrCsvWithDb(
     }
   }
 
+  for (const account of options.portfolioSnapshot?.accounts ?? []) {
+    for (const position of account.positions) {
+      const resolved = resolveAsset(position.rawIdentifier, position.name, assets, aliases);
+      if (!resolved && isLikelyIsin(position.rawIdentifier)) {
+        autoCreatedAssetsMap.set(position.rawIdentifier, {
+          name: position.name,
+          currency: position.priceCurrency,
+        });
+        unknownAssetsMap.delete(position.rawIdentifier);
+      }
+    }
+  }
+
   const autoCreatedAssets = [...autoCreatedAssetsMap.entries()].map(
     ([rawIdentifier, { name, currency }]) => ({
       rawIdentifier,
@@ -327,6 +357,109 @@ export function previewTrCsvWithDb(
     rawIdentifier,
     name,
   }));
+
+  if (options.portfolioSnapshot) {
+    const positions: TRPositionPreview[] = [];
+
+    for (const account of options.portfolioSnapshot.accounts) {
+      const currentHoldings = holdingsMap.get(account.accountName) ?? new Map<number, number>();
+      const snapshotAssetIds = new Set<number>();
+
+      for (const snapshotPosition of account.positions) {
+        const resolved = resolveAsset(
+          snapshotPosition.rawIdentifier,
+          snapshotPosition.name,
+          assets,
+          aliases
+        );
+        const currentQuantity = resolved ? (currentHoldings.get(resolved.id) ?? 0) : 0;
+        if (resolved) snapshotAssetIds.add(resolved.id);
+
+        positions.push({
+          accountName: account.accountName,
+          rawIdentifier: snapshotPosition.rawIdentifier,
+          rawName: snapshotPosition.name,
+          symbol: resolved?.symbol ?? snapshotPosition.rawIdentifier,
+          name: resolved?.name ?? snapshotPosition.name,
+          currency: resolved?.currency ?? snapshotPosition.priceCurrency,
+          currentQuantity,
+          netQuantityChange: snapshotPosition.quantity - currentQuantity,
+          projectedQuantity: snapshotPosition.quantity,
+          latestPriceCents: snapshotPosition.latestPriceCents,
+          priceCurrency: snapshotPosition.priceCurrency,
+          projectedValuationCents: snapshotPosition.valuationCents,
+          isMapped: resolved !== null,
+          mappedAssetId: resolved?.id ?? null,
+          mappedAssetSymbol: resolved?.symbol ?? null,
+          willCreateAsset: !resolved && isLikelyIsin(snapshotPosition.rawIdentifier),
+        });
+      }
+
+      for (const [assetId, currentQuantity] of currentHoldings) {
+        if (snapshotAssetIds.has(assetId)) continue;
+        const asset = assets.find((candidate) => candidate.id === assetId);
+        if (!asset) continue;
+
+        positions.push({
+          accountName: account.accountName,
+          rawIdentifier: asset.symbol,
+          rawName: asset.name,
+          symbol: asset.symbol,
+          name: asset.name,
+          currency: asset.currency,
+          currentQuantity,
+          netQuantityChange: -currentQuantity,
+          projectedQuantity: 0,
+          latestPriceCents: pricesMap.get(assetId)?.priceCents ?? 0,
+          priceCurrency: pricesMap.get(assetId)?.currency ?? asset.currency,
+          projectedValuationCents: 0,
+          isMapped: true,
+          mappedAssetId: assetId,
+          mappedAssetSymbol: asset.symbol,
+          willCreateAsset: false,
+        });
+      }
+    }
+
+    const accounts = options.portfolioSnapshot.accounts.map((snapshotAccount) => {
+      const current = accountsMap.get(snapshotAccount.accountName);
+      const accountPositions = positions.filter(
+        (position) => position.accountName === snapshotAccount.accountName
+      );
+      const currentAssetsValuationCents = accountPositions.reduce(
+        (total, position) =>
+          total + Math.round(position.currentQuantity * position.latestPriceCents),
+        0
+      );
+      const projectedAssetsValuationCents = snapshotAccount.positions.reduce(
+        (total, position) => total + position.valuationCents,
+        0
+      );
+
+      return {
+        accountName: snapshotAccount.accountName,
+        currency: snapshotAccount.currency,
+        currentCashCents: current?.currentCashCents ?? 0,
+        netCashChangeCents: snapshotAccount.cashCents - (current?.currentCashCents ?? 0),
+        projectedCashCents: snapshotAccount.cashCents,
+        currentAssetsValuationCents,
+        projectedAssetsValuationCents,
+        projectedTotalValuationCents: snapshotAccount.cashCents + projectedAssetsValuationCents,
+      };
+    });
+
+    return {
+      parsed: parsed.rows.length,
+      skipped: parsed.skippedRows,
+      skippedReasons: parsed.skippedReasons,
+      autoCreatedAssets,
+      unknownAssets,
+      sample,
+      accounts,
+      positions,
+      transactions,
+    };
+  }
 
   const positions: TRPositionPreview[] = [];
   const processedDbPositions = new Set<string>();
