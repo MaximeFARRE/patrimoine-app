@@ -6,6 +6,7 @@ import { getDataQualityData } from '@/features/data-quality/queries';
 import { saveBankinCategoryMappingAction } from '@/features/imports/actions';
 import { BankinImportClient } from '@/features/imports/bankin-import-client';
 import { ImportHistory } from '@/features/imports/import-history';
+import { LinxeaImportClient } from '@/features/imports/linxea-import-client';
 import { TrImportClient } from '@/features/imports/tr-import-client';
 import { SyncMarketButton } from './sync-market-button';
 import {
@@ -98,6 +99,10 @@ export function DataPage({
 
       <div className="mt-6">
         <TrImportClient assets={assets} scope={scope} />
+      </div>
+
+      <div className="mt-6">
+        <LinxeaImportClient scope={scope} />
       </div>
 
       <section className="mt-6 rounded-lg border border-slate-200 bg-white">
