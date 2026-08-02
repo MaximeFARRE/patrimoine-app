@@ -1,10 +1,12 @@
 import { getDb } from '../../lib/db/client';
+import { getFxRatesWithDb } from '../../lib/db/fx';
 import { migrateDatabase } from '../../lib/db/migrations';
 import {
   computeCashflowSummary,
   type CashflowSummary,
   type CashflowTransaction,
 } from '../../lib/domain/cashflow';
+import { convertCurrencyCents } from '../../lib/domain/currency';
 import type { DataScope } from '../../lib/domain/scope';
 import { calculateCounterpartyShareCents } from '../sharing/service';
 
@@ -19,6 +21,7 @@ type DBTransactionRow = {
   payer_person_id: number | null;
   counterparty_person_id: number | null;
   counterparty_pct: number | null;
+  currency: string;
 };
 
 export function getCashflowData(
@@ -27,15 +30,18 @@ export function getCashflowData(
 ): CashflowSummary & { activeMonth: string; monthsCount: 12 | 24 } {
   migrateDatabase();
   const db = getDb();
+  const fxRates = getFxRatesWithDb(db);
   const allRows = db
     .prepare(
       `
       SELECT transactions.booked_at, transactions.label, transactions.category,
         transactions.direction, transactions.amount_cents,
         transactions.is_excluded_from_cashflow, transactions.person_id,
+        accounts.currency,
         shared_transactions.payer_person_id, shared_transactions.counterparty_person_id,
         shared_transactions.counterparty_pct
       FROM transactions
+      JOIN accounts ON accounts.id = transactions.account_id
       LEFT JOIN shared_transactions ON shared_transactions.transaction_id = transactions.id
       ORDER BY transactions.booked_at ASC
     `
@@ -43,7 +49,17 @@ export function getCashflowData(
     .all() as DBTransactionRow[];
   const rows = allRows
     .map((row) => allocateRowToScope(row, scope))
-    .filter((row): row is DBTransactionRow => row !== null);
+    .filter((row): row is DBTransactionRow => row !== null)
+    .flatMap((row) => {
+      const conversion = convertCurrencyCents(
+        row.amount_cents,
+        row.currency,
+        'EUR',
+        row.booked_at,
+        fxRates
+      );
+      return conversion ? [{ ...row, amount_cents: conversion.amountCents, currency: 'EUR' }] : [];
+    });
 
   const transactions: CashflowTransaction[] = rows.map((row) => ({
     bookedAt: row.booked_at,
