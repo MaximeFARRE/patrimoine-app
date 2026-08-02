@@ -47,6 +47,17 @@ export function DashboardPage({ scope }: { scope: DataScope }) {
         <Metric label="Dette restante" value={formatEuros(summary.debtCents)} tone="warning" />
       </section>
 
+      {data.interPersonBalanceCents !== 0 && (
+        <div className="mt-3 flex items-center justify-between rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm">
+          <span className="font-medium text-indigo-900">
+            {data.interPersonBalanceCents > 0 ? 'À recevoir entre nous' : 'À payer entre nous'}
+          </span>
+          <span className="font-semibold text-indigo-950">
+            {formatEuros(Math.abs(data.interPersonBalanceCents))}
+          </span>
+        </div>
+      )}
+
       <WealthHistoryChart history={data.wealthHistory} />
 
       <section className="mt-6 grid gap-6 xl:grid-cols-[1fr_380px]">
