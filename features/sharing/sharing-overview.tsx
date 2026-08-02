@@ -6,12 +6,20 @@ import { formatEuros } from '@/lib/domain/format';
 import { setSharingRuleActiveAction } from './actions';
 import { AdjustmentButton } from './adjustment-button';
 import type { SharingOverview as SharingOverviewData } from './queries';
+import { SharingPairForm } from './sharing-pair-form';
 
 export function SharingOverview({ data }: { data: SharingOverviewData }) {
-  if (data.people.length !== 2) return null;
+  if (data.people.length < 2) return null;
+  if (data.sharingPeople.length !== 2) return <SharingPairForm people={data.people} />;
+  const sharingPeople = data.sharingPeople;
+  const pairIds = new Set(sharingPeople.map((person) => person.id));
   const names = new Map(data.people.map((person) => [person.id, person.displayName]));
-  const creditor = data.balances.find((balance) => balance.netReceivableCents > 0);
-  const debtor = data.balances.find((balance) => balance.netReceivableCents < 0);
+  const creditor = data.balances.find(
+    (balance) => pairIds.has(balance.personId) && balance.netReceivableCents > 0
+  );
+  const debtor = data.balances.find(
+    (balance) => pairIds.has(balance.personId) && balance.netReceivableCents < 0
+  );
 
   return (
     <section className="mt-6 rounded-lg border border-indigo-200 bg-white">
@@ -27,7 +35,7 @@ export function SharingOverview({ data }: { data: SharingOverviewData }) {
             Les avances et remboursements s’annulent automatiquement dans la vue familiale.
           </p>
         </div>
-        <AdjustmentButton people={data.people} />
+        <AdjustmentButton people={sharingPeople} />
       </div>
       <div className="grid gap-0 lg:grid-cols-2">
         <div className="border-b p-5 lg:border-b-0 lg:border-r">
