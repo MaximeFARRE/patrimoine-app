@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { Dialog } from '@/components/dialog';
+import { saveAccountOwnershipsAction } from '../sharing/actions';
 import { updateAccountAction } from './actions';
 
 type EditAccountProps = {
@@ -15,6 +16,7 @@ type EditAccountProps = {
     openingBalanceCents: number;
     cashBalanceCents: number | null;
     interestRateAnnual: number | null;
+    ownerships: Array<{ personId: number; displayName: string; ownershipPct: number }>;
   };
 };
 
@@ -23,6 +25,11 @@ export function EditAccountButton({ account }: EditAccountProps) {
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [accountType, setAccountType] = useState(account.type);
+  const [ownerships, setOwnerships] = useState<Record<number, string>>(() =>
+    Object.fromEntries(
+      account.ownerships.map((owner) => [owner.personId, owner.ownershipPct.toString()])
+    )
+  );
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -31,7 +38,16 @@ export function EditAccountButton({ account }: EditAccountProps) {
 
     const formData = new FormData(e.currentTarget);
     try {
+      const parsedOwnerships = account.ownerships.map((owner) => ({
+        personId: owner.personId,
+        ownershipPct: Number(ownerships[owner.personId] || 0),
+      }));
+      const total = parsedOwnerships.reduce((sum, owner) => sum + owner.ownershipPct, 0);
+      if (Math.abs(total - 100) > 0.0001) {
+        throw new Error('La somme des quote-parts doit être égale à 100 %.');
+      }
       await updateAccountAction(account.id, formData);
+      await saveAccountOwnershipsAction(account.id, parsedOwnerships);
       setIsOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur de modification');
@@ -174,6 +190,42 @@ export function EditAccountButton({ account }: EditAccountProps) {
                 Taux de rémunération annuel appliqué aux liquidités de ce compte.
               </p>
             </div>
+          )}
+
+          {account.ownerships.length > 1 && (
+            <fieldset className="rounded-md border border-slate-200 p-4">
+              <legend className="px-1 text-sm font-semibold text-slate-800">Quote-parts</legend>
+              <p className="mb-3 text-xs text-slate-500">
+                Répartition utilisée pour le patrimoine, les positions et la dette.
+              </p>
+              <div className="space-y-3">
+                {account.ownerships.map((owner) => (
+                  <label
+                    className="grid grid-cols-[1fr_110px] items-center gap-3 text-sm"
+                    key={owner.personId}
+                  >
+                    <span className="font-medium text-slate-700">{owner.displayName}</span>
+                    <span className="relative">
+                      <input
+                        className="h-10 w-full rounded-md border border-slate-200 px-3 pr-8 text-right outline-none focus:border-slate-950"
+                        max="100"
+                        min="0"
+                        onChange={(event) =>
+                          setOwnerships((current) => ({
+                            ...current,
+                            [owner.personId]: event.target.value,
+                          }))
+                        }
+                        step="0.01"
+                        type="number"
+                        value={ownerships[owner.personId] ?? '0'}
+                      />
+                      <span className="absolute right-3 top-2.5 text-slate-400">%</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
           )}
 
           <div>
