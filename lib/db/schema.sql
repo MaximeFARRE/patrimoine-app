@@ -101,6 +101,13 @@ CREATE TABLE IF NOT EXISTS account_ownerships (
   PRIMARY KEY (account_id, person_id)
 );
 
+CREATE TABLE IF NOT EXISTS sharing_settings (
+  id INTEGER PRIMARY KEY CHECK(id = 1),
+  person_a_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+  person_b_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+  CHECK(person_a_id != person_b_id)
+);
+
 CREATE TABLE IF NOT EXISTS transaction_sharing_rules (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
