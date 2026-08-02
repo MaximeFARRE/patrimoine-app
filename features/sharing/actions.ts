@@ -15,6 +15,20 @@ export async function previewSharingRuleAction(transactionId: number) {
   return { matchedHistoryCount: countMatchingHistoryWithDb(getDb(), transactionId) };
 }
 
+export async function saveSharingPairAction(personAId: number, personBId: number) {
+  if (personAId === personBId) throw new Error('Sélectionne deux personnes différentes.');
+  const db = getDb();
+  const count = db
+    .prepare('SELECT COUNT(*) AS count FROM persons WHERE id IN (?, ?)')
+    .get(personAId, personBId) as { count: number };
+  if (count.count !== 2) throw new Error('Personne introuvable.');
+  db.prepare(
+    `INSERT INTO sharing_settings(id, person_a_id, person_b_id) VALUES (1, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET person_a_id = excluded.person_a_id, person_b_id = excluded.person_b_id`
+  ).run(personAId, personBId);
+  revalidateSharingPaths();
+}
+
 export async function saveAccountOwnershipsAction(
   accountId: number,
   ownerships: Array<{ personId: number; ownershipPct: number }>
