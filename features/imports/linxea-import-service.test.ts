@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { getAccountDetailPageData } from '../accounts/queries';
 import { importLinxeaDocumentWithDb, previewLinxeaDocumentWithDb } from './linxea-import-service';
 import { linxeaTestDocument as document } from './linxea-test-fixture';
 
@@ -13,6 +14,7 @@ describe('Linxea import service', () => {
     db = new Database(':memory:');
     db.exec(readFileSync(join(process.cwd(), 'lib', 'db', 'schema.sql'), 'utf8'));
     db.prepare("INSERT INTO persons(id, display_name) VALUES (1, 'Alice')").run();
+    globalThis.patrimoineDb = db;
   });
 
   it('imports a contract, reconciles positions and skips a second import', () => {
@@ -60,6 +62,16 @@ describe('Linxea import service', () => {
       { symbol: 'LINXEA-FONDS-EURO-NG', quantity: 5100 },
       { symbol: 'SCPI00000001', quantity: 9.9 },
     ]);
+
+    const account = getAccountDetailPageData(first.mappedAccountId!, {
+      type: 'person',
+      personId: 1,
+    });
+    expect(account?.investmentPerformance).toMatchObject({
+      currentValueCents: 1_014_900,
+      netContributionsCents: 1_000_000,
+      gainCents: 14_900,
+    });
   });
 
   it('preselects the account already mapped to the contract', () => {
