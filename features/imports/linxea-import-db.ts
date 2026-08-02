@@ -125,19 +125,23 @@ export function ensureLinxeaAssets(
     "INSERT INTO assets(symbol, name, asset_type, currency) VALUES (?, ?, ?, 'EUR')"
   );
   const assetIds = new Map<string, number>();
+  const supports = new Map(document.positions.map((position) => [position.symbol, position.name]));
 
-  for (const position of document.positions) {
-    const existing = select.get(position.symbol) as { id: number } | undefined;
+  for (const operation of document.operations) {
+    for (const leg of operation.legs) {
+      supports.set(leg.symbol, leg.supportName);
+    }
+  }
+
+  for (const [symbol, name] of supports) {
+    const existing = select.get(symbol) as { id: number } | undefined;
     const id = existing
       ? existing.id
       : Number(
-          insert.run(
-            position.symbol,
-            position.name,
-            position.symbol === LINXEA_FUND_EURO_SYMBOL ? 'cash_equivalent' : 'autre'
-          ).lastInsertRowid
+          insert.run(symbol, name, symbol === LINXEA_FUND_EURO_SYMBOL ? 'cash_equivalent' : 'autre')
+            .lastInsertRowid
         );
-    assetIds.set(position.symbol, id);
+    assetIds.set(symbol, id);
   }
   return assetIds;
 }
