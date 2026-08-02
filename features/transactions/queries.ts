@@ -1,6 +1,10 @@
 import { getDb } from '../../lib/db/client';
 import { migrateDatabase } from '../../lib/db/migrations';
-import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
+import type { DataScope } from '../../lib/domain/scope';
+import {
+  calculateCounterpartyShareCents,
+  getAccountScopeOwnershipPctWithDb,
+} from '../sharing/service';
 
 type SearchParams = {
   accountId?: string;
@@ -24,6 +28,7 @@ type TransactionRow = {
   is_excluded_from_cashflow: number;
   account_id: number;
   account_name: string;
+  person_id: number;
   payer_person_id: number | null;
   counterparty_person_id: number | null;
   counterparty_pct: number | null;
@@ -44,6 +49,7 @@ export type TransactionPageItem = {
   category: string;
   direction: 'inflow' | 'outflow';
   amountCents: number;
+  scopeAmountCents: number;
   source: string;
   isExcludedFromCashflow: boolean;
   accountId: number;
@@ -80,11 +86,11 @@ export function getTransactionsPageData(
   const filters = normalizeFilters(searchParams);
   const where: string[] = [];
   const params: Array<number | string> = [];
-  const personFilter = scopePersonWhere(scope, 'transactions.person_id');
-
-  if (personFilter.sql) {
-    where.push(personFilter.sql);
-    params.push(...personFilter.params);
+  if (scope.type === 'person') {
+    where.push(
+      '(transactions.person_id = ? OR shared_transactions.payer_person_id = ? OR shared_transactions.counterparty_person_id = ?)'
+    );
+    params.push(scope.personId, scope.personId, scope.personId);
   }
 
   if (filters.accountId !== null) {
@@ -116,6 +122,7 @@ export function getTransactionsPageData(
         transactions.category,
         transactions.direction,
         transactions.amount_cents,
+        transactions.person_id,
         transactions.source,
         transactions.is_excluded_from_cashflow,
         transactions.account_id,
@@ -141,12 +148,14 @@ export function getTransactionsPageData(
       `
       SELECT id, name
       FROM accounts
-      ${scope.type === 'person' ? 'WHERE person_id = ?' : ''}
       ORDER BY name
     `
     )
-    .all(...(scope.type === 'person' ? [scope.personId] : [])) as AccountFilterRow[];
-  const transactions = transactionRows.map(toTransactionPageItem);
+    .all() as AccountFilterRow[];
+  const scopedAccounts = accounts.filter(
+    (account) => getAccountScopeOwnershipPctWithDb(db, account.id, scope) > 0
+  );
+  const transactions = transactionRows.map((row) => toTransactionPageItem(row, scope));
   const people = db
     .prepare('SELECT id, display_name AS displayName FROM persons ORDER BY display_name, id')
     .all() as TransactionsPageData['people'];
@@ -155,7 +164,7 @@ export function getTransactionsPageData(
     .all() as AccountFilterRow[];
 
   return {
-    accounts,
+    accounts: scopedAccounts,
     people,
     creditAccounts,
     filters,
@@ -178,7 +187,18 @@ function normalizeFilters(searchParams: SearchParams): TransactionFilters {
   };
 }
 
-function toTransactionPageItem(row: TransactionRow): TransactionPageItem {
+function toTransactionPageItem(row: TransactionRow, scope: DataScope): TransactionPageItem {
+  let scopeAmountCents = row.amount_cents;
+  if (
+    scope.type === 'person' &&
+    row.payer_person_id !== null &&
+    row.counterparty_person_id !== null &&
+    row.counterparty_pct !== null
+  ) {
+    const share = calculateCounterpartyShareCents(row.amount_cents, row.counterparty_pct);
+    scopeAmountCents =
+      scope.personId === row.counterparty_person_id ? share : row.amount_cents - share;
+  }
   return {
     id: row.id,
     bookedAt: row.booked_at,
@@ -186,6 +206,7 @@ function toTransactionPageItem(row: TransactionRow): TransactionPageItem {
     category: row.category ?? 'Non classe',
     direction: row.direction,
     amountCents: row.amount_cents,
+    scopeAmountCents,
     source: row.source,
     isExcludedFromCashflow: Boolean(row.is_excluded_from_cashflow),
     accountId: row.account_id,
@@ -215,11 +236,11 @@ function computeTotals(transactions: TransactionPageItem[]): TransactionsPageDat
       }
 
       if (transaction.direction === 'inflow') {
-        totals.inflowCents += transaction.amountCents;
-        totals.netCents += transaction.amountCents;
+        totals.inflowCents += transaction.scopeAmountCents;
+        totals.netCents += transaction.scopeAmountCents;
       } else {
-        totals.outflowCents += transaction.amountCents;
-        totals.netCents -= transaction.amountCents;
+        totals.outflowCents += transaction.scopeAmountCents;
+        totals.netCents -= transaction.scopeAmountCents;
       }
 
       return totals;
