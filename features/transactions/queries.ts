@@ -54,6 +54,7 @@ export type TransactionPageItem = {
   isExcludedFromCashflow: boolean;
   accountId: number;
   accountName: string;
+  personId: number;
   sharing: {
     payerPersonId: number;
     counterpartyPersonId: number;
@@ -215,6 +216,7 @@ function toTransactionPageItem(row: TransactionRow, scope: DataScope): Transacti
     isExcludedFromCashflow: Boolean(row.is_excluded_from_cashflow),
     accountId: row.account_id,
     accountName: row.account_name,
+    personId: row.person_id,
     sharing:
       row.payer_person_id !== null &&
       row.counterparty_person_id !== null &&
