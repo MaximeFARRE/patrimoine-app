@@ -8,6 +8,8 @@ import {
 } from '@/features/accounts/queries';
 import { formatEuros, formatSignedEuros } from '@/lib/domain/format';
 import type { DataScope } from '@/lib/domain/scope';
+import { getSharingOverview } from '../sharing/queries';
+import { SharingOverview } from '../sharing/sharing-overview';
 import { AddAccountButton } from './add-account-button';
 import { DeleteAccountButton } from './delete-account-button';
 
@@ -30,6 +32,7 @@ const accountTypeLabels: Record<string, string> = {
 
 export function AccountsPage({ scope, scopeValue }: { scope: DataScope; scopeValue: string }) {
   const data = getAccountsPageData(scope);
+  const sharing = getSharingOverview();
 
   return (
     <div className="px-5 py-5 lg:px-8 lg:py-7">
@@ -57,6 +60,8 @@ export function AccountsPage({ scope, scopeValue }: { scope: DataScope; scopeVal
         <Metric label="Investi" value={formatEuros(data.totals.investedBalanceCents)} />
         <Metric label="Dette" value={formatEuros(data.totals.debtCents)} tone="warning" />
       </section>
+
+      <SharingOverview data={sharing} />
 
       <section className="mt-6 grid gap-6 xl:grid-cols-[1fr_420px]">
         <div className="rounded-lg border border-slate-200 bg-white">
