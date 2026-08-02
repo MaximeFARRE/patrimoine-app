@@ -81,7 +81,6 @@ export type AccountsPageData = {
 export function getAccountsPageData(scope: DataScope = { type: 'family' }): AccountsPageData {
   migrateDatabase();
   const db = getDb();
-  const personFilter = scopePersonWhere(scope, 'accounts.person_id');
   const accountWhere = '';
   const transactionFilter = scopePersonWhere(scope, 'transactions.person_id');
   const transactionWhere = transactionFilter.sql ? `WHERE ${transactionFilter.sql}` : '';
