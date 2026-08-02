@@ -156,6 +156,7 @@ function TransactionRow({
         </div>
         <p className="mt-1 text-xs text-slate-500">
           {transaction.category} · {transaction.source}
+          {transaction.isExcludedFromCashflow ? ' · Hors revenus/dépenses' : ''}
         </p>
       </div>
       <span className="text-slate-600">{transaction.accountName}</span>

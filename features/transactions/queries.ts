@@ -21,6 +21,7 @@ type TransactionRow = {
   direction: 'inflow' | 'outflow';
   amount_cents: number;
   source: string;
+  is_excluded_from_cashflow: number;
   account_id: number;
   account_name: string;
 };
@@ -39,6 +40,7 @@ export type TransactionPageItem = {
   direction: 'inflow' | 'outflow';
   amountCents: number;
   source: string;
+  isExcludedFromCashflow: boolean;
   accountId: number;
   accountName: string;
 };
@@ -101,6 +103,7 @@ export function getTransactionsPageData(
         transactions.direction,
         transactions.amount_cents,
         transactions.source,
+        transactions.is_excluded_from_cashflow,
         transactions.account_id,
         accounts.name AS account_name
       FROM transactions
@@ -155,6 +158,7 @@ function toTransactionPageItem(row: TransactionRow): TransactionPageItem {
     direction: row.direction,
     amountCents: row.amount_cents,
     source: row.source,
+    isExcludedFromCashflow: Boolean(row.is_excluded_from_cashflow),
     accountId: row.account_id,
     accountName: row.account_name,
   };
@@ -164,6 +168,10 @@ function computeTotals(transactions: TransactionPageItem[]): TransactionsPageDat
   return transactions.reduce(
     (totals, transaction) => {
       totals.count += 1;
+
+      if (transaction.isExcludedFromCashflow) {
+        return totals;
+      }
 
       if (transaction.direction === 'inflow') {
         totals.inflowCents += transaction.amountCents;
