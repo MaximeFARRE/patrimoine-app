@@ -816,7 +816,42 @@ function upsertAccountMappings(
 
     const accountId = ensureBankinAccount(db, personId, row, decisions.accounts ?? {});
     upsert.run(account.sourceAccountId, accountId, account.accountName, account.currency);
+    seedOpeningBalanceFromExport(db, accountId, account, parsed.rows);
   }
+}
+
+function seedOpeningBalanceFromExport(
+  db: Database.Database,
+  accountId: number,
+  account: BankinParseResult['accounts'][number],
+  rows: BankinTransaction[]
+): void {
+  if (account.balanceCents === null) return;
+
+  const local = db
+    .prepare(
+      `
+      SELECT accounts.opening_balance_cents AS openingBalanceCents,
+        COUNT(transactions.id) AS transactionCount
+      FROM accounts
+      LEFT JOIN transactions ON transactions.account_id = accounts.id
+      WHERE accounts.id = ?
+      GROUP BY accounts.id
+      `
+    )
+    .get(accountId) as { openingBalanceCents: number; transactionCount: number } | undefined;
+  if (!local || local.openingBalanceCents !== 0 || local.transactionCount > 0) return;
+
+  const importedMovementCents = rows
+    .filter((row) => accountDecisionKey(row) === account.sourceAccountId)
+    .reduce(
+      (total, row) => total + (row.direction === 'inflow' ? row.amountCents : -row.amountCents),
+      0
+    );
+  db.prepare('UPDATE accounts SET opening_balance_cents = ? WHERE id = ?').run(
+    account.balanceCents - importedMovementCents,
+    accountId
+  );
 }
 
 function validateAccountDecisions(

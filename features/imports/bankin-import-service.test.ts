@@ -210,6 +210,24 @@ describe('bankin import service', () => {
         .prepare("SELECT COUNT(*) AS count FROM external_account_mappings WHERE source = 'bankin'")
         .get()
     ).toEqual({ count: 2 });
+    expect(
+      db
+        .prepare(
+          `SELECT accounts.name,
+             accounts.opening_balance_cents + SUM(
+               CASE transactions.direction WHEN 'inflow' THEN transactions.amount_cents
+                 ELSE -transactions.amount_cents END
+             ) AS balanceCents
+           FROM accounts
+           JOIN transactions ON transactions.account_id = accounts.id
+           GROUP BY accounts.id
+           ORDER BY accounts.name`
+        )
+        .all()
+    ).toEqual([
+      { name: 'Compte courant', balanceCents: 100000 },
+      { name: 'Livret A', balanceCents: 500000 },
+    ]);
   });
 
   it('keeps manually edited and deleted transactions authoritative on reimport', () => {
