@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { createSharingRuleWithDb } from '../sharing/service';
 
 import {
   importBankinCsvWithDb,
@@ -552,6 +553,37 @@ describe('bankin import service', () => {
 
     expect(db.prepare('SELECT COUNT(*) AS count FROM transactions').get()).toEqual({ count: 0 });
     expect(db.prepare('SELECT COUNT(*) AS count FROM import_batches').get()).toEqual({ count: 0 });
+  });
+
+  it('applies an existing sharing rule to newly imported transactions', () => {
+    const db = createTestDb();
+    db.prepare("INSERT INTO persons(id, display_name) VALUES (1, 'Maxime'), (2, 'Père')").run();
+    importBankinCsvWithDb(db, csv, 'initial.csv');
+    const transaction = db
+      .prepare("SELECT id FROM transactions WHERE label = 'Supermarche'")
+      .get() as { id: number };
+    createSharingRuleWithDb(db, {
+      transactionId: transaction.id,
+      name: 'Dépense récurrente',
+      payerPersonId: 1,
+      counterpartyPersonId: 2,
+      counterpartyPct: 50,
+    });
+
+    importBankinCsvWithDb(
+      db,
+      'Date,Amount,Description,Account Name,Category Name,Parent Category Name\n2026-03-03,-70.00,Supermarche,Compte courant,Supermarché / Épicerie,Alimentation et restau.\n',
+      'next.csv'
+    );
+
+    const sharing = db
+      .prepare(
+        `SELECT shared_transactions.allocation_source
+         FROM shared_transactions JOIN transactions ON transactions.id = shared_transactions.transaction_id
+         WHERE transactions.booked_at = '2026-03-03'`
+      )
+      .get();
+    expect(sharing).toEqual({ allocation_source: 'rule' });
   });
 });
 
