@@ -324,6 +324,7 @@ export function AccountDetailPage({ initialData }: AccountDetailPageProps) {
                           <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600 border border-slate-100">
                             {tx.category}
                           </span>
+                          {tx.isExcludedFromCashflow ? ' · Hors revenus/dépenses' : ''}
                         </p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
