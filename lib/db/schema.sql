@@ -94,6 +94,62 @@ CREATE INDEX IF NOT EXISTS idx_import_rows_source_row ON import_rows(source_row_
 CREATE INDEX IF NOT EXISTS idx_category_mappings_source ON category_mappings(source);
 CREATE INDEX IF NOT EXISTS idx_external_account_mappings_source ON external_account_mappings(source);
 
+CREATE TABLE IF NOT EXISTS account_ownerships (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+  ownership_pct REAL NOT NULL CHECK(ownership_pct >= 0 AND ownership_pct <= 100),
+  PRIMARY KEY (account_id, person_id)
+);
+
+CREATE TABLE IF NOT EXISTS transaction_sharing_rules (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  direction TEXT NOT NULL CHECK(direction IN ('inflow', 'outflow')),
+  label_signature TEXT NOT NULL,
+  payer_person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+  counterparty_person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+  counterparty_pct REAL NOT NULL CHECK(counterparty_pct > 0 AND counterparty_pct < 100),
+  linked_credit_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CHECK(payer_person_id != counterparty_person_id),
+  UNIQUE(account_id, direction, label_signature)
+);
+
+CREATE TABLE IF NOT EXISTS shared_transactions (
+  transaction_id INTEGER PRIMARY KEY REFERENCES transactions(id) ON DELETE CASCADE,
+  payer_person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+  counterparty_person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+  counterparty_pct REAL NOT NULL CHECK(counterparty_pct > 0 AND counterparty_pct < 100),
+  allocation_source TEXT NOT NULL CHECK(allocation_source IN ('manual', 'rule')),
+  rule_id INTEGER REFERENCES transaction_sharing_rules(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CHECK(payer_person_id != counterparty_person_id)
+);
+
+CREATE TABLE IF NOT EXISTS inter_person_entries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  entry_date TEXT NOT NULL,
+  creditor_person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+  debtor_person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+  amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
+  entry_type TEXT NOT NULL CHECK(entry_type IN ('settlement', 'adjustment')),
+  transaction_id INTEGER REFERENCES transactions(id) ON DELETE CASCADE,
+  transfer_group_id TEXT,
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CHECK(creditor_person_id != debtor_person_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_account_ownerships_person ON account_ownerships(person_id);
+CREATE INDEX IF NOT EXISTS idx_sharing_rules_account ON transaction_sharing_rules(account_id, is_active);
+CREATE INDEX IF NOT EXISTS idx_shared_transactions_counterparty ON shared_transactions(counterparty_person_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_inter_person_entry_transaction
+  ON inter_person_entries(transaction_id) WHERE transaction_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_inter_person_entry_transfer_group
+  ON inter_person_entries(transfer_group_id) WHERE transfer_group_id IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS credits (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
   account_id      INTEGER NOT NULL UNIQUE REFERENCES accounts(id) ON DELETE CASCADE,
