@@ -14,6 +14,7 @@ export type DashboardAccount = {
   id: number;
   accountType: AccountKind | string;
   openingBalanceCents: number;
+  currentBalanceCents?: number;
   cashBalanceCents?: number | null;
   securitiesValuationCents?: number;
 };
@@ -89,9 +90,20 @@ export function computeAccountBalances(
   accounts: ReadonlyArray<DashboardAccount>,
   transactions: ReadonlyArray<DashboardTransaction>
 ): Map<number, number> {
-  const balances = new Map(accounts.map((account) => [account.id, account.openingBalanceCents]));
+  const balances = new Map(
+    accounts.map((account) => [
+      account.id,
+      account.currentBalanceCents ?? account.openingBalanceCents,
+    ])
+  );
+  const accountsWithCurrentBalance = new Set(
+    accounts
+      .filter((account) => account.currentBalanceCents !== undefined)
+      .map((account) => account.id)
+  );
 
   for (const transaction of transactions) {
+    if (accountsWithCurrentBalance.has(transaction.accountId)) continue;
     const currentBalance = balances.get(transaction.accountId) ?? 0;
     const signedAmount =
       transaction.direction === 'inflow' ? transaction.amountCents : -transaction.amountCents;

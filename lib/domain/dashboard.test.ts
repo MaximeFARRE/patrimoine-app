@@ -31,6 +31,15 @@ describe('dashboard metrics', () => {
     expect(balances.get(4)).toBe(-5_000_00);
   });
 
+  it('uses an explicit current valuation without replaying historical transactions', () => {
+    const balances = computeAccountBalances(
+      [{ id: 1, accountType: 'savings', openingBalanceCents: 90_00, currentBalanceCents: 82_00 }],
+      [{ accountId: 1, bookedAt: '2026-02-02', direction: 'inflow', amountCents: 10_00 }]
+    );
+
+    expect(balances.get(1)).toBe(82_00);
+  });
+
   it('computes a dashboard summary for one month', () => {
     const summary = computeDashboardSummary(accounts, transactions, '2026-02');
 
