@@ -7,6 +7,7 @@ import {
   computeInvestmentPerformance,
   type InvestmentPerformance,
 } from '../../lib/domain/investment-performance';
+import { getAccountOwnershipsWithDb, type AccountOwnership } from '../sharing/service';
 
 type AccountRow = {
   id: number;
@@ -227,6 +228,7 @@ export type AccountDetailData = {
     latestTransactionDate: string | null;
     cashBalanceCents: number | null;
     interestRateAnnual: number | null;
+    ownerships: AccountOwnership[];
   };
   transactions: TransactionListItem[];
   monthlyBalances: { month: string; balanceCents: number }[];
@@ -446,6 +448,7 @@ export function getAccountDetailPageData(
       latestTransactionDate: accountRow.latest_transaction_date,
       cashBalanceCents,
       interestRateAnnual: accountRow.interest_rate_annual,
+      ownerships: getAccountOwnershipsWithDb(db, accountId),
     },
     transactions,
     monthlyBalances,
