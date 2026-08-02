@@ -112,6 +112,14 @@ def cmd_sync(args):
         # Run event loop to download timeline
         asyncio.run(tl.tl_loop())
         events = tl.events
+        # Current holdings remain authoritative after transfers and corporate actions.
+        portfolio = asyncio.run(fetch_current_portfolio(login(store_credentials=True)))
+        pea_isins = {
+            position["rawIdentifier"]
+            for account in portfolio["accounts"]
+            if account["accountName"] == "Trade Republic PEA"
+            for position in account["positions"]
+        }
         
         # Export as CSV using the TransactionExporter and enrich it with account information
         # from the raw Trade Republic event details when available.
@@ -129,13 +137,10 @@ def cmd_sync(args):
             account_name = infer_account_name(item)
             event = Event.from_dict(normalize_event_for_pytr(item))
             for row in exporter.from_event(event):
+                if row.get("ISIN") in pea_isins:
+                    account_name = "Trade Republic PEA"
                 writer.writerow({**row, "Account": account_name})
         csv_content = f.getvalue()
-
-        # The timeline is useful for transactions, but it cannot reliably rebuild current
-        # holdings after transfers, splits and other corporate actions. Fetch the current
-        # portfolio separately so the verification screen uses Trade Republic's own state.
-        portfolio = asyncio.run(fetch_current_portfolio(login(store_credentials=True)))
         
         # We output a success envelope wrapping the CSV content
         print(json.dumps({
