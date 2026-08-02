@@ -269,6 +269,10 @@ export async function createFxRateAction(formData: FormData) {
   ).run(baseCcy, quoteCcy, asof, rate);
 
   revalidatePath('/portefeuille');
+  revalidatePath('/comptes');
+  revalidatePath('/flux');
+  revalidatePath('/projections');
+  revalidatePath('/');
 }
 
 export async function updateAssetMarketDataAction(formData: FormData) {
