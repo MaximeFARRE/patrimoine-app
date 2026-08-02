@@ -1,6 +1,8 @@
 import { getCashflowData } from '../cashflow/queries';
 import { getDb } from '../../lib/db/client';
+import { getFxRatesWithDb } from '../../lib/db/fx';
 import { migrateDatabase } from '../../lib/db/migrations';
+import { convertCurrencyCents } from '../../lib/domain/currency';
 import { buildAmortizationSchedule, type AmortizationRow } from '../../lib/domain/credits';
 import {
   PRESET_DEFAULTS,
@@ -146,6 +148,8 @@ export function getProjectionsPageData(
 ): ProjectionsPageData {
   migrateDatabase();
   const db = getDb();
+  const fxRates = getFxRatesWithDb(db);
+  const valuationDate = new Date().toISOString().slice(0, 10);
   // 1. Get fallback person for actions that still need a concrete owner.
   const person = db.prepare('SELECT id, display_name FROM persons ORDER BY id LIMIT 1').get() as
     | { id: number; display_name: string }
@@ -166,6 +170,7 @@ export function getProjectionsPageData(
       accounts.id,
       accounts.name,
       accounts.account_type,
+      accounts.currency,
       accounts.cash_balance_cents,
       (accounts.opening_balance_cents + COALESCE(SUM(
         CASE transactions.direction
@@ -183,6 +188,7 @@ export function getProjectionsPageData(
     id: number;
     name: string;
     account_type: string;
+    currency: string;
     cash_balance_cents: number | null;
     balance_cents: number;
   }[];
@@ -191,7 +197,28 @@ export function getProjectionsPageData(
       ...account,
       ownershipPct: getAccountScopeOwnershipPctWithDb(db, account.id, scope),
     }))
-    .filter((account) => account.ownershipPct > 0);
+    .filter((account) => account.ownershipPct > 0)
+    .map((account) => ({
+      ...account,
+      balanceEurCents:
+        convertCurrencyCents(
+          Math.round((account.balance_cents * account.ownershipPct) / 100),
+          account.currency,
+          'EUR',
+          valuationDate,
+          fxRates
+        )?.amountCents ?? 0,
+      cashBalanceEurCents:
+        account.cash_balance_cents === null
+          ? null
+          : (convertCurrencyCents(
+              Math.round((account.cash_balance_cents * account.ownershipPct) / 100),
+              account.currency,
+              'EUR',
+              valuationDate,
+              fxRates
+            )?.amountCents ?? 0),
+    }));
 
   const valuations = getSecuritiesValuations(scope);
 
@@ -199,11 +226,8 @@ export function getProjectionsPageData(
   const wealthBreakdown = computeWealthBreakdown(
     scopedAccountBalances.map((account) => ({
       accountType: account.account_type,
-      balanceCents: Math.round((account.balance_cents * account.ownershipPct) / 100),
-      cashBalanceCents:
-        account.cash_balance_cents === null
-          ? null
-          : Math.round((account.cash_balance_cents * account.ownershipPct) / 100),
+      balanceCents: account.balanceEurCents,
+      cashBalanceCents: account.cashBalanceEurCents,
       securitiesValuationCents: valuations.get(account.id) ?? 0,
     })),
     {
