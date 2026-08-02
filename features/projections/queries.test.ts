@@ -126,4 +126,19 @@ describe('projections queries', () => {
     // Scenarios check
     expect(family.scenarios.map((s) => s.name)).toEqual(['Scenario Famille']);
   });
+
+  it('weights the same credit independently in both personal scopes', () => {
+    const db = globalThis.patrimoineDb!;
+    db.prepare(
+      'INSERT INTO account_ownerships(account_id, person_id, ownership_pct) VALUES (2, 1, 50), (2, 2, 50)'
+    ).run();
+
+    const alice = getProjectionsPageData({ type: 'person', personId: 1 }, 'Alice');
+    const bob = getProjectionsPageData({ type: 'person', personId: 2 }, 'Bob');
+    const family = getProjectionsPageData({ type: 'family' }, 'Famille');
+
+    expect(alice.credits.find((credit) => credit.account_id === 2)?.capital_cents).toBe(250000);
+    expect(bob.credits.find((credit) => credit.account_id === 2)?.capital_cents).toBe(250000);
+    expect(family.credits.find((credit) => credit.account_id === 2)?.capital_cents).toBe(500000);
+  });
 });
