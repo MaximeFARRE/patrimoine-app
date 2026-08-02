@@ -1,6 +1,6 @@
 # Plan global - Patrimoine App
 
-Derniere mise a jour: 2026-07-30
+Derniere mise a jour: 2026-08-02
 
 ## Decision structurante
 
@@ -112,6 +112,10 @@ Tables principales:
 
 Les montants sont stockes en centimes. Les transactions portent un `direction` (`inflow` ou `outflow`) et peuvent aussi porter des champs de portefeuille (`transaction_type`, `asset_id`, `quantity`, `unit_price_cents`, `fees_cents`).
 
+Une base sans donnees est supportee. Les membres du foyer sont crees depuis les parametres avant
+la creation des comptes ou les imports. Le seed de demonstration est destructif et ne doit pas etre
+utilise sur une base personnelle.
+
 ## Strategie Python
 
 Python n'est plus un runtime applicatif general. Il est conserve uniquement pour les integrations legacy qui ne justifient pas encore un port TypeScript.
@@ -168,16 +172,16 @@ Une API bancaire directe reste hors scope tant que l'app doit rester locale-firs
 
 ### A stabiliser
 
-- Remplacer les derniers `alert()` / `confirm()` natifs par des composants UI coherents.
 - Ameliorer les workflows mobile/tablette des grands ecrans data.
 - Ajouter plus de tests autour des queries portfolio/projections et des server actions restantes.
 - Documenter plus finement le format CSV Bankin accepte.
 - Decider si `src-tauri/` reste un prototype ou devient une cible de packaging maintenue.
 - Valider l'import Trade Republic et la sync marche sur une machine propre avec les dependances Python installees.
+- Valider les aggregations et projections avec un historique financier personnel complet.
 
 ### Plus tard
 
-- Import/export utilisateur.
+- Archive portable complete avec import et export de toutes les donnees.
 - Sauvegarde locale chiffree.
 - Regles de categorisation plus riches.
 - Analyse de performance portefeuille plus avancee.
