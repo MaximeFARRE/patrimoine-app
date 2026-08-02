@@ -242,6 +242,11 @@ describe('accounts queries', () => {
       isFxMissing: false,
     });
     expect(detail?.monthlyBalances.at(-1)?.balanceCents).toBe(9900);
+    expect(detail?.interestSummary).toMatchObject({
+      receivedNativeCents: 1000,
+      receivedEurCents: 900,
+    });
+    expect(detail?.interestSummary?.realizedAnnualRate).toBeGreaterThan(0);
     expect(listItem).toMatchObject({ nativeBalanceCents: 11000, balanceCents: 8800 });
   });
 

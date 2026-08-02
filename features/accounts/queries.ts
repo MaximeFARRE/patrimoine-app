@@ -1,6 +1,7 @@
 import { getDb } from '../../lib/db/client';
 import { getFxRatesWithDb } from '../../lib/db/fx';
 import { migrateDatabase } from '../../lib/db/migrations';
+import { annualizedRealizedYield, isInterestIncome } from '../../lib/domain/account-interest';
 import { convertCurrencyCents, type CurrencyRate } from '../../lib/domain/currency';
 import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 import { getSecuritiesValuations } from '../portfolio/queries';
@@ -304,6 +305,13 @@ export type AccountDetailData = {
     severity: 'high' | 'medium' | 'low';
   }[];
   investmentPerformance: InvestmentPerformance | null;
+  interestSummary: {
+    receivedNativeCents: number;
+    receivedEurCents: number | null;
+    observedFrom: string;
+    observedTo: string;
+    realizedAnnualRate: number | null;
+  } | null;
   accounts: { id: number; name: string }[];
 };
 
@@ -532,6 +540,14 @@ export function getAccountDetailPageData(
   const scopedBalanceCents = isBrokerage
     ? (conversion?.amountCents ?? 0) + (hasSecurities ? securitiesVal : 0)
     : (conversion?.amountCents ?? 0);
+  const interestSummary = getInterestSummary(
+    transactions,
+    accountRow.currency,
+    scopedNativeBalanceCents,
+    ownershipPct,
+    valuationDate,
+    fxRates
+  );
   const investmentPerformance =
     accountRow.account_type === 'life_insurance'
       ? getLifeInsurancePerformance(
@@ -568,7 +584,59 @@ export function getAccountDetailPageData(
     monthlyBalances,
     qualityIssues,
     investmentPerformance,
+    interestSummary,
     accounts: allAccounts,
+  };
+}
+
+function getInterestSummary(
+  transactions: TransactionListItem[],
+  currency: string,
+  currentNativeBalanceCents: number,
+  ownershipPct: number,
+  valuationDate: string,
+  fxRates: ReadonlyArray<CurrencyRate>
+): AccountDetailData['interestSummary'] {
+  const periodStart = new Date(`${valuationDate}T00:00:00.000Z`);
+  periodStart.setUTCFullYear(periodStart.getUTCFullYear() - 1);
+  const periodStartDate = periodStart.toISOString().slice(0, 10);
+  const periodTransactions = transactions.filter(
+    (transaction) =>
+      transaction.bookedAt >= periodStartDate && transaction.bookedAt <= valuationDate
+  );
+  const interestTransactions = periodTransactions.filter(isInterestIncome);
+  if (interestTransactions.length === 0) return null;
+
+  let receivedNativeCents = 0;
+  let receivedEurCents = 0;
+  let hasMissingRate = false;
+  for (const transaction of interestTransactions) {
+    const scopedAmount = Math.round((transaction.amountCents * ownershipPct) / 100);
+    receivedNativeCents += scopedAmount;
+    const converted = convertCurrencyCents(
+      scopedAmount,
+      currency,
+      'EUR',
+      transaction.bookedAt,
+      fxRates
+    );
+    if (converted) receivedEurCents += converted.amountCents;
+    else hasMissingRate = true;
+  }
+
+  const observedFrom = periodTransactions.at(-1)?.bookedAt ?? periodStartDate;
+  const observedDays = Math.max(1, daysBetween(observedFrom, valuationDate));
+
+  return {
+    receivedNativeCents,
+    receivedEurCents: hasMissingRate ? null : receivedEurCents,
+    observedFrom,
+    observedTo: valuationDate,
+    realizedAnnualRate: annualizedRealizedYield(
+      receivedNativeCents,
+      Math.abs(currentNativeBalanceCents),
+      observedDays
+    ),
   };
 }
 
