@@ -16,6 +16,7 @@ import { useState, useEffect } from 'react';
 import { formatEuros } from '@/lib/domain/format';
 import { InlineError } from '@/components/inline-error';
 import type { DataScope } from '@/lib/domain/scope';
+import type { TrPortfolioSnapshot } from '@/lib/legacy/trade-republic';
 import type {
   TrApiPayload,
   TrAssetOption,
@@ -78,6 +79,7 @@ export function TrImportClient({ assets, scope }: { assets: TrAssetOption[]; sco
   // General workflow state
   const [preview, setPreview] = useState<TrPreviewResponse | null>(null);
   const [syncCsv, setSyncCsv] = useState(''); // Stores CSV string during automated sync mapping phase
+  const [syncPortfolio, setSyncPortfolio] = useState<TrPortfolioSnapshot | null>(null);
   const [result, setResult] = useState<TrImportResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
@@ -196,6 +198,7 @@ export function TrImportClient({ assets, scope }: { assets: TrAssetOption[]; sco
     setResult(null);
     setPreview(null);
     setSyncCsv('');
+    setSyncPortfolio(null);
     setMappings({});
     setCustomAssets({});
     setIsBusy(true);
@@ -218,6 +221,7 @@ export function TrImportClient({ assets, scope }: { assets: TrAssetOption[]; sco
 
       if (payload.status === 'verification_required' || payload.status === 'mapping_required') {
         setSyncCsv(payload.csv);
+        setSyncPortfolio(payload.portfolio ?? null);
         const pr = payload.preview as TrPreviewResponse;
         setPreview(pr);
 
@@ -280,6 +284,7 @@ export function TrImportClient({ assets, scope }: { assets: TrAssetOption[]; sco
           mappings: cleanMappings,
           personId: scopedPersonId,
           customAssets,
+          portfolio: syncPortfolio,
         }),
       });
       const payload = await response.json();
@@ -352,6 +357,7 @@ export function TrImportClient({ assets, scope }: { assets: TrAssetOption[]; sco
     setResult(null);
     setPreview(null);
     setSyncCsv('');
+    setSyncPortfolio(null);
     setMappings({});
     setCustomAssets({});
 
