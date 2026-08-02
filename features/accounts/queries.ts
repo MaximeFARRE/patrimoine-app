@@ -90,6 +90,8 @@ export type AccountsPageData = {
 export function getAccountsPageData(scope: DataScope = { type: 'family' }): AccountsPageData {
   migrateDatabase();
   const db = getDb();
+  const fxRates = getFxRatesWithDb(db);
+  const valuationDate = new Date().toISOString().slice(0, 10);
   const accountWhere = '';
   const transactionFilter = scopePersonWhere(scope, 'transactions.person_id');
   const transactionWhere = transactionFilter.sql ? `WHERE ${transactionFilter.sql}` : '';
@@ -149,8 +151,6 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
     .all(...transactionFilter.params) as TransactionRow[];
 
   const valuations = getSecuritiesValuations(scope);
-  const fxRates = getFxRatesWithDb(db);
-  const valuationDate = new Date().toISOString().slice(0, 10);
   const accounts = accountRows
     .map((row) => ({
       row,
@@ -282,11 +282,17 @@ export type AccountDetailData = {
     currency: string;
     institution: string | null;
     openingBalanceCents: number;
+    openingBalanceEurCents: number | null;
     balanceCents: number;
+    nativeBalanceCents: number;
     transactionCount: number;
     latestTransactionDate: string | null;
     cashBalanceCents: number | null;
+    nativeCashBalanceCents: number | null;
     interestRateAnnual: number | null;
+    fxRate: number | null;
+    fxRateDate: string | null;
+    isFxMissing: boolean;
     ownerships: AccountOwnership[];
   };
   transactions: TransactionListItem[];
@@ -307,6 +313,8 @@ export function getAccountDetailPageData(
 ): AccountDetailData | null {
   migrateDatabase();
   const db = getDb();
+  const fxRates = getFxRatesWithDb(db);
+  const valuationDate = new Date().toISOString().slice(0, 10);
 
   const params = [accountId];
 
@@ -402,9 +410,12 @@ export function getAccountDetailPageData(
       return acc;
     }, accountRow.opening_balance_cents);
 
+    const scopedNativeCents = Math.round((balanceCents * ownershipPct) / 100);
     return {
       month: m,
-      balanceCents: Math.round((balanceCents * ownershipPct) / 100),
+      balanceCents:
+        convertCurrencyCents(scopedNativeCents, accountRow.currency, 'EUR', `${m}-31`, fxRates)
+          ?.amountCents ?? 0,
     };
   });
 
@@ -471,7 +482,7 @@ export function getAccountDetailPageData(
     (account) => getAccountScopeOwnershipPctWithDb(db, account.id, scope) > 0
   );
 
-  const valuations = getSecuritiesValuations({ type: 'family' });
+  const valuations = getSecuritiesValuations(scope);
   const securitiesVal = valuations.get(accountId) ?? 0;
   const hasSecurities = securitiesVal > 0;
   const isBrokerage = ['brokerage', 'life_insurance'].includes(accountRow.account_type);
@@ -486,12 +497,41 @@ export function getAccountDetailPageData(
         : 0
     : accountRow.cash_balance_cents;
 
-  const balanceCents = isBrokerage
+  const nativeBalanceCents = isBrokerage
     ? hasSecurities
-      ? (cashBalanceCents ?? 0) + securitiesVal
+      ? (cashBalanceCents ?? 0)
       : bookCashBalance
     : bookCashBalance;
-  const scopedBalanceCents = Math.round((balanceCents * ownershipPct) / 100);
+  const scopedNativeBalanceCents = Math.round((nativeBalanceCents * ownershipPct) / 100);
+  const conversion = convertCurrencyCents(
+    scopedNativeBalanceCents,
+    accountRow.currency,
+    'EUR',
+    valuationDate,
+    fxRates
+  );
+  const openingConversion = convertCurrencyCents(
+    Math.round((accountRow.opening_balance_cents * ownershipPct) / 100),
+    accountRow.currency,
+    'EUR',
+    valuationDate,
+    fxRates
+  );
+  const nativeCashBalanceCents =
+    cashBalanceCents === null ? null : Math.round((cashBalanceCents * ownershipPct) / 100);
+  const cashConversion =
+    nativeCashBalanceCents === null
+      ? null
+      : convertCurrencyCents(
+          nativeCashBalanceCents,
+          accountRow.currency,
+          'EUR',
+          valuationDate,
+          fxRates
+        );
+  const scopedBalanceCents = isBrokerage
+    ? (conversion?.amountCents ?? 0) + (hasSecurities ? securitiesVal : 0)
+    : (conversion?.amountCents ?? 0);
   const investmentPerformance =
     accountRow.account_type === 'life_insurance'
       ? getLifeInsurancePerformance(
@@ -511,12 +551,17 @@ export function getAccountDetailPageData(
       currency: accountRow.currency,
       institution: accountRow.institution,
       openingBalanceCents: Math.round((accountRow.opening_balance_cents * ownershipPct) / 100),
+      openingBalanceEurCents: openingConversion?.amountCents ?? null,
       balanceCents: scopedBalanceCents,
+      nativeBalanceCents: scopedNativeBalanceCents,
       transactionCount: accountRow.transaction_count,
       latestTransactionDate: accountRow.latest_transaction_date,
-      cashBalanceCents:
-        cashBalanceCents === null ? null : Math.round((cashBalanceCents * ownershipPct) / 100),
+      cashBalanceCents: cashConversion?.amountCents ?? null,
+      nativeCashBalanceCents,
       interestRateAnnual: accountRow.interest_rate_annual,
+      fxRate: conversion?.rate ?? null,
+      fxRateDate: conversion?.rateDate ?? null,
+      isFxMissing: conversion === null,
       ownerships: getAccountOwnershipsWithDb(db, accountId),
     },
     transactions,

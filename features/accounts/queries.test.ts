@@ -55,11 +55,17 @@ describe('accounts queries', () => {
       currency: 'EUR',
       institution: 'Boursorama',
       openingBalanceCents: 100000,
+      openingBalanceEurCents: 100000,
       balanceCents: 240000, // 100000 + 200000 - 50000 - 10000
+      nativeBalanceCents: 240000,
       transactionCount: 3,
       latestTransactionDate: '2026-05-15',
       cashBalanceCents: null,
+      nativeCashBalanceCents: null,
       interestRateAnnual: null,
+      fxRate: 1,
+      fxRateDate: expect.any(String),
+      isFxMissing: false,
       ownerships: [{ personId: 1, displayName: 'Famille', ownershipPct: 100 }],
     });
 
