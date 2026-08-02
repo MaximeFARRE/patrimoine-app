@@ -1,5 +1,7 @@
 import { getDb } from '../../lib/db/client';
+import { getFxRatesWithDb } from '../../lib/db/fx';
 import { migrateDatabase } from '../../lib/db/migrations';
+import { convertCurrencyCents, type CurrencyRate } from '../../lib/domain/currency';
 import { scopePersonWhere, type DataScope } from '../../lib/domain/scope';
 import { getSecuritiesValuations } from '../portfolio/queries';
 import { computeWealthAggregates } from '../../lib/domain/dashboard';
@@ -39,6 +41,7 @@ type TransactionRow = {
   account_id: number;
   account_name: string;
   account_type: string;
+  currency: string;
 };
 
 export type AccountListItem = {
@@ -48,10 +51,15 @@ export type AccountListItem = {
   currency: string;
   institution: string;
   balanceCents: number;
+  nativeBalanceCents: number;
   transactionCount: number;
   latestTransactionDate: string | null;
   cashBalanceCents: number | null;
+  nativeCashBalanceCents: number | null;
   interestRateAnnual: number | null;
+  fxRate: number | null;
+  fxRateDate: string | null;
+  isFxMissing: boolean;
 };
 
 export type TransactionListItem = {
@@ -65,6 +73,7 @@ export type TransactionListItem = {
   accountId: number;
   accountName: string;
   accountType: string;
+  currency: string;
 };
 
 export type AccountsPageData = {
@@ -128,7 +137,8 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
         transactions.is_excluded_from_cashflow,
         transactions.account_id,
         accounts.name AS account_name,
-        accounts.account_type
+        accounts.account_type,
+        accounts.currency
       FROM transactions
       JOIN accounts ON accounts.id = transactions.account_id
       ${transactionWhere}
@@ -139,13 +149,15 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
     .all(...transactionFilter.params) as TransactionRow[];
 
   const valuations = getSecuritiesValuations(scope);
+  const fxRates = getFxRatesWithDb(db);
+  const valuationDate = new Date().toISOString().slice(0, 10);
   const accounts = accountRows
     .map((row) => ({
       row,
       pct: getAccountScopeOwnershipPctWithDb(db, row.id, scope),
     }))
     .filter((item) => item.pct > 0)
-    .map((item) => toAccountListItem(item.row, valuations, item.pct));
+    .map((item) => toAccountListItem(item.row, valuations, item.pct, fxRates, valuationDate));
 
   const totals = computeTotals(accounts);
   if (scope.type === 'person') {
@@ -167,6 +179,7 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
       accountId: row.account_id,
       accountName: row.account_name,
       accountType: row.account_type,
+      currency: row.currency,
     })),
     totals,
   };
@@ -175,28 +188,46 @@ export function getAccountsPageData(scope: DataScope = { type: 'family' }): Acco
 function toAccountListItem(
   row: AccountRow,
   valuations: Map<number, number>,
-  ownershipPct = 100
+  ownershipPct: number,
+  fxRates: ReadonlyArray<CurrencyRate>,
+  valuationDate: string
 ): AccountListItem {
   const isBrokerage = ['brokerage', 'life_insurance'].includes(row.account_type);
   const securitiesVal = valuations.get(row.id) ?? 0;
   const hasSecurities = securitiesVal > 0;
 
-  const bookCashBalance = Math.round(
+  const nativeBookCashBalance = Math.round(
     ((row.opening_balance_cents + (row.transaction_balance_cents ?? 0)) * ownershipPct) / 100
   );
-  const cashBalanceCents = isBrokerage
+  const nativeCashBalanceCents = isBrokerage
     ? row.cash_balance_cents !== null
       ? Math.round((row.cash_balance_cents * ownershipPct) / 100)
       : hasSecurities
-        ? bookCashBalance
+        ? nativeBookCashBalance
         : 0
     : row.cash_balance_cents;
 
+  const nativeBalanceCents = isBrokerage
+    ? hasSecurities
+      ? (nativeCashBalanceCents ?? 0)
+      : nativeBookCashBalance
+    : nativeBookCashBalance;
+  const conversion = convertCurrencyCents(
+    nativeBalanceCents,
+    row.currency,
+    'EUR',
+    valuationDate,
+    fxRates
+  );
+  const cashConversion =
+    nativeCashBalanceCents === null
+      ? null
+      : convertCurrencyCents(nativeCashBalanceCents, row.currency, 'EUR', valuationDate, fxRates);
   const balanceCents = isBrokerage
     ? hasSecurities
-      ? (cashBalanceCents ?? 0) + securitiesVal
-      : bookCashBalance
-    : bookCashBalance;
+      ? (cashConversion?.amountCents ?? 0) + securitiesVal
+      : (conversion?.amountCents ?? 0)
+    : (conversion?.amountCents ?? 0);
 
   return {
     id: row.id,
@@ -205,10 +236,15 @@ function toAccountListItem(
     currency: row.currency,
     institution: row.institution ?? 'Non renseigne',
     balanceCents,
+    nativeBalanceCents,
     transactionCount: row.transaction_count,
     latestTransactionDate: row.latest_transaction_date,
-    cashBalanceCents,
+    cashBalanceCents: cashConversion?.amountCents ?? null,
+    nativeCashBalanceCents,
     interestRateAnnual: row.interest_rate_annual,
+    fxRate: conversion?.rate ?? null,
+    fxRateDate: conversion?.rateDate ?? null,
+    isFxMissing: conversion === null,
   };
 }
 
@@ -322,7 +358,8 @@ export function getAccountDetailPageData(
         transactions.is_excluded_from_cashflow,
         transactions.account_id,
         accounts.name AS account_name,
-        accounts.account_type
+        accounts.account_type,
+        accounts.currency
       FROM transactions
       JOIN accounts ON accounts.id = transactions.account_id
       WHERE transactions.account_id = ?
@@ -342,6 +379,7 @@ export function getAccountDetailPageData(
     accountId: row.account_id,
     accountName: row.account_name,
     accountType: row.account_type,
+    currency: row.currency,
   }));
 
   // Find anchor month (latest transaction month or current month)
