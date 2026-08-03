@@ -153,6 +153,7 @@ export function migrateDatabase(): void {
 
   seedDefaultMarketData();
   normalizeTradeRepublicFinancialData();
+  normalizeLinxeaManagementFees();
 }
 
 function getColumnSet(table: string): Set<string> {
@@ -211,6 +212,26 @@ function normalizeTradeRepublicFinancialData(): void {
       ), 0)
     )
     WHERE institution = 'Trade Republic'
+    `
+  ).run();
+}
+
+function normalizeLinxeaManagementFees(): void {
+  const db = getDb();
+
+  db.prepare(
+    `
+    UPDATE transactions
+    SET fees_cents = COALESCE((
+      SELECT ABS(CAST(json_extract(import_rows.raw_json, '$.leg.amountCents') AS INTEGER))
+      FROM import_rows
+      WHERE import_rows.transaction_id = transactions.id
+        AND json_valid(import_rows.raw_json)
+      LIMIT 1
+    ), fees_cents)
+    WHERE source = 'linxea'
+      AND category = 'Frais de gestion assurance-vie'
+      AND fees_cents = 0
     `
   ).run();
 }

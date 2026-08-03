@@ -76,6 +76,7 @@ export type LinxeaNormalizedTransaction = {
   category: string;
   direction: 'inflow' | 'outflow';
   amountCents: number;
+  feesCents: number;
   transactionType: LinxeaTransactionType;
   symbol: string | null;
   quantity: number | null;

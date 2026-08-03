@@ -74,7 +74,7 @@ export function insertLinxeaTransactions(
       account_id, person_id, booked_at, label, category, direction, amount_cents,
       transaction_type, asset_id, quantity, unit_price_cents, fees_cents, source,
       import_batch_id, is_excluded_from_cashflow
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'linxea', ?, 1)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'linxea', ?, 1)
     `
   );
   const insertImportRow = db.prepare(
@@ -109,6 +109,7 @@ export function insertLinxeaTransactions(
       assetId,
       item.quantity,
       item.unitPriceCents,
+      item.feesCents,
       batchId
     );
     insertImportRow.run(
