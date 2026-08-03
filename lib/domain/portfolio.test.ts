@@ -262,6 +262,53 @@ describe('portfolio domain calculation engine', () => {
       expect(pos.totalGainTargetCents).toBe(20000 - 16080); // 3920
     });
 
+    it('uses a Trade Republic quantity reconciliation as the authoritative PRU', () => {
+      const transactions: PortfolioTransaction[] = [
+        {
+          id: 1,
+          accountId: 1,
+          personId: 1,
+          bookedAt: '2025-04-02',
+          label: 'Achat Booking Holdings',
+          category: 'Investissement',
+          direction: 'outflow',
+          amountCents: 98000,
+          transactionType: 'ACHAT',
+          assetId: 2,
+          quantity: 0.218498,
+          unitPriceCents: 448517,
+          feesCents: 0,
+        },
+        {
+          id: 2,
+          accountId: 1,
+          personId: 1,
+          bookedAt: '2026-08-02',
+          label: 'Ajustement quantité Trade Republic - Booking Holdings',
+          category: 'Ajustement de synchronisation',
+          direction: 'outflow',
+          amountCents: 0,
+          transactionType: 'ACHAT',
+          assetId: 2,
+          quantity: 5.243952,
+          unitPriceCents: 17939,
+          feesCents: 0,
+        },
+      ];
+
+      const result = computePortfolioPositions(
+        transactions,
+        assets,
+        [{ assetId: 2, date: '2026-08-02', priceCents: 500000, currency: 'EUR' }],
+        fxRates,
+        'EUR'
+      );
+
+      expect(result.positions[0].quantity).toBeCloseTo(5.46245, 6);
+      expect(result.positions[0].pruNativeCents).toBe(17939);
+      expect(result.positions[0].pruTargetCents).toBe(17939);
+    });
+
     it('calculates FX and Market gain components for multi-currency assets (USD/EUR)', () => {
       const transactions: PortfolioTransaction[] = [
         {

@@ -223,8 +223,13 @@ export function computePortfolioPositions(
         const costTarget = rate === null ? 0 : costNative * rate;
 
         currentQty += qty;
-        totalCostNative += costNative;
-        totalCostTarget += costTarget;
+        if (isQuantityReconciliation(tx)) {
+          totalCostNative = currentQty * unitPrice;
+          totalCostTarget = rate === null ? 0 : totalCostNative * rate;
+        } else {
+          totalCostNative += costNative;
+          totalCostTarget += costTarget;
+        }
         hasMissingHistoricalFx ||= rate === null;
       } else if (tx.transactionType === 'VENTE') {
         if (currentQty > 0) {
@@ -404,6 +409,10 @@ export function computePortfolioPositions(
 
 function isLikelyIsin(value: string): boolean {
   return /^[A-Z]{2}[A-Z0-9]{9}\d$/.test(value);
+}
+
+function isQuantityReconciliation(transaction: PortfolioTransaction): boolean {
+  return transaction.label.startsWith('Ajustement quantité Trade Republic -');
 }
 
 function daysBetween(startDate: string, endDate: string): number {

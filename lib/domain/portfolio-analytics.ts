@@ -131,6 +131,7 @@ export function computeMonthlyFlows(
 
   for (const tx of txs) {
     if (tx.assetId === null || tx.transactionType === null) continue;
+    if (tx.label.startsWith('Ajustement quantité Trade Republic -')) continue;
     const asset = assetMap.get(tx.assetId);
     if (!asset) continue;
 
