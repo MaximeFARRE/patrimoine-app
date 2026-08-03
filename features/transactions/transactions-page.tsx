@@ -150,8 +150,8 @@ function TransactionRow({
   const Icon = transaction.direction === 'inflow' ? ArrowUpRight : ArrowDownRight;
   const signedAmount =
     transaction.direction === 'inflow'
-      ? transaction.scopeAmountCents
-      : -transaction.scopeAmountCents;
+      ? transaction.displayAmountCents
+      : -transaction.displayAmountCents;
 
   return (
     <div className="grid gap-3 px-5 py-4 text-sm md:grid-cols-[120px_1fr_180px_130px_auto] md:items-center">
@@ -167,6 +167,7 @@ function TransactionRow({
         <p className="mt-1 text-xs text-slate-500">
           {transaction.category} · {transaction.source}
           {transaction.isExcludedFromCashflow ? ' · Hors revenus/dépenses' : ''}
+          {transaction.isInKindFee ? ' · Prélevé en parts · Espèces 0 €' : ''}
           {transaction.sharing
             ? ` · Partagée ${transaction.sharing.counterpartyPct}%${transaction.sharing.automatic ? ' · Automatique' : ''}`
             : ''}
@@ -181,7 +182,7 @@ function TransactionRow({
         {transaction.currency !== 'EUR' && (
           <span className="mt-0.5 block text-xs font-medium text-slate-400">
             {transaction.direction === 'inflow' ? '+' : '-'}
-            {formatCurrency(transaction.scopeAmountNativeCents, transaction.currency)}
+            {formatCurrency(transaction.displayAmountNativeCents, transaction.currency)}
           </span>
         )}
       </span>

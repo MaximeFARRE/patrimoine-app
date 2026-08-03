@@ -26,6 +26,7 @@ type TransactionRow = {
   category: string | null;
   direction: 'inflow' | 'outflow';
   amount_cents: number;
+  fees_cents: number;
   source: string;
   is_excluded_from_cashflow: number;
   account_id: number;
@@ -54,10 +55,13 @@ export type TransactionPageItem = {
   amountCents: number;
   scopeAmountCents: number;
   scopeAmountNativeCents: number;
+  displayAmountCents: number;
+  displayAmountNativeCents: number;
   currency: string;
   isFxMissing: boolean;
   source: string;
   isExcludedFromCashflow: boolean;
+  isInKindFee: boolean;
   accountId: number;
   accountName: string;
   personId: number;
@@ -130,6 +134,7 @@ export function getTransactionsPageData(
         transactions.category,
         transactions.direction,
         transactions.amount_cents,
+        transactions.fees_cents,
         transactions.person_id,
         transactions.source,
         transactions.is_excluded_from_cashflow,
@@ -231,6 +236,15 @@ function toTransactionPageItem(
     row.booked_at,
     fxRates
   );
+  const isInKindFee = row.category === 'Frais de gestion assurance-vie' && row.fees_cents > 0;
+  const displayAmountNativeCents = isInKindFee ? row.fees_cents : scopeAmountNativeCents;
+  const displayConversion = convertCurrencyCents(
+    displayAmountNativeCents,
+    row.currency,
+    'EUR',
+    row.booked_at,
+    fxRates
+  );
   return {
     id: row.id,
     bookedAt: row.booked_at,
@@ -240,10 +254,13 @@ function toTransactionPageItem(
     amountCents: row.amount_cents,
     scopeAmountCents: conversion?.amountCents ?? 0,
     scopeAmountNativeCents,
+    displayAmountCents: displayConversion?.amountCents ?? 0,
+    displayAmountNativeCents,
     currency: row.currency,
     isFxMissing: conversion === null,
     source: row.source,
     isExcludedFromCashflow: Boolean(row.is_excluded_from_cashflow),
+    isInKindFee,
     accountId: row.account_id,
     accountName: row.account_name,
     personId: row.person_id,
