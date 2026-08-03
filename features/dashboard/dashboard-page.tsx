@@ -67,10 +67,7 @@ export function DashboardPage({ scope }: { scope: DataScope }) {
           <h3 className="text-lg font-semibold">Dernières opérations</h3>
           <div className="mt-4 divide-y divide-slate-100">
             {data.recentTransactions.map((transaction) => (
-              <div
-                className="flex items-center justify-between gap-4 py-3"
-                key={`${transaction.bookedAt}-${transaction.label}`}
-              >
+              <div className="flex items-center justify-between gap-4 py-3" key={transaction.id}>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-slate-950">{transaction.label}</p>
                   <p className="mt-1 text-xs text-slate-500">

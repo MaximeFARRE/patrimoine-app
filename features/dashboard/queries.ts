@@ -33,6 +33,7 @@ type AccountRow = {
 };
 
 type TransactionRow = {
+  id: number;
   account_id: number;
   booked_at: string;
   direction: 'inflow' | 'outflow';
@@ -57,6 +58,7 @@ export type DashboardData = {
   month: string;
   summary: DashboardSummary;
   recentTransactions: Array<{
+    id: number;
     label: string;
     category: string;
     bookedAt: string;
@@ -102,7 +104,7 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
   const transactionRows = db
     .prepare(
       `
-      SELECT transactions.account_id, transactions.booked_at, transactions.label,
+      SELECT transactions.id, transactions.account_id, transactions.booked_at, transactions.label,
         transactions.direction, transactions.amount_cents, transactions.category,
         transactions.is_excluded_from_cashflow, transactions.person_id,
         accounts.currency,
@@ -199,6 +201,7 @@ export function getDashboardData(scope: DataScope, scopeLabel: string): Dashboar
       .slice(-6)
       .reverse()
       .map((row) => ({
+        id: row.id,
         label: row.label,
         category: row.category ?? 'Non classe',
         bookedAt: row.booked_at,

@@ -105,4 +105,25 @@ describe('dashboard queries', () => {
     expect(family.summary.liquidAssetsCents).toBe(516000);
     expect(family.summary.monthInflowCents).toBe(809000);
   });
+
+  it('keeps distinct ids for operations sharing the same date and label', () => {
+    const db = globalThis.patrimoineDb!;
+    db.prepare(
+      `INSERT INTO transactions(
+        account_id, person_id, booked_at, label, category, direction, amount_cents
+      ) VALUES
+        (1, 1, '2026-06-04', 'Ajustement solde espèces Trade Republic',
+          'Ajustement', 'inflow', 100),
+        (1, 1, '2026-06-04', 'Ajustement solde espèces Trade Republic',
+          'Ajustement', 'outflow', 200)`
+    ).run();
+
+    const data = getDashboardData({ type: 'family' }, 'Famille');
+    const adjustments = data.recentTransactions.filter(
+      (transaction) => transaction.label === 'Ajustement solde espèces Trade Republic'
+    );
+
+    expect(adjustments).toHaveLength(2);
+    expect(new Set(adjustments.map((transaction) => transaction.id)).size).toBe(2);
+  });
 });
