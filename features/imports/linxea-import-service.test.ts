@@ -49,6 +49,13 @@ describe('Linxea import service', () => {
     expect(
       db
         .prepare(
+          "SELECT amount_cents, fees_cents FROM transactions WHERE category = 'Frais de gestion assurance-vie'"
+        )
+        .get()
+    ).toEqual({ amount_cents: 0, fees_cents: 5_000 });
+    expect(
+      db
+        .prepare(
           `
           SELECT assets.symbol,
             SUM(CASE transaction_type WHEN 'ACHAT' THEN quantity ELSE -quantity END) AS quantity

@@ -75,4 +75,44 @@ describe('transactions queries', () => {
     });
     expect(data.totals.inflowCents).toBe(9000);
   });
+
+  it('displays legacy Linxea management fees without counting a cash outflow', () => {
+    const batchId = Number(
+      db
+        .prepare(
+          "INSERT INTO import_batches(source, original_filename) VALUES ('linxea', 'linxea.pdf')"
+        )
+        .run().lastInsertRowid
+    );
+    const transactionId = Number(
+      db
+        .prepare(
+          `INSERT INTO transactions(
+             account_id, person_id, booked_at, label, category, direction, amount_cents,
+             fees_cents, source, import_batch_id, is_excluded_from_cashflow
+           ) VALUES (1, 1, '2026-03-01', 'Frais de gestion SCPI Test (50,00 €)',
+             'Frais de gestion assurance-vie', 'outflow', 0, 0, 'linxea', ?, 1)`
+        )
+        .run(batchId).lastInsertRowid
+    );
+    db.prepare(
+      `INSERT INTO import_rows(import_batch_id, row_index, normalized_hash, raw_json, transaction_id)
+       VALUES (?, 0, 'fee-hash', ?, ?)`
+    ).run(batchId, JSON.stringify({ leg: { amountCents: -5_000 } }), transactionId);
+
+    const data = getTransactionsPageData({});
+
+    expect(data.transactions[0]).toMatchObject({
+      amountCents: 0,
+      scopeAmountCents: 0,
+      displayAmountCents: 5_000,
+      displayAmountNativeCents: 5_000,
+      isInKindFee: true,
+      isExcludedFromCashflow: true,
+    });
+    expect(data.totals).toEqual({ inflowCents: 0, outflowCents: 0, netCents: 0, count: 1 });
+    expect(
+      db.prepare('SELECT fees_cents FROM transactions WHERE id = ?').get(transactionId)
+    ).toEqual({ fees_cents: 5_000 });
+  });
 });

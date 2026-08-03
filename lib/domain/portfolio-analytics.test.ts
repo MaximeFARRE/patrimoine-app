@@ -127,6 +127,21 @@ describe('portfolio performance analytics domain module', () => {
         unitPriceCents: null,
         feesCents: 0,
       },
+      {
+        id: 5,
+        accountId: 1,
+        personId: 1,
+        bookedAt: '2026-01-22',
+        label: 'Frais de gestion support',
+        category: 'Frais de gestion assurance-vie',
+        direction: 'outflow',
+        amountCents: 0,
+        transactionType: 'VENTE',
+        assetId: 2,
+        quantity: 0.1,
+        unitPriceCents: 0,
+        feesCents: 5000,
+      },
     ];
 
     it('calculates cash flows and dividends in target currency correctly', () => {
@@ -135,6 +150,7 @@ describe('portfolio performance analytics domain module', () => {
       // Net Cash Flow = 9000 - 4950 = 4050 EUR cents.
       // Dividends = 500 EUR cents.
       // Interest on remunerated cash is not a portfolio asset return.
+      // In-kind Linxea fees reduce units but are not an external cash flow.
       const flows = computeMonthlyFlows(
         '2026-01-01',
         '2026-01-31',
