@@ -31,9 +31,10 @@ const CHART_COLORS = [
 ];
 
 export function PortfolioAssetPerformanceChart({ series }: { series: AssetPerformanceSeries[] }) {
-  const [selectedAssetIds, setSelectedAssetIds] = useState(() =>
-    series.map((item) => item.assetId)
-  );
+  const [selectedAssetIds, setSelectedAssetIds] = useState(() => {
+    const etfSeries = series.filter((item) => item.assetType === 'etf');
+    return (etfSeries.length > 0 ? etfSeries : series.slice(0, 5)).map((item) => item.assetId);
+  });
   const colors = useMemo(
     () =>
       new Map(
@@ -52,7 +53,8 @@ export function PortfolioAssetPerformanceChart({ series }: { series: AssetPerfor
           Performance comparée des actifs
         </h3>
         <p className="text-sm text-slate-500">
-          Chaque actif démarre à 0 % à son premier prix d’achat, quelle que soit sa date d’entrée.
+          Chaque actif démarre à 0 % à sa première date d’achat, sur la base de son prix de revient
+          moyen actuel.
         </p>
       </div>
 
