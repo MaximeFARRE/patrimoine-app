@@ -220,9 +220,20 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
         .map((position) => position.assetId)
     ),
   ];
+  const entryPriceTotals = new Map<number, { costCents: number; quantity: number }>();
+  for (const position of summary.positions.filter((item) => item.quantity > 0)) {
+    const total = entryPriceTotals.get(position.assetId) ?? { costCents: 0, quantity: 0 };
+    total.costCents += position.totalCostNativeCents;
+    total.quantity += position.quantity;
+    entryPriceTotals.set(position.assetId, total);
+  }
+  const entryPricesByAssetId = new Map(
+    [...entryPriceTotals].map(([assetId, total]) => [assetId, total.costCents / total.quantity])
+  );
   const assetPerformanceComparison = buildAssetPerformanceComparison({
     activeAssetIds,
     assets: assetRows,
+    entryPricesByAssetId,
     prices: priceRows,
     splits: splitRows,
     transactions: domainTransactions,
