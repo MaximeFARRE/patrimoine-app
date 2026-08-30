@@ -4,11 +4,21 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { revalidatePath } from 'next/cache';
+import { syncHistoricalMarketData } from '../../lib/legacy/sync-market-data';
 
-import { rollbackImportBatchAction, saveBankinCategoryMappingAction } from './actions';
+import {
+  rollbackImportBatchAction,
+  saveBankinCategoryMappingAction,
+  syncHistoricalMarketDataAction,
+} from './actions';
 
 vi.mock('next/cache', () => ({
   revalidatePath: vi.fn(),
+}));
+
+vi.mock('../../lib/legacy/sync-market-data', () => ({
+  syncHistoricalMarketData: vi.fn(),
+  syncMarketData: vi.fn(),
 }));
 
 describe('imports server actions', () => {
@@ -98,6 +108,26 @@ describe('imports server actions', () => {
   it('rejects invalid rollback batch identifiers', async () => {
     await expect(rollbackImportBatchAction(rollbackForm(0))).rejects.toThrow('Import invalide.');
     expect(vi.mocked(revalidatePath)).not.toHaveBeenCalled();
+  });
+
+  it('backfills historical market data and revalidates portfolio views', async () => {
+    vi.mocked(syncHistoricalMarketData).mockResolvedValue({ success: true, output: 'done' });
+
+    await syncHistoricalMarketDataAction();
+
+    expect(syncHistoricalMarketData).toHaveBeenCalledOnce();
+    expect(revalidatePath).toHaveBeenCalledWith('/parametres');
+    expect(revalidatePath).toHaveBeenCalledWith('/portefeuille');
+  });
+
+  it('reports historical market sync failures', async () => {
+    vi.mocked(syncHistoricalMarketData).mockResolvedValue({
+      success: false,
+      output: '',
+      error: 'Yahoo indisponible',
+    });
+
+    await expect(syncHistoricalMarketDataAction()).rejects.toThrow('Yahoo indisponible');
   });
 });
 
