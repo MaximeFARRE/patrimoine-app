@@ -23,6 +23,7 @@ export type AssetPerformanceSeries = {
 type ComparisonInput = {
   activeAssetIds: number[];
   assets: Asset[];
+  entryPricesByAssetId?: Map<number, number>;
   prices: Price[];
   splits?: AssetSplit[];
   transactions: PortfolioTransaction[];
@@ -31,6 +32,7 @@ type ComparisonInput = {
 export function buildAssetPerformanceComparison({
   activeAssetIds,
   assets,
+  entryPricesByAssetId = new Map(),
   prices,
   splits = [],
   transactions,
@@ -60,7 +62,22 @@ export function buildAssetPerformanceComparison({
       const splitFactor = splits
         .filter((split) => split.assetId === assetId && split.date > firstPurchase.bookedAt)
         .reduce((factor, split) => factor * split.ratio, 1);
-      const entryPriceCents = firstPurchase.unitPriceCents / splitFactor;
+      const splitAdjustedEntryPrice = firstPurchase.unitPriceCents / splitFactor;
+      const nearbyMarketPrice = prices
+        .filter(
+          (price) =>
+            price.assetId === assetId &&
+            price.date >= firstPurchase.bookedAt &&
+            daysBetween(firstPurchase.bookedAt, price.date) <= 7 &&
+            price.priceCents > 0
+        )
+        .sort((left, right) => left.date.localeCompare(right.date))[0]?.priceCents;
+      const priceRatio = nearbyMarketPrice ? splitAdjustedEntryPrice / nearbyMarketPrice : 1;
+      const fallbackEntryPrice =
+        nearbyMarketPrice && (priceRatio >= 1.8 || priceRatio <= 0.55)
+          ? nearbyMarketPrice
+          : splitAdjustedEntryPrice;
+      const entryPriceCents = entryPricesByAssetId.get(assetId) ?? fallbackEntryPrice;
 
       const marketPoints = prices
         .filter(
@@ -93,4 +110,10 @@ export function buildAssetPerformanceComparison({
     })
     .filter((series): series is AssetPerformanceSeries => series !== null)
     .sort((left, right) => left.label.localeCompare(right.label));
+}
+
+function daysBetween(startDate: string, endDate: string): number {
+  return Math.floor(
+    (Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86_400_000
+  );
 }

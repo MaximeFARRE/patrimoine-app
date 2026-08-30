@@ -98,4 +98,32 @@ describe('asset performance comparison', () => {
     expect(result[0].entryPriceCents).toBe(5_000);
     expect(result[0].points.at(-1)?.performance).toBeCloseTo(0.2);
   });
+
+  it('uses a nearby adjusted market price when historical split data is missing', () => {
+    const result = buildAssetPerformanceComparison({
+      activeAssetIds: [1],
+      assets,
+      prices: [
+        { assetId: 1, date: '2020-03-11', priceCents: 5_000, currency: 'EUR' },
+        { assetId: 1, date: '2021-01-02', priceCents: 6_000, currency: 'EUR' },
+      ],
+      transactions: purchases,
+    });
+
+    expect(result[0].entryPriceCents).toBe(5_000);
+    expect(result[0].points.at(-1)?.performance).toBeCloseTo(0.2);
+  });
+
+  it('uses the portfolio average entry price when it is available', () => {
+    const result = buildAssetPerformanceComparison({
+      activeAssetIds: [1],
+      assets,
+      entryPricesByAssetId: new Map([[1, 8_000]]),
+      prices: [{ assetId: 1, date: '2021-01-02', priceCents: 12_000, currency: 'EUR' }],
+      transactions: purchases,
+    });
+
+    expect(result[0].entryPriceCents).toBe(8_000);
+    expect(result[0].points.at(-1)?.performance).toBeCloseTo(0.5);
+  });
 });
