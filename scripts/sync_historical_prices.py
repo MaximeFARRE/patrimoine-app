@@ -106,17 +106,36 @@ def sync_historical_prices():
         print(f"Error connecting to database: {e}", file=sys.stderr)
         sys.exit(1)
 
-    start_date = "2023-01-01"
     today = datetime.date.today().strftime('%Y-%m-%d')
+
+    try:
+        cursor.execute("""
+            SELECT MIN(booked_at)
+            FROM transactions
+            WHERE asset_id IS NOT NULL AND transaction_type = 'ACHAT'
+        """)
+        global_start_date = cursor.fetchone()[0] or today
+    except Exception as e:
+        print(f"Error querying the first portfolio purchase: {e}", file=sys.stderr)
+        conn.close()
+        sys.exit(1)
 
     # 1. Fetch assets that have transactions in the database, plus the benchmark (CW8, asset_id 2)
     try:
         cursor.execute("""
-            SELECT DISTINCT assets.id, assets.symbol, assets.currency, assets.asset_type, asset_market_data.market_symbol
+            SELECT
+                assets.id,
+                assets.symbol,
+                assets.currency,
+                assets.asset_type,
+                asset_market_data.market_symbol,
+                MIN(CASE WHEN transactions.transaction_type = 'ACHAT' THEN transactions.booked_at END)
             FROM assets
             LEFT JOIN asset_market_data ON asset_market_data.asset_id = assets.id
+            LEFT JOIN transactions ON transactions.asset_id = assets.id
             WHERE assets.id IN (SELECT DISTINCT asset_id FROM transactions WHERE asset_id IS NOT NULL)
                OR assets.symbol = 'CW8'
+            GROUP BY assets.id, assets.symbol, assets.currency, assets.asset_type, asset_market_data.market_symbol
         """)
         assets = cursor.fetchall()
     except Exception as e:
@@ -128,10 +147,12 @@ def sync_historical_prices():
     success_count = 0
     failure_count = 0
 
-    for asset_id, symbol, currency, asset_type, market_symbol in assets:
+    for asset_id, symbol, currency, asset_type, market_symbol, first_purchase_date in assets:
         ticker = market_symbol or DEFAULT_TICKER_MAP.get(symbol, symbol)
         if asset_type == 'crypto' and '-' not in ticker:
             ticker = f"{ticker}-{currency}"
+
+        start_date = first_purchase_date or global_start_date
 
         print(f"\nFetching history for {symbol} (Ticker: {ticker}) from {start_date} to {today}...")
         try:
@@ -214,7 +235,7 @@ def sync_historical_prices():
         print(f"\nFetching exchange rate history for {base_ccy}/EUR (Ticker: {ticker})...")
         try:
             ticker_obj = yf.Ticker(ticker)
-            df = ticker_obj.history(start=start_date, end=today)
+            df = ticker_obj.history(start=global_start_date, end=today)
             if df.empty:
                 print(f"Warning: No exchange rate history returned for {ticker}")
                 fx_failure_count += 1
