@@ -1,4 +1,10 @@
-import type { Asset, AssetSplit, PortfolioTransaction, Price } from '../../lib/domain/portfolio';
+import {
+  getAssetDisplayLabel,
+  type Asset,
+  type AssetSplit,
+  type PortfolioTransaction,
+  type Price,
+} from '../../lib/domain/portfolio';
 
 export type AssetPerformanceSeries = {
   assetId: number;
@@ -74,7 +80,7 @@ export function buildAssetPerformanceComparison({
         currency: asset.currency,
         entryDate: firstPurchase.bookedAt,
         entryPriceCents,
-        label: asset.symbol,
+        label: getAssetDisplayLabel(asset),
         points: [
           {
             date: firstPurchase.bookedAt,
