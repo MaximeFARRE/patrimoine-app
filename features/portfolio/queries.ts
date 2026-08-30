@@ -15,6 +15,10 @@ import {
 } from '../../lib/domain/portfolio-analytics';
 import type { DataScope } from '../../lib/domain/scope';
 import { getAccountScopeOwnershipPctWithDb } from '../sharing/service';
+import {
+  buildAssetPerformanceComparison,
+  type AssetPerformanceSeries,
+} from './asset-performance-comparison';
 
 export type PortfolioPageData = {
   summary: PortfolioSummary;
@@ -34,6 +38,7 @@ export type PortfolioPageData = {
   fxRates: FxRate[];
   splits: AssetSplit[];
   analytics: PortfolioAnalytics;
+  assetPerformanceComparison: AssetPerformanceSeries[];
 };
 
 export function getPortfolioPageData(scope: DataScope = { type: 'family' }): PortfolioPageData {
@@ -208,6 +213,21 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
     splitRows
   );
 
+  const activeAssetIds = [
+    ...new Set(
+      summary.positions
+        .filter((position) => position.quantity > 0)
+        .map((position) => position.assetId)
+    ),
+  ];
+  const assetPerformanceComparison = buildAssetPerformanceComparison({
+    activeAssetIds,
+    assets: assetRows,
+    prices: priceRows,
+    splits: splitRows,
+    transactions: domainTransactions,
+  });
+
   const interestRows = db
     .prepare(
       `
@@ -243,6 +263,7 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
     fxRates: fxRows,
     splits: splitRows,
     analytics,
+    assetPerformanceComparison,
   };
 }
 

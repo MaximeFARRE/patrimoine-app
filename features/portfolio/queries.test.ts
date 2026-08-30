@@ -70,6 +70,10 @@ describe('portfolio queries', () => {
     });
     expect(family.analytics.hasHistory).toBe(true);
     expect(family.analytics.monthlyValuations).toBeDefined();
+    expect(family.assetPerformanceComparison.map((series) => series.label)).toEqual([
+      'AAPL',
+      'CW8',
+    ]);
 
     expect(alice.accounts.map((account) => account.name)).toEqual(['PEA Alice']);
     expect(alice.transactions.map((tx) => tx.assetSymbol)).toEqual(['CW8', 'CW8']);
@@ -82,6 +86,7 @@ describe('portfolio queries', () => {
     });
     expect(alice.analytics.hasHistory).toBe(true);
     expect(alice.analytics.monthlyValuations).toBeDefined();
+    expect(alice.assetPerformanceComparison.map((series) => series.label)).toEqual(['CW8']);
   });
 
   it('weights a shared portfolio without changing the family total', () => {
