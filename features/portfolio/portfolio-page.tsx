@@ -52,6 +52,7 @@ import {
   PortfolioQualityWarning,
 } from './components/portfolio-quality-alerts';
 import { PortfolioAssetForm } from './components/portfolio-asset-form';
+import { PortfolioAssetPerformanceChart } from './components/portfolio-asset-performance-chart';
 import { PortfolioKpiCard } from './components/portfolio-kpi-card';
 import { PortfolioMarketHistory } from './components/portfolio-market-history';
 import { PortfolioTabs, type PortfolioTab } from './components/portfolio-tabs';
@@ -112,8 +113,17 @@ export function PortfolioPage({
     return () => clearTimeout(handle);
   }, []);
 
-  const { summary, incomeSummary, assets, accounts, transactions, prices, fxRates, analytics } =
-    initialData;
+  const {
+    summary,
+    incomeSummary,
+    assets,
+    accounts,
+    transactions,
+    prices,
+    fxRates,
+    analytics,
+    assetPerformanceComparison,
+  } = initialData;
 
   const portfolioQualityIssues = dataQuality.issues.filter((issue) => issue.scope === 'portfolio');
 
@@ -648,6 +658,8 @@ export function PortfolioPage({
               </div>
             )}
           </div>
+
+          <PortfolioAssetPerformanceChart series={assetPerformanceComparison} />
         </div>
       )}
 
