@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 
 import { getDb } from '../../lib/db/client';
 import { migrateDatabase } from '../../lib/db/migrations';
-import { syncMarketData } from '../../lib/legacy/sync-market-data';
+import { syncHistoricalMarketData, syncMarketData } from '../../lib/legacy/sync-market-data';
 import { rollbackImportBatch } from './bankin-import-service';
 
 export async function rollbackImportBatchAction(formData: FormData) {
@@ -59,6 +59,19 @@ export async function syncMarketDataAction() {
 
   if (!result.success) {
     throw new Error(result.error || 'Erreur lors de la synchronisation.');
+  }
+
+  revalidatePath('/parametres');
+  revalidatePath('/portefeuille');
+  revalidatePath('/');
+  revalidatePath('/projections');
+}
+
+export async function syncHistoricalMarketDataAction() {
+  const result = await syncHistoricalMarketData();
+
+  if (!result.success) {
+    throw new Error(result.error || "Erreur lors de la récupération de l'historique.");
   }
 
   revalidatePath('/parametres');

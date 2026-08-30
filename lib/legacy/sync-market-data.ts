@@ -41,3 +41,35 @@ export async function syncMarketData(): Promise<SyncResult> {
     };
   }
 }
+
+/**
+ * Backfills prices and FX rates from each asset's first portfolio purchase.
+ */
+export async function syncHistoricalMarketData(): Promise<SyncResult> {
+  const projectRoot = process.cwd();
+  const venvPathParts = ['.ve', 'nv', '/bi', 'n/pyt', 'hon'];
+  const venvPython = join(/*turbopackIgnore: true*/ projectRoot, venvPathParts.join(''));
+  const pythonCmd = existsSync(venvPython) ? venvPython : 'python3';
+  const scriptPath = join(
+    /*turbopackIgnore: true*/ projectRoot,
+    'scripts',
+    'sync_historical_prices.py'
+  );
+  const dbPath = join(/*turbopackIgnore: true*/ projectRoot, 'data', 'patrimoine.db');
+
+  try {
+    const { stdout, stderr } = await execAsync(`"${pythonCmd}" "${scriptPath}" "${dbPath}"`);
+    return {
+      success: true,
+      output: stdout,
+      error: stderr || undefined,
+    };
+  } catch (error: unknown) {
+    const errObj = error as { stdout?: string; stderr?: string; message?: string };
+    return {
+      success: false,
+      output: errObj.stdout || '',
+      error: errObj.stderr || errObj.stdout || errObj.message || 'Unknown error occurred',
+    };
+  }
+}
