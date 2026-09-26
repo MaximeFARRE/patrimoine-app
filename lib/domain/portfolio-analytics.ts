@@ -249,6 +249,9 @@ function computeCashFlowComparison(
  * Finds a suitable benchmark asset.
  */
 export function findBenchmarkAsset(assets: Asset[]): Asset | null {
+  const dedicatedBenchmark = assets.find((a) => a.symbol === 'MSCI_WORLD');
+  if (dedicatedBenchmark) return dedicatedBenchmark;
+
   const historicalAmundiWorld = assets.find((a) => a.symbol.toUpperCase() === 'FR0010315770');
   if (historicalAmundiWorld) return historicalAmundiWorld;
 
@@ -526,7 +529,11 @@ export function computePortfolioAnalytics(
 
   return {
     hasHistory: true,
-    benchmarkSymbol: benchmark ? benchmark.symbol : null,
+    benchmarkSymbol: benchmark
+      ? benchmark.symbol === 'MSCI_WORLD'
+        ? 'CW8'
+        : benchmark.symbol
+      : null,
     benchmarkName: benchmark ? 'MSCI World' : null,
     perfFromOrigin,
     perf12Months,

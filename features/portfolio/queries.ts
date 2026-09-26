@@ -81,6 +81,16 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
   `
     )
     .all() as (Price & { assetSymbol: string; assetName: string })[];
+  const benchmarkPriceRows = db
+    .prepare(
+      `
+    SELECT date, price_cents AS priceCents, currency
+    FROM benchmark_prices
+    WHERE benchmark_key = 'MSCI_WORLD'
+    ORDER BY date DESC
+  `
+    )
+    .all() as Array<Omit<Price, 'assetId'>>;
 
   // 3. Fetch FX rates
   const fxRows = db
@@ -198,15 +208,28 @@ export function getPortfolioPageData(scope: DataScope = { type: 'family' }): Por
     splitRows
   );
 
+  const analyticsBenchmark: Asset | null =
+    benchmarkPriceRows.length > 0
+      ? {
+          id: -1,
+          symbol: 'MSCI_WORLD',
+          name: 'MSCI World',
+          assetType: 'etf',
+          currency: 'EUR',
+        }
+      : null;
   const analytics = computePortfolioAnalytics(
     domainTransactions,
-    assetRows,
-    priceRows.map((p) => ({
-      assetId: p.assetId,
-      date: p.date,
-      priceCents: p.priceCents,
-      currency: p.currency,
-    })),
+    analyticsBenchmark ? [...assetRows, analyticsBenchmark] : assetRows,
+    [
+      ...priceRows.map((p) => ({
+        assetId: p.assetId,
+        date: p.date,
+        priceCents: p.priceCents,
+        currency: p.currency,
+      })),
+      ...benchmarkPriceRows.map((price) => ({ ...price, assetId: -1 })),
+    ],
     fxRows,
     'EUR',
     undefined,

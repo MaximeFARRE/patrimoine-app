@@ -218,6 +218,20 @@ CREATE TABLE IF NOT EXISTS prices (
   UNIQUE(asset_id, date)
 );
 
+CREATE TABLE IF NOT EXISTS benchmark_prices (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  benchmark_key TEXT NOT NULL,
+  date          TEXT NOT NULL,
+  price_cents   INTEGER NOT NULL CHECK (price_cents >= 0),
+  currency      TEXT NOT NULL DEFAULT 'EUR',
+  source        TEXT NOT NULL,
+  created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(benchmark_key, date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_benchmark_prices_key_date
+  ON benchmark_prices(benchmark_key, date);
+
 CREATE TABLE IF NOT EXISTS asset_splits (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   asset_id    INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
