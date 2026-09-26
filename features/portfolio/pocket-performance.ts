@@ -93,5 +93,10 @@ function buildPocketPerformance(
     twr12Months: analytics.perf12Months,
     benchmarkFromOrigin: analytics.benchmarkPerfFromOrigin,
     benchmark12Months: analytics.benchmarkPerf12Months,
+    chartPoints: analytics.monthlyValuations.map((point) => ({
+      date: point.date,
+      portfolioIndex: point.portfolioIndex,
+      benchmarkIndex: point.benchmarkIndex,
+    })),
   };
 }
