@@ -39,16 +39,12 @@ export interface PortfolioAnalytics {
 }
 
 /**
- * Helper to generate end-of-month dates starting from the end of the month
- * before the first transaction up to the current date.
+ * Generates valuation dates from portfolio inception through month ends.
  */
 export function getMonthlyDates(firstTxDate: string, currentDate: string): string[] {
   const dates: string[] = [];
   const start = new Date(firstTxDate);
   const end = new Date(currentDate);
-
-  // Day 0 of start month is the last day of the previous month
-  const prevMonthEnd = new Date(start.getFullYear(), start.getMonth(), 0);
 
   const formatDate = (d: Date) => {
     const yyyy = d.getFullYear();
@@ -57,7 +53,7 @@ export function getMonthlyDates(firstTxDate: string, currentDate: string): strin
     return `${yyyy}-${mm}-${dd}`;
   };
 
-  dates.push(formatDate(prevMonthEnd));
+  dates.push(formatDate(start));
 
   let current = new Date(start.getFullYear(), start.getMonth() + 1, 0); // Last day of firstTxDate's month
   const endYear = end.getFullYear();
@@ -67,7 +63,8 @@ export function getMonthlyDates(firstTxDate: string, currentDate: string): strin
     current.getFullYear() < endYear ||
     (current.getFullYear() === endYear && current.getMonth() < endMonth)
   ) {
-    dates.push(formatDate(current));
+    const currentMonthEnd = formatDate(current);
+    if (currentMonthEnd > dates[dates.length - 1]) dates.push(currentMonthEnd);
     // Move to last day of next month
     current = new Date(current.getFullYear(), current.getMonth() + 2, 0);
   }

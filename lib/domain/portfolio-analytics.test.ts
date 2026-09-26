@@ -11,23 +11,17 @@ describe('portfolio performance analytics domain module', () => {
   describe('getMonthlyDates', () => {
     it('generates end-of-month dates correctly across years', () => {
       const dates = getMonthlyDates('2025-11-15', '2026-02-10');
-      // Should include:
-      // - End of Oct 2025: 2025-10-31
-      // - End of Nov 2025: 2025-11-30
-      // - End of Dec 2025: 2025-12-31
-      // - End of Jan 2026: 2026-01-31
-      // - Current date: 2026-02-10
-      expect(dates).toEqual(['2025-10-31', '2025-11-30', '2025-12-31', '2026-01-31', '2026-02-10']);
+      expect(dates).toEqual(['2025-11-15', '2025-11-30', '2025-12-31', '2026-01-31', '2026-02-10']);
     });
 
     it('works correctly when dates are in the same month', () => {
       const dates = getMonthlyDates('2026-06-02', '2026-06-06');
-      expect(dates).toEqual(['2026-05-31', '2026-06-06']);
+      expect(dates).toEqual(['2026-06-02', '2026-06-06']);
     });
 
     it('does not duplicate end-of-month if current date is end-of-month', () => {
       const dates = getMonthlyDates('2026-01-05', '2026-03-31');
-      expect(dates).toEqual(['2025-12-31', '2026-01-31', '2026-02-28', '2026-03-31']);
+      expect(dates).toEqual(['2026-01-05', '2026-01-31', '2026-02-28', '2026-03-31']);
     });
   });
 
@@ -167,6 +161,7 @@ describe('portfolio performance analytics domain module', () => {
         'EUR'
       );
       expect(flows.netCashFlowCents).toBe(4050);
+      expect(flows.weightedCashFlowCents).toBe(6060);
       expect(flows.dividendsCents).toBe(500);
     });
   });
@@ -206,6 +201,7 @@ describe('portfolio performance analytics domain module', () => {
 
       const prices: Price[] = [
         { assetId: 1, date: '2025-12-31', priceCents: 9000, currency: 'EUR' },
+        { assetId: 1, date: '2026-01-15', priceCents: 10000, currency: 'EUR' },
         { assetId: 1, date: '2026-01-31', priceCents: 10000, currency: 'EUR' }, // Val: 100000. Inflow: 100000. Return = (100000-100000)/100000 = 0%
         { assetId: 1, date: '2026-02-28', priceCents: 11000, currency: 'EUR' }, // Val: 110000. Return = (110000-100000)/100000 = 10%
         { assetId: 1, date: '2026-03-31', priceCents: 9900, currency: 'EUR' }, // Val: 99000. Return = (99000-110000)/110000 = -10%
@@ -252,9 +248,54 @@ describe('portfolio performance analytics domain module', () => {
       // Sharpe Ratio requires at least 6 periods. Here k = 3, so it should be null.
       expect(res.sharpeRatio).toBeNull();
 
-      // Benchmark returns should match CW8 returns since CW8 is both portfolio and benchmark.
-      // CW8 price went from 9000 (Dec 31) to 9900 (Mar 31) which is a 10% return.
-      expect(res.benchmarkPerfFromOrigin).toBeCloseTo(0.1, 5);
+      // Benchmark and portfolio use the same CW8 holding over the same investment period.
+      expect(res.benchmarkPerfFromOrigin).toBeCloseTo(-0.01, 5);
+    });
+
+    it('compares TWR and identical cash flows with the MSCI World benchmark', () => {
+      const comparisonAssets: Asset[] = [
+        { id: 1, symbol: 'AAPL', name: 'Apple', assetType: 'action', currency: 'EUR' },
+        { id: 2, symbol: 'CW8', name: 'Amundi MSCI World', assetType: 'etf', currency: 'EUR' },
+      ];
+      const transactions: PortfolioTransaction[] = [
+        {
+          id: 1,
+          accountId: 1,
+          personId: 1,
+          bookedAt: '2026-01-15',
+          label: 'Achat AAPL',
+          category: 'Investissement',
+          direction: 'outflow',
+          amountCents: 100000,
+          transactionType: 'ACHAT',
+          assetId: 1,
+          quantity: 10,
+          unitPriceCents: 10000,
+          feesCents: 0,
+        },
+      ];
+      const prices: Price[] = [
+        { assetId: 1, date: '2026-01-15', priceCents: 10000, currency: 'EUR' },
+        { assetId: 1, date: '2026-03-31', priceCents: 12000, currency: 'EUR' },
+        { assetId: 2, date: '2026-01-15', priceCents: 20000, currency: 'EUR' },
+        { assetId: 2, date: '2026-03-31', priceCents: 22000, currency: 'EUR' },
+      ];
+
+      const res = computePortfolioAnalytics(
+        transactions,
+        comparisonAssets,
+        prices,
+        [],
+        'EUR',
+        '2026-03-31'
+      );
+
+      expect(res.perfFromOrigin).toBeCloseTo(0.2);
+      expect(res.benchmarkPerfFromOrigin).toBeCloseTo(0.1);
+      expect(res.cashFlowPortfolioValueCents).toBe(120000);
+      expect(res.cashFlowBenchmarkValueCents).toBe(110000);
+      expect(res.cashFlowDifferenceCents).toBe(10000);
+      expect(res.cashFlowDifferencePercent).toBeCloseTo(0.1 / 1.1);
     });
 
     it('does not draw a synthetic benchmark before its first market price', () => {
@@ -332,7 +373,7 @@ describe('portfolio performance analytics domain module', () => {
         '2023-03-31'
       );
 
-      expect(res.monthlyValuations.map((row) => row.valuationCents)).toEqual([0, null, null]);
+      expect(res.monthlyValuations.map((row) => row.valuationCents)).toEqual([null, null, null]);
       expect(res.perfFromOrigin).toBeNull();
     });
   });
