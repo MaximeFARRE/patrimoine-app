@@ -25,10 +25,22 @@ type ProfileRow = {
 
 export function ensureExposureProfiles(db: Database.Database, assets: Asset[]): void {
   const insert = db.prepare(`
-    INSERT OR IGNORE INTO asset_exposure_profiles (
+    INSERT INTO asset_exposure_profiles (
       asset_id, asset_class, geography, style, theme, pocket_key, benchmark_key,
       transparency_mode, reference_index, proxy_ticker, source
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(asset_id) DO UPDATE SET
+      asset_class = excluded.asset_class,
+      geography = excluded.geography,
+      style = excluded.style,
+      theme = excluded.theme,
+      pocket_key = excluded.pocket_key,
+      benchmark_key = excluded.benchmark_key,
+      transparency_mode = excluded.transparency_mode,
+      reference_index = excluded.reference_index,
+      proxy_ticker = excluded.proxy_ticker,
+      updated_at = CURRENT_TIMESTAMP
+    WHERE asset_exposure_profiles.source = 'automatic'
   `);
   const seed = db.transaction((items: Asset[]) => {
     for (const asset of items) {
