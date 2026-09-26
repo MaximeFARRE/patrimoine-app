@@ -43,6 +43,16 @@ MSCI_WORLD_BENCHMARK_SYMBOLS = {
     'IWDA',
 }
 
+BENCHMARK_PROXIES = {
+    'MSCI_WORLD': 'CW8.PA',
+    'SP500': 'SXR8.DE',
+    'NASDAQ100': 'SXRV.DE',
+    'MSCI_EMERGING': 'PAEEM.PA',
+    'STOXX_EUROPE_600': 'ETZ.PA',
+    'MSCI_EUROPE_SMALL': 'EXSE.DE',
+    'ESTR': 'XEON.DE',
+}
+
 def get_benchmark_start_date(global_start_date):
     first_transaction_date = datetime.date.fromisoformat(global_start_date)
     previous_month_end = first_transaction_date.replace(day=1) - datetime.timedelta(days=1)
@@ -259,30 +269,35 @@ def sync_historical_prices():
             print(f"-> Error syncing history for {symbol}: {e}", file=sys.stderr)
             failure_count += 1
 
-    print(f"\nFetching MSCI World benchmark history from {benchmark_start_date} to {today}...")
-    try:
-        benchmark_df = yf.Ticker('CW8.PA').history(
-            start=benchmark_start_date,
-            end=today,
-        )
-        if benchmark_df.empty:
-            raise ValueError("No benchmark history returned for CW8.PA")
+    for benchmark_key, proxy_ticker in BENCHMARK_PROXIES.items():
+        print(f"\nFetching {benchmark_key} benchmark history with {proxy_ticker}...")
+        try:
+            benchmark_df = yf.Ticker(proxy_ticker).history(
+                start=benchmark_start_date,
+                end=today,
+            )
+            if benchmark_df.empty:
+                raise ValueError(f"No benchmark history returned for {proxy_ticker}")
 
-        inserted_benchmark_rows = 0
-        for date, row in benchmark_df.iterrows():
-            price = float(row['Close'])
-            if not math.isfinite(price):
-                continue
-            cursor.execute("""
-                INSERT OR REPLACE INTO benchmark_prices (
-                  benchmark_key, date, price_cents, currency, source
-                ) VALUES ('MSCI_WORLD', ?, ?, 'EUR', 'yfinance_history')
-            """, (date.strftime('%Y-%m-%d'), int(round(price * 100))))
-            inserted_benchmark_rows += 1
-        print(f"-> Inserted {inserted_benchmark_rows} MSCI World benchmark rows.")
-    except Exception as e:
-        print(f"-> Error syncing MSCI World benchmark history: {e}", file=sys.stderr)
-        failure_count += 1
+            inserted_benchmark_rows = 0
+            for date, row in benchmark_df.iterrows():
+                price = float(row['Close'])
+                if not math.isfinite(price):
+                    continue
+                cursor.execute("""
+                    INSERT OR REPLACE INTO benchmark_prices (
+                      benchmark_key, date, price_cents, currency, source
+                    ) VALUES (?, ?, ?, 'EUR', 'yfinance_proxy_history')
+                """, (
+                    benchmark_key,
+                    date.strftime('%Y-%m-%d'),
+                    int(round(price * 100)),
+                ))
+                inserted_benchmark_rows += 1
+            print(f"-> Inserted {inserted_benchmark_rows} rows for {benchmark_key}.")
+        except Exception as e:
+            print(f"-> Error syncing {benchmark_key}: {e}", file=sys.stderr)
+            failure_count += 1
 
     # 2. Sync FX Rates historically for non-EUR currencies
     try:
