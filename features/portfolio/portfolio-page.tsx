@@ -124,6 +124,9 @@ export function PortfolioPage({
     analytics,
     assetPerformanceComparison,
   } = initialData;
+  const benchmarkLabel = analytics.benchmarkName
+    ? `${analytics.benchmarkName}${analytics.benchmarkSymbol ? ` (${analytics.benchmarkSymbol})` : ''}`
+    : null;
 
   const portfolioQualityIssues = dataQuality.issues.filter((issue) => issue.scope === 'portfolio');
 
@@ -469,7 +472,7 @@ export function PortfolioPage({
                     </div>
                     {analytics.benchmarkSymbol && (
                       <span className="text-[10px] text-slate-500 block mt-0.5">
-                        Benchmark ({analytics.benchmarkSymbol}) :{' '}
+                        {benchmarkLabel} :{' '}
                         <span
                           className={
                             analytics.benchmarkPerfFromOrigin !== null &&
@@ -506,7 +509,7 @@ export function PortfolioPage({
                     </div>
                     {analytics.benchmarkSymbol && (
                       <span className="text-[10px] text-slate-500 block mt-0.5">
-                        Benchmark :{' '}
+                        {benchmarkLabel} :{' '}
                         <span
                           className={
                             analytics.benchmarkPerf12Months !== null &&
@@ -576,6 +579,11 @@ export function PortfolioPage({
                   <h4 className="mb-4 text-sm font-semibold text-slate-900">
                     Évolution de l&apos;indice de performance (Base 100)
                   </h4>
+                  {benchmarkLabel && (
+                    <p className="-mt-3 mb-4 text-xs text-slate-500">
+                      Benchmark : {benchmarkLabel}
+                    </p>
+                  )}
                   <ChartFrame className="h-[300px] w-full">
                     {isMounted && analytics.monthlyValuations.length > 0 ? (
                       <StableResponsiveContainer>
@@ -607,12 +615,18 @@ export function PortfolioPage({
                               }
                               return {
                                 date: formattedDate,
-                                Portefeuille: v.portfolioIndex
-                                  ? Math.round(v.portfolioIndex * 100) / 100
-                                  : 100,
-                                Benchmark: v.benchmarkIndex
-                                  ? Math.round(v.benchmarkIndex * 100) / 100
-                                  : 100,
+                                Portefeuille:
+                                  v.portfolioIndex !== null
+                                    ? Math.round(v.portfolioIndex * 100) / 100
+                                    : null,
+                                ...(benchmarkLabel
+                                  ? {
+                                      [benchmarkLabel]:
+                                        v.benchmarkIndex !== null
+                                          ? Math.round(v.benchmarkIndex * 100) / 100
+                                          : null,
+                                    }
+                                  : {}),
                               };
                             })}
                         >
@@ -639,7 +653,7 @@ export function PortfolioPage({
                           {analytics.benchmarkSymbol && (
                             <Line
                               type="monotone"
-                              dataKey="Benchmark"
+                              dataKey={benchmarkLabel ?? 'MSCI World'}
                               stroke="#94a3b8"
                               strokeWidth={2}
                               strokeDasharray="4 4"
