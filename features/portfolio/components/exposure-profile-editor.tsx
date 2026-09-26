@@ -34,6 +34,17 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 const controlClass =
   'w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-800';
 
+function formatPriceSources(sources: string[]): string {
+  const labels = sources.map((source) => {
+    if (source.startsWith('yfinance')) return 'Yahoo Finance';
+    if (source === 'trade_republic') return 'Trade Republic';
+    if (source === 'linxea') return 'Linxea';
+    if (source === 'manual') return 'saisie manuelle';
+    return source;
+  });
+  return [...new Set(labels)].join(' + ') || 'aucun cours enregistré';
+}
+
 export function ExposureProfileEditor({ assets }: { assets: EditableExposureAsset[] }) {
   return (
     <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -82,6 +93,7 @@ export function ExposureProfileEditor({ assets }: { assets: EditableExposureAsse
                 {asset.profile.source === 'manual'
                   ? 'saisie manuelle'
                   : 'règles locales fondées sur le type, l’ISIN et le nom — pas Yahoo Finance'}
+                {' · '}Cours/valorisation : {formatPriceSources(asset.priceSources)}
               </p>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <Field label="Classe d’actifs">
