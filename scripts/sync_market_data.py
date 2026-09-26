@@ -33,6 +33,16 @@ DEFAULT_TICKER_MAP = {
     'IE00B5M1WJ87': 'EUDI.DE',
 }
 
+BENCHMARK_PROXIES = {
+    'MSCI_WORLD': 'CW8.PA',
+    'SP500': 'SXR8.DE',
+    'NASDAQ100': 'SXRV.DE',
+    'MSCI_EMERGING': 'PAEEM.PA',
+    'STOXX_EUROPE_600': 'ETZ.PA',
+    'MSCI_EUROPE_SMALL': 'EXSE.DE',
+    'ESTR': 'XEON.DE',
+}
+
 def ensure_market_table(cursor):
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS asset_market_data (
@@ -179,24 +189,26 @@ def sync_market_data():
             print(f"-> Error syncing {symbol}: {e}", file=sys.stderr)
             failure_count += 1
 
-    print("Fetching MSCI World benchmark (CW8.PA)...")
-    try:
-        benchmark_df = yf.Ticker('CW8.PA').history(period="5d")
-        if benchmark_df.empty:
-            raise ValueError("No benchmark data returned for CW8.PA")
-        benchmark_row = benchmark_df.dropna(subset=['Close']).iloc[-1]
-        cursor.execute("""
-            INSERT OR REPLACE INTO benchmark_prices (
-              benchmark_key, date, price_cents, currency, source
-            ) VALUES ('MSCI_WORLD', ?, ?, 'EUR', 'yfinance')
-        """, (
-            benchmark_row.name.strftime('%Y-%m-%d'),
-            int(round(float(benchmark_row['Close']) * 100)),
-        ))
-        print("-> MSCI World benchmark updated.")
-    except Exception as e:
-        print(f"-> Error syncing MSCI World benchmark: {e}", file=sys.stderr)
-        failure_count += 1
+    for benchmark_key, proxy_ticker in BENCHMARK_PROXIES.items():
+        print(f"Fetching {benchmark_key} benchmark ({proxy_ticker})...")
+        try:
+            benchmark_df = yf.Ticker(proxy_ticker).history(period="5d")
+            if benchmark_df.empty:
+                raise ValueError(f"No benchmark data returned for {proxy_ticker}")
+            benchmark_row = benchmark_df.dropna(subset=['Close']).iloc[-1]
+            cursor.execute("""
+                INSERT OR REPLACE INTO benchmark_prices (
+                  benchmark_key, date, price_cents, currency, source
+                ) VALUES (?, ?, ?, 'EUR', 'yfinance_proxy')
+            """, (
+                benchmark_key,
+                benchmark_row.name.strftime('%Y-%m-%d'),
+                int(round(float(benchmark_row['Close']) * 100)),
+            ))
+            print(f"-> {benchmark_key} benchmark updated.")
+        except Exception as e:
+            print(f"-> Error syncing {benchmark_key}: {e}", file=sys.stderr)
+            failure_count += 1
 
     # 2. Sync FX Rates
     try:
