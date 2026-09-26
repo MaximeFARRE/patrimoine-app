@@ -22,6 +22,7 @@ export interface MonthlyValuation {
 export interface PortfolioAnalytics {
   hasHistory: boolean;
   benchmarkSymbol: string | null;
+  benchmarkName: string | null;
   perfFromOrigin: number | null;
   perf12Months: number | null;
   annualizedVolatility: number | null;
@@ -162,6 +163,9 @@ export function computeMonthlyFlows(
  * Finds a suitable benchmark asset.
  */
 export function findBenchmarkAsset(assets: Asset[]): Asset | null {
+  const historicalAmundiWorld = assets.find((a) => a.symbol.toUpperCase() === 'FR0010315770');
+  if (historicalAmundiWorld) return historicalAmundiWorld;
+
   const cw8 = assets.find((a) => a.symbol.toUpperCase() === 'CW8');
   if (cw8) return cw8;
 
@@ -173,11 +177,7 @@ export function findBenchmarkAsset(assets: Asset[]): Asset | null {
   const iwda = assets.find((a) => a.symbol.toUpperCase() === 'IWDA');
   if (iwda) return iwda;
 
-  const firstEtf = assets.find((a) => a.assetType === 'etf');
-  if (firstEtf) return firstEtf;
-
-  if (assets.length > 0) return assets[0];
-  return null;
+  return assets.find((a) => a.name.toLocaleUpperCase('fr-FR').includes('MSCI WORLD')) ?? null;
 }
 
 /**
@@ -222,6 +222,7 @@ export function computePortfolioAnalytics(
     return {
       hasHistory: false,
       benchmarkSymbol: null,
+      benchmarkName: null,
       perfFromOrigin: null,
       perf12Months: null,
       annualizedVolatility: null,
@@ -255,6 +256,9 @@ export function computePortfolioAnalytics(
     targetCurrency,
     splits
   );
+  const d0BenchmarkValue = benchmark
+    ? computeBenchmarkValueAtDate(d0, benchmark, prices, fxRates, targetCurrency)
+    : null;
 
   monthlyValuations.push({
     date: d0,
@@ -262,9 +266,9 @@ export function computePortfolioAnalytics(
     netCashFlowCents: 0,
     dividendsCents: 0,
     returnPercent: 0,
-    benchmarkReturnPercent: 0,
+    benchmarkReturnPercent: d0BenchmarkValue !== null ? 0 : null,
     portfolioIndex: 100,
-    benchmarkIndex: 100,
+    benchmarkIndex: d0BenchmarkValue !== null ? 100 : null,
   });
 
   for (let j = 1; j < dates.length; j++) {
@@ -308,9 +312,10 @@ export function computePortfolioAnalytics(
 
     // Benchmark return calculation
     let benchmarkReturnPercent: number | null = null;
+    let bCurr: number | null = null;
     if (benchmark) {
       const bPrev = computeBenchmarkValueAtDate(dPrev, benchmark, prices, fxRates, targetCurrency);
-      const bCurr = computeBenchmarkValueAtDate(dCurr, benchmark, prices, fxRates, targetCurrency);
+      bCurr = computeBenchmarkValueAtDate(dCurr, benchmark, prices, fxRates, targetCurrency);
       if (bPrev !== null && bCurr !== null && bPrev > 0) {
         benchmarkReturnPercent = (bCurr - bPrev) / bPrev;
       }
@@ -328,9 +333,8 @@ export function computePortfolioAnalytics(
     const prevBenchIndex = monthlyValuations[j - 1].benchmarkIndex;
     if (prevBenchIndex !== null && benchmarkReturnPercent !== null) {
       benchmarkIndex = prevBenchIndex * (1 + benchmarkReturnPercent);
-    } else if (prevBenchIndex !== null && benchmarkReturnPercent === null) {
-      // Keep previous index if return is null
-      benchmarkIndex = prevBenchIndex;
+    } else if (prevBenchIndex === null && bCurr !== null) {
+      benchmarkIndex = 100;
     }
 
     monthlyValuations.push({
@@ -418,6 +422,7 @@ export function computePortfolioAnalytics(
   return {
     hasHistory: true,
     benchmarkSymbol: benchmark ? benchmark.symbol : null,
+    benchmarkName: benchmark ? 'MSCI World' : null,
     perfFromOrigin,
     perf12Months,
     annualizedVolatility,

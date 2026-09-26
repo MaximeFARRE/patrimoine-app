@@ -36,23 +36,30 @@ describe('portfolio performance analytics domain module', () => {
       { id: 1, symbol: 'AAPL', name: 'Apple Inc.', assetType: 'action', currency: 'USD' },
       { id: 2, symbol: 'CW8', name: 'Amundi MSCI World', assetType: 'etf', currency: 'EUR' },
       { id: 3, symbol: 'IWDA', name: 'iShares Core MSCI World', assetType: 'etf', currency: 'EUR' },
+      {
+        id: 4,
+        symbol: 'FR0010315770',
+        name: 'Amundi MSCI World II',
+        assetType: 'etf',
+        currency: 'EUR',
+      },
     ];
 
-    it('finds CW8 first', () => {
-      expect(findBenchmarkAsset(assets)?.symbol).toBe('CW8');
+    it('prefers the MSCI World fund with the longest history', () => {
+      expect(findBenchmarkAsset(assets)?.symbol).toBe('FR0010315770');
     });
 
-    it('finds IWDA if CW8 is not present', () => {
+    it('finds IWDA if the preferred MSCI World funds are not present', () => {
       const subAssets = [assets[0], assets[2]];
       expect(findBenchmarkAsset(subAssets)?.symbol).toBe('IWDA');
     });
 
-    it('finds first etf if neither is present', () => {
+    it('does not use an unrelated ETF as the benchmark', () => {
       const subAssets = [
         assets[0],
         { id: 4, symbol: 'VUSA', name: 'Vanguard S&P 500', assetType: 'etf', currency: 'USD' },
       ];
-      expect(findBenchmarkAsset(subAssets)?.symbol).toBe('VUSA');
+      expect(findBenchmarkAsset(subAssets)).toBeNull();
     });
   });
 
@@ -216,6 +223,7 @@ describe('portfolio performance analytics domain module', () => {
 
       expect(res.hasHistory).toBe(true);
       expect(res.benchmarkSymbol).toBe('CW8');
+      expect(res.benchmarkName).toBe('MSCI World');
 
       // Returns series:
       // Month 1 (Jan 2026): R_1 = 0%
@@ -247,6 +255,44 @@ describe('portfolio performance analytics domain module', () => {
       // Benchmark returns should match CW8 returns since CW8 is both portfolio and benchmark.
       // CW8 price went from 9000 (Dec 31) to 9900 (Mar 31) which is a 10% return.
       expect(res.benchmarkPerfFromOrigin).toBeCloseTo(0.1, 5);
+    });
+
+    it('does not draw a synthetic benchmark before its first market price', () => {
+      const transactions: PortfolioTransaction[] = [
+        {
+          id: 1,
+          accountId: 1,
+          personId: 1,
+          bookedAt: '2026-01-15',
+          label: 'Achat CW8',
+          category: 'Investissement',
+          direction: 'outflow',
+          amountCents: 100000,
+          transactionType: 'ACHAT',
+          assetId: 1,
+          quantity: 10,
+          unitPriceCents: 10000,
+          feesCents: 0,
+        },
+      ];
+      const prices: Price[] = [
+        { assetId: 1, date: '2026-01-31', priceCents: 10000, currency: 'EUR' },
+        { assetId: 1, date: '2026-02-28', priceCents: 11000, currency: 'EUR' },
+      ];
+
+      const res = computePortfolioAnalytics(
+        transactions,
+        assets.slice(0, 1),
+        prices,
+        [],
+        'EUR',
+        '2026-02-28'
+      );
+
+      expect(res.monthlyValuations[0].benchmarkIndex).toBeNull();
+      expect(res.monthlyValuations[1].benchmarkIndex).toBe(100);
+      expect(res.monthlyValuations[2].benchmarkIndex).toBeCloseTo(110);
+      expect(res.benchmarkPerfFromOrigin).toBeNull();
     });
 
     it('does not reconstruct historical valuations with a future FX rate', () => {
