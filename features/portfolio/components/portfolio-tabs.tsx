@@ -1,3 +1,6 @@
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+
 export type PortfolioTab = 'synthese' | 'positions' | 'operations' | 'devises';
 
 interface PortfolioTabsProps {
@@ -18,6 +21,12 @@ export function PortfolioTabs({
   activePositionsCount,
   onTabChange,
 }: PortfolioTabsProps) {
+  const searchParams = useSearchParams();
+  const scope = searchParams.get('scope');
+  const transparencyHref = scope
+    ? `/portefeuille/transparence?scope=${encodeURIComponent(scope)}`
+    : '/portefeuille/transparence';
+
   return (
     <div className="mb-6 border-b border-slate-200">
       <nav className="flex space-x-6 text-sm font-medium">
@@ -41,7 +50,7 @@ export function PortfolioTabs({
         })}
         <Link
           className="border-b-2 border-transparent px-1 pb-3 text-slate-500 transition hover:border-slate-300 hover:text-slate-900"
-          href="/portefeuille/transparence"
+          href={transparencyHref}
         >
           Transparisation
         </Link>
@@ -49,4 +58,3 @@ export function PortfolioTabs({
     </div>
   );
 }
-import Link from 'next/link';
