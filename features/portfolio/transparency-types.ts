@@ -30,4 +30,11 @@ export interface PortfolioTransparencyData {
   pockets: PocketPerformance[];
   assets: EditableExposureAsset[];
   lastHoldingsSync: string | null;
+  provenance: {
+    locallyInferredAssets: number;
+    manuallyClassifiedAssets: number;
+    yahooLookThroughAssets: number;
+    yahooLookThroughLines: number;
+    yahooBenchmarkSeries: number;
+  };
 }
