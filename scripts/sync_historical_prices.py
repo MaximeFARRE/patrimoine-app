@@ -117,6 +117,18 @@ def sync_historical_prices():
             CREATE INDEX IF NOT EXISTS idx_asset_splits_asset_date
             ON asset_splits(asset_id, date)
         """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS benchmark_prices (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              benchmark_key TEXT NOT NULL,
+              date TEXT NOT NULL,
+              price_cents INTEGER NOT NULL CHECK (price_cents >= 0),
+              currency TEXT NOT NULL DEFAULT 'EUR',
+              source TEXT NOT NULL,
+              created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              UNIQUE(benchmark_key, date)
+            )
+        """)
     except Exception as e:
         print(f"Error connecting to database: {e}", file=sys.stderr)
         sys.exit(1)
@@ -246,6 +258,31 @@ def sync_historical_prices():
         except Exception as e:
             print(f"-> Error syncing history for {symbol}: {e}", file=sys.stderr)
             failure_count += 1
+
+    print(f"\nFetching MSCI World benchmark history from {benchmark_start_date} to {today}...")
+    try:
+        benchmark_df = yf.Ticker('CW8.PA').history(
+            start=benchmark_start_date,
+            end=today,
+        )
+        if benchmark_df.empty:
+            raise ValueError("No benchmark history returned for CW8.PA")
+
+        inserted_benchmark_rows = 0
+        for date, row in benchmark_df.iterrows():
+            price = float(row['Close'])
+            if not math.isfinite(price):
+                continue
+            cursor.execute("""
+                INSERT OR REPLACE INTO benchmark_prices (
+                  benchmark_key, date, price_cents, currency, source
+                ) VALUES ('MSCI_WORLD', ?, ?, 'EUR', 'yfinance_history')
+            """, (date.strftime('%Y-%m-%d'), int(round(price * 100))))
+            inserted_benchmark_rows += 1
+        print(f"-> Inserted {inserted_benchmark_rows} MSCI World benchmark rows.")
+    except Exception as e:
+        print(f"-> Error syncing MSCI World benchmark history: {e}", file=sys.stderr)
+        failure_count += 1
 
     # 2. Sync FX Rates historically for non-EUR currencies
     try:

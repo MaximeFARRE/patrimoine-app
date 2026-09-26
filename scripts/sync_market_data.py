@@ -51,6 +51,19 @@ def ensure_market_table(cursor):
             WHERE symbol = ?
         """, (ticker, symbol))
 
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS benchmark_prices (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          benchmark_key TEXT NOT NULL,
+          date TEXT NOT NULL,
+          price_cents INTEGER NOT NULL CHECK (price_cents >= 0),
+          currency TEXT NOT NULL DEFAULT 'EUR',
+          source TEXT NOT NULL,
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(benchmark_key, date)
+        )
+    """)
+
 def normalize_market_currency(currency, price):
     if currency in ("GBp", "GBX"):
         return "GBP", price / 100
@@ -165,6 +178,25 @@ def sync_market_data():
         except Exception as e:
             print(f"-> Error syncing {symbol}: {e}", file=sys.stderr)
             failure_count += 1
+
+    print("Fetching MSCI World benchmark (CW8.PA)...")
+    try:
+        benchmark_df = yf.Ticker('CW8.PA').history(period="5d")
+        if benchmark_df.empty:
+            raise ValueError("No benchmark data returned for CW8.PA")
+        benchmark_row = benchmark_df.dropna(subset=['Close']).iloc[-1]
+        cursor.execute("""
+            INSERT OR REPLACE INTO benchmark_prices (
+              benchmark_key, date, price_cents, currency, source
+            ) VALUES ('MSCI_WORLD', ?, ?, 'EUR', 'yfinance')
+        """, (
+            benchmark_row.name.strftime('%Y-%m-%d'),
+            int(round(float(benchmark_row['Close']) * 100)),
+        ))
+        print("-> MSCI World benchmark updated.")
+    except Exception as e:
+        print(f"-> Error syncing MSCI World benchmark: {e}", file=sys.stderr)
+        failure_count += 1
 
     # 2. Sync FX Rates
     try:
