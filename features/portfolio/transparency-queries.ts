@@ -39,6 +39,13 @@ export function getPortfolioTransparencyData(
   for (const holding of holdings) {
     holdingCounts.set(holding.assetId, (holdingCounts.get(holding.assetId) ?? 0) + 1);
   }
+  const priceSourceRows = db
+    .prepare(
+      `SELECT asset_id AS assetId, GROUP_CONCAT(DISTINCT source) AS sources
+       FROM prices GROUP BY asset_id`
+    )
+    .all() as Array<{ assetId: number; sources: string }>;
+  const priceSources = new Map(priceSourceRows.map((row) => [row.assetId, row.sources.split(',')]));
   const profileMap = new Map(profiles.map((profile) => [profile.assetId, profile]));
   const benchmarkPrices = db
     .prepare(
@@ -62,6 +69,7 @@ export function getPortfolioTransparencyData(
         ...asset,
         profile: profileMap.get(asset.id)!,
         holdingCount: holdingCounts.get(asset.id) ?? 0,
+        priceSources: priceSources.get(asset.id) ?? [],
       }))
       .sort((a, b) => a.name.localeCompare(b.name, 'fr')),
     lastHoldingsSync: lastHoldingsSync.date,
