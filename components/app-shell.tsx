@@ -5,10 +5,12 @@ import type { ScopeSelectorData } from '@/lib/domain/scope';
 
 export function AppShell({
   activeHref,
+  scopeHref,
   children,
   scopeData,
 }: {
   activeHref: string;
+  scopeHref?: string;
   children: React.ReactNode;
   scopeData: ScopeSelectorData;
 }) {
@@ -22,7 +24,7 @@ export function AppShell({
             <GlobalSearchForm scopeValue={scopeData.activeValue} />
           </div>
           <Nav activeHref={activeHref} scopeValue={scopeData.activeValue} />
-          <ScopeSwitcher activeHref={activeHref} scopeData={scopeData} />
+          <ScopeSwitcher activeHref={scopeHref ?? activeHref} scopeData={scopeData} />
         </aside>
         <main className="min-w-0">{children}</main>
       </div>
