@@ -239,6 +239,7 @@ function normalizeLinxeaManagementFees(): void {
 function seedDefaultMarketData(): void {
   const db = getDb();
   const defaults = [
+    ['FR0010315770', 'WLD.PA'],
     ['US02079K3059', 'GOOGL'],
     ['US0231351067', 'AMZN'],
     ['US0846707026', 'BRK-B'],

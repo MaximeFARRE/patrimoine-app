@@ -7,6 +7,7 @@ import yfinance as yf
 
 DEFAULT_TICKER_MAP = {
     'CW8': 'CW8.PA',
+    'FR0010315770': 'WLD.PA',
     'BTC': 'BTC-USD',
     'AAPL': 'AAPL',
     'US02079K3059': 'GOOGL',
@@ -32,6 +33,19 @@ DEFAULT_TICKER_MAP = {
     'FR001400U5Q4': 'WPEA.PA',
     'IE00B5M1WJ87': 'EUDI.DE',
 }
+
+MSCI_WORLD_BENCHMARK_SYMBOLS = {
+    'FR0010315770',
+    'CW8',
+    'FR001400U5Q4',
+    'WPEA',
+    'IWDA',
+}
+
+def get_benchmark_start_date(global_start_date):
+    first_transaction_date = datetime.date.fromisoformat(global_start_date)
+    previous_month_end = first_transaction_date.replace(day=1) - datetime.timedelta(days=1)
+    return previous_month_end.replace(day=1).isoformat()
 
 def normalize_market_currency(currency, price):
     if currency in ("GBp", "GBX"):
@@ -120,7 +134,7 @@ def sync_historical_prices():
         conn.close()
         sys.exit(1)
 
-    # 1. Fetch assets that have transactions in the database, plus the benchmark (CW8, asset_id 2)
+    # 1. Fetch active assets and any available MSCI World benchmark proxy.
     try:
         cursor.execute("""
             SELECT
@@ -129,13 +143,15 @@ def sync_historical_prices():
                 assets.currency,
                 assets.asset_type,
                 asset_market_data.market_symbol,
+                assets.name,
                 MIN(CASE WHEN transactions.transaction_type = 'ACHAT' THEN transactions.booked_at END)
             FROM assets
             LEFT JOIN asset_market_data ON asset_market_data.asset_id = assets.id
             LEFT JOIN transactions ON transactions.asset_id = assets.id
             WHERE assets.id IN (SELECT DISTINCT asset_id FROM transactions WHERE asset_id IS NOT NULL)
-               OR assets.symbol = 'CW8'
-            GROUP BY assets.id, assets.symbol, assets.currency, assets.asset_type, asset_market_data.market_symbol
+               OR UPPER(assets.symbol) IN ('FR0010315770', 'CW8', 'FR001400U5Q4', 'WPEA', 'IWDA')
+               OR UPPER(assets.name) LIKE '%MSCI WORLD%'
+            GROUP BY assets.id, assets.symbol, assets.currency, assets.asset_type, asset_market_data.market_symbol, assets.name
         """)
         assets = cursor.fetchall()
     except Exception as e:
@@ -147,12 +163,22 @@ def sync_historical_prices():
     success_count = 0
     failure_count = 0
 
-    for asset_id, symbol, currency, asset_type, market_symbol, first_purchase_date in assets:
+    benchmark_start_date = get_benchmark_start_date(global_start_date)
+
+    for asset_id, symbol, currency, asset_type, market_symbol, asset_name, first_purchase_date in assets:
         ticker = market_symbol or DEFAULT_TICKER_MAP.get(symbol, symbol)
         if asset_type == 'crypto' and '-' not in ticker:
             ticker = f"{ticker}-{currency}"
 
-        start_date = first_purchase_date or global_start_date
+        is_msci_world_benchmark = (
+            symbol.upper() in MSCI_WORLD_BENCHMARK_SYMBOLS
+            or 'MSCI WORLD' in asset_name.upper()
+        )
+        start_date = (
+            benchmark_start_date
+            if is_msci_world_benchmark
+            else first_purchase_date or global_start_date
+        )
 
         print(f"\nFetching history for {symbol} (Ticker: {ticker}) from {start_date} to {today}...")
         try:

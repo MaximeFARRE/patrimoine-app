@@ -6,6 +6,7 @@ import yfinance as yf
 
 DEFAULT_TICKER_MAP = {
     'CW8': 'CW8.PA',
+    'FR0010315770': 'WLD.PA',
     'BTC': 'BTC-USD',
     'AAPL': 'AAPL',
     'US02079K3059': 'GOOGL',
