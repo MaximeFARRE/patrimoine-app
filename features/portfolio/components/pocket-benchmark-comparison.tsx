@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { formatEuros, formatPercent } from '@/lib/domain/format';
 
 import type { PocketPerformance } from '../transparency-types';
+import { PocketPerformanceChart } from './pocket-performance-chart';
 
 function PerformanceValue({ value }: { value: number | null }) {
   if (value === null) return <span className="text-slate-400">Indisponible</span>;
@@ -81,6 +82,7 @@ export function PocketBenchmarkComparison({ pockets }: { pockets: PocketPerforma
           </p>
         </div>
       </div>
+      <PocketPerformanceChart pocket={pocket} />
     </section>
   );
 }
