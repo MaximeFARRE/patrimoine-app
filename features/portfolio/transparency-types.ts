@@ -13,6 +13,11 @@ export interface PocketPerformance {
   twr12Months: number | null;
   benchmarkFromOrigin: number | null;
   benchmark12Months: number | null;
+  chartPoints: Array<{
+    date: string;
+    portfolioIndex: number | null;
+    benchmarkIndex: number | null;
+  }>;
 }
 
 export interface EditableExposureAsset extends Asset {
