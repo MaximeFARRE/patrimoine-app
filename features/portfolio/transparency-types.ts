@@ -23,6 +23,7 @@ export interface PocketPerformance {
 export interface EditableExposureAsset extends Asset {
   profile: ExposureProfile;
   holdingCount: number;
+  priceSources: string[];
 }
 
 export interface PortfolioTransparencyData {
