@@ -49,6 +49,9 @@ export function getPortfolioTransparencyData(
   const lastHoldingsSync = db
     .prepare('SELECT MAX(as_of) AS date FROM asset_underlying_holdings')
     .get() as { date: string | null };
+  const activeProfiles = profiles.filter((profile) => activeAssetIds.has(profile.assetId));
+  const activeHoldings = holdings.filter((holding) => activeAssetIds.has(holding.assetId));
+  const benchmarkSeries = new Set(benchmarkPrices.map((price) => price.benchmarkKey));
 
   return {
     analysis: computeTransparencyAnalysis(positions, profiles, holdings),
@@ -62,5 +65,14 @@ export function getPortfolioTransparencyData(
       }))
       .sort((a, b) => a.name.localeCompare(b.name, 'fr')),
     lastHoldingsSync: lastHoldingsSync.date,
+    provenance: {
+      locallyInferredAssets: activeProfiles.filter((profile) => profile.source === 'automatic')
+        .length,
+      manuallyClassifiedAssets: activeProfiles.filter((profile) => profile.source === 'manual')
+        .length,
+      yahooLookThroughAssets: new Set(activeHoldings.map((holding) => holding.assetId)).size,
+      yahooLookThroughLines: activeHoldings.length,
+      yahooBenchmarkSeries: benchmarkSeries.size,
+    },
   };
 }
