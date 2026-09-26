@@ -30,19 +30,25 @@ export function buildPeriodChartData(
   const baseline = selected.find(
     (point) => point.portfolioIndex !== null && point.benchmarkIndex !== null
   );
-  if (!baseline?.portfolioIndex || !baseline.benchmarkIndex) return selected;
+  if (
+    !baseline ||
+    baseline.portfolioIndex === null ||
+    baseline.portfolioIndex === 0 ||
+    baseline.benchmarkIndex === null ||
+    baseline.benchmarkIndex === 0
+  ) {
+    return selected;
+  }
+  const portfolioBaseline = baseline.portfolioIndex;
+  const benchmarkBaseline = baseline.benchmarkIndex;
 
   return selected
     .filter((point) => point.date >= baseline.date)
     .map((point) => ({
       ...point,
       portfolioIndex:
-        point.portfolioIndex === null
-          ? null
-          : (point.portfolioIndex / baseline.portfolioIndex) * 100,
+        point.portfolioIndex === null ? null : (point.portfolioIndex / portfolioBaseline) * 100,
       benchmarkIndex:
-        point.benchmarkIndex === null
-          ? null
-          : (point.benchmarkIndex / baseline.benchmarkIndex) * 100,
+        point.benchmarkIndex === null ? null : (point.benchmarkIndex / benchmarkBaseline) * 100,
     }));
 }
