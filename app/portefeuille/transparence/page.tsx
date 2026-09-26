@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { AppShell } from '@/components/app-shell';
 import { ExposureProfileEditor } from '@/features/portfolio/components/exposure-profile-editor';
 import { PocketBenchmarkComparison } from '@/features/portfolio/components/pocket-benchmark-comparison';
+import { PocketWeightHistoryChart } from '@/features/portfolio/components/pocket-weight-history-chart';
 import { TransparencyOverview } from '@/features/portfolio/components/transparency-overview';
 import { TransparencyProvenance } from '@/features/portfolio/components/transparency-provenance';
 import { TransparencySyncButton } from '@/features/portfolio/components/transparency-sync-button';
@@ -56,6 +57,7 @@ export default async function Page({ searchParams }: PageProps) {
         </div>
 
         <TransparencyProvenance provenance={data.provenance} />
+        <PocketWeightHistoryChart history={data.pocketWeightHistory} />
         <TransparencyOverview analysis={data.analysis} />
         <PocketBenchmarkComparison pockets={data.pockets} />
         <ExposureProfileEditor assets={data.assets} />
