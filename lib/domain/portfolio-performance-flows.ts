@@ -7,8 +7,8 @@ export function getTransactionCashFlowCents(
   targetCurrency: string
 ): number | null {
   if (!asset || transaction.transactionType === null) return null;
-  if (transaction.label.startsWith('Ajustement quantité Trade Republic -')) return null;
-  if (transaction.category === 'Frais de gestion assurance-vie') return null;
+  if (transaction.label.startsWith('Ajustement quantité Trade Republic -')) return 0;
+  if (transaction.category === 'Frais de gestion assurance-vie') return 0;
 
   const rate = getFxRate(fxRates, asset.currency, targetCurrency, transaction.bookedAt);
   if (rate === null) return null;

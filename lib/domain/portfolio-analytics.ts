@@ -197,6 +197,8 @@ function computeCashFlowComparison(
       fxRates,
       targetCurrency
     );
+    if (cashFlowCents === null) return empty;
+    if (cashFlowCents === 0) continue;
     const benchmarkValue = computeBenchmarkValueAtDate(
       transaction.bookedAt,
       benchmark,
@@ -204,7 +206,7 @@ function computeCashFlowComparison(
       fxRates,
       targetCurrency
     );
-    if (cashFlowCents === null || benchmarkValue === null || benchmarkValue <= 0) return empty;
+    if (benchmarkValue === null || benchmarkValue <= 0) return empty;
     benchmarkUnits += cashFlowCents / benchmarkValue;
   }
 
