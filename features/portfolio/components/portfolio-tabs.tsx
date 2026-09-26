@@ -39,7 +39,14 @@ export function PortfolioTabs({
             </button>
           );
         })}
+        <Link
+          className="border-b-2 border-transparent px-1 pb-3 text-slate-500 transition hover:border-slate-300 hover:text-slate-900"
+          href="/portefeuille/transparence"
+        >
+          Transparisation
+        </Link>
       </nav>
     </div>
   );
 }
+import Link from 'next/link';
