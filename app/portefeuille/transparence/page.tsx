@@ -5,6 +5,7 @@ import { AppShell } from '@/components/app-shell';
 import { ExposureProfileEditor } from '@/features/portfolio/components/exposure-profile-editor';
 import { PocketBenchmarkComparison } from '@/features/portfolio/components/pocket-benchmark-comparison';
 import { TransparencyOverview } from '@/features/portfolio/components/transparency-overview';
+import { TransparencyProvenance } from '@/features/portfolio/components/transparency-provenance';
 import { TransparencySyncButton } from '@/features/portfolio/components/transparency-sync-button';
 import { getPortfolioTransparencyData } from '@/features/portfolio/transparency-queries';
 import { getScopeSelectorData } from '@/features/scope/queries';
@@ -50,6 +51,7 @@ export default async function Page({ searchParams }: PageProps) {
           </p>
         </div>
 
+        <TransparencyProvenance provenance={data.provenance} />
         <TransparencyOverview analysis={data.analysis} />
         <PocketBenchmarkComparison pockets={data.pockets} />
         <ExposureProfileEditor assets={data.assets} />
