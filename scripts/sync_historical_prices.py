@@ -3,6 +3,7 @@ import sys
 import os
 import sqlite3
 import datetime
+import math
 import yfinance as yf
 
 DEFAULT_TICKER_MAP = {
@@ -220,6 +221,8 @@ def sync_historical_prices():
             for date, row in df.iterrows():
                 date_str = date.strftime('%Y-%m-%d')
                 price = float(row['Close'])
+                if not math.isfinite(price):
+                    continue
                 
                 market_currency, normalized_price = normalize_market_currency(
                     ticker_currency,
