@@ -37,6 +37,24 @@ describe('portfolio transparency', () => {
     expect(profile.benchmarkKey).toBeNull();
   });
 
+  it('does not mistake active funds or Netflix for ETFs', () => {
+    const activeFund = inferExposureProfile({
+      id: 3,
+      symbol: 'LU2798962978',
+      name: 'Independance Am Europe Mid A (C)',
+      assetType: 'autre',
+    });
+    const netflix = inferExposureProfile({
+      id: 4,
+      symbol: 'US64110L1061',
+      name: 'Netflix',
+      assetType: 'etf',
+    });
+
+    expect(activeFund).toMatchObject({ assetClass: 'Fonds actif', pocketKey: 'EUROPE_SMALL' });
+    expect(netflix).toMatchObject({ assetClass: 'Action', pocketKey: 'US' });
+  });
+
   it('aggregates direct shares and duplicated ETF constituents', () => {
     const profiles: ExposureProfile[] = [
       {
