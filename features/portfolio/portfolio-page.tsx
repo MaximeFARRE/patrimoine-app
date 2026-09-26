@@ -30,6 +30,7 @@ import {
   Percent,
   Activity,
   Calendar,
+  Info,
 } from 'lucide-react';
 import { ChartFrame, StableResponsiveContainer } from '@/components/chart-frame';
 import { ConfirmDialog } from '@/components/dialog';
@@ -271,7 +272,7 @@ export function PortfolioPage({
       {activeTab === 'synthese' && (
         <div className="space-y-6">
           {/* KPI Cards */}
-          <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+          <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
             <PortfolioKpiCard
               detail={
                 <>
@@ -352,6 +353,75 @@ export function PortfolioPage({
               icon={<DollarSign className="size-4 text-emerald-600" />}
               label="Intérêts espèces"
               value={formatEuros(incomeSummary.interestCents)}
+            />
+
+            <PortfolioKpiCard
+              detail={
+                <div className="space-y-1 border-t border-slate-100 pt-2 text-[10px]">
+                  <div className="flex justify-between gap-2">
+                    <span>Valeur portefeuille</span>
+                    <span className="font-medium text-slate-700">
+                      {analytics.cashFlowPortfolioValueCents !== null
+                        ? formatEuros(analytics.cashFlowPortfolioValueCents)
+                        : '—'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span>MSCI, mêmes flux</span>
+                    <span className="font-medium text-slate-700">
+                      {analytics.cashFlowBenchmarkValueCents !== null
+                        ? formatEuros(analytics.cashFlowBenchmarkValueCents)
+                        : '—'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2 font-semibold">
+                    <span>Écart</span>
+                    <span
+                      className={
+                        (analytics.cashFlowDifferenceCents ?? 0) >= 0
+                          ? 'text-emerald-600'
+                          : 'text-rose-600'
+                      }
+                    >
+                      {analytics.cashFlowDifferenceCents !== null
+                        ? `${formatSignedEuros(analytics.cashFlowDifferenceCents)} (${analytics.cashFlowDifferencePercent !== null && analytics.cashFlowDifferencePercent >= 0 ? '+' : ''}${analytics.cashFlowDifferencePercent !== null ? formatPercent(analytics.cashFlowDifferencePercent) : '—'})`
+                        : '—'}
+                    </span>
+                  </div>
+                </div>
+              }
+              icon={
+                <details className="group relative">
+                  <summary className="cursor-help list-none rounded-full text-slate-400 hover:text-slate-700 [&::-webkit-details-marker]:hidden">
+                    <Info className="size-4" aria-label="Différence entre les méthodes" />
+                  </summary>
+                  <div className="absolute right-0 top-6 z-20 w-64 rounded-lg border border-slate-200 bg-white p-3 text-xs font-normal leading-relaxed text-slate-600 shadow-lg">
+                    Le TWR neutralise l&apos;effet des versements. « Mêmes flux » simule chaque
+                    achat et vente, aux mêmes dates et montants, sur le MSCI World.
+                  </div>
+                </details>
+              }
+              label="Comparaison MSCI World"
+              value={
+                <div className="space-y-1 text-sm">
+                  <div className="flex justify-between gap-2">
+                    <span className="font-medium text-slate-500">TWR portefeuille</span>
+                    <span>
+                      {analytics.perfFromOrigin !== null
+                        ? `${analytics.perfFromOrigin >= 0 ? '+' : ''}${formatPercent(analytics.perfFromOrigin)}`
+                        : '—'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="font-medium text-slate-500">TWR MSCI World</span>
+                    <span>
+                      {analytics.benchmarkPerfFromOrigin !== null
+                        ? `${analytics.benchmarkPerfFromOrigin >= 0 ? '+' : ''}${formatPercent(analytics.benchmarkPerfFromOrigin)}`
+                        : '—'}
+                    </span>
+                  </div>
+                </div>
+              }
             />
           </section>
 
@@ -453,7 +523,7 @@ export function PortfolioPage({
                   {/* Metric 1: Rendement Origine */}
                   <div className="rounded-lg border border-slate-100 bg-slate-50/50 p-4">
                     <span className="text-xs font-medium text-slate-400">
-                      Performance Inception
+                      TWR depuis l&apos;origine
                     </span>
                     <div className="mt-1 flex items-baseline gap-2">
                       <span
@@ -491,7 +561,7 @@ export function PortfolioPage({
 
                   {/* Metric 2: Rendement 12m */}
                   <div className="rounded-lg border border-slate-100 bg-slate-50/50 p-4">
-                    <span className="text-xs font-medium text-slate-400">Performance 12 mois</span>
+                    <span className="text-xs font-medium text-slate-400">TWR sur 12 mois</span>
                     <div className="mt-1 flex items-baseline gap-2">
                       <span
                         className={`text-lg font-bold ${
@@ -577,7 +647,7 @@ export function PortfolioPage({
                 {/* Performance index chart */}
                 <div className="mt-6 border-t border-slate-100 pt-6">
                   <h4 className="mb-4 text-sm font-semibold text-slate-900">
-                    Évolution de l&apos;indice de performance (Base 100)
+                    Évolution du TWR (Base 100)
                   </h4>
                   {benchmarkLabel && (
                     <p className="-mt-3 mb-4 text-xs text-slate-500">
