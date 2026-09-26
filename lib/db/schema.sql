@@ -232,6 +232,41 @@ CREATE TABLE IF NOT EXISTS benchmark_prices (
 CREATE INDEX IF NOT EXISTS idx_benchmark_prices_key_date
   ON benchmark_prices(benchmark_key, date);
 
+CREATE TABLE IF NOT EXISTS asset_exposure_profiles (
+  asset_id          INTEGER PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+  asset_class       TEXT NOT NULL,
+  geography         TEXT,
+  style              TEXT,
+  theme              TEXT,
+  pocket_key         TEXT,
+  benchmark_key      TEXT,
+  transparency_mode TEXT NOT NULL DEFAULT 'manual',
+  reference_index    TEXT,
+  proxy_ticker       TEXT,
+  source             TEXT NOT NULL DEFAULT 'automatic',
+  updated_at         TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_asset_exposure_profiles_pocket
+  ON asset_exposure_profiles(pocket_key);
+
+CREATE TABLE IF NOT EXISTS asset_underlying_holdings (
+  id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+  asset_id           INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  constituent_symbol TEXT NOT NULL,
+  constituent_name   TEXT NOT NULL,
+  weight_pct         REAL NOT NULL CHECK(weight_pct >= 0 AND weight_pct <= 100),
+  sector             TEXT,
+  geography          TEXT,
+  source             TEXT NOT NULL,
+  as_of               TEXT NOT NULL,
+  created_at          TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(asset_id, constituent_symbol)
+);
+
+CREATE INDEX IF NOT EXISTS idx_asset_underlying_holdings_asset
+  ON asset_underlying_holdings(asset_id, weight_pct DESC);
+
 CREATE TABLE IF NOT EXISTS asset_splits (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   asset_id    INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
