@@ -18,6 +18,18 @@ export interface PocketPerformance {
     portfolioIndex: number | null;
     benchmarkIndex: number | null;
   }>;
+  contributingAssets: PocketContributingAsset[];
+}
+
+export interface PocketContributingAsset {
+  assetId: number;
+  symbol: string;
+  name: string;
+  entryDate: string;
+  exitDate: string | null;
+  isActive: boolean;
+  currentValueCents: number;
+  currentWeightPercent: number;
 }
 
 export interface EditableExposureAsset extends Asset {

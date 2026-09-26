@@ -7,6 +7,7 @@ import {
 } from '@/lib/domain/portfolio-transparency';
 
 import type { PortfolioPageData } from './queries';
+import { buildPocketContributingAssets } from './pocket-contributing-assets';
 import type { PocketPerformance } from './transparency-types';
 
 export interface BenchmarkPrice extends Omit<Price, 'assetId'> {
@@ -49,17 +50,29 @@ function buildPocketPerformance(
   benchmarkPrices: BenchmarkPrice[]
 ): PocketPerformance {
   const config = POCKET_BENCHMARKS[pocketKey];
-  const assetIds = new Set(
+  const profileMap = new Map(profiles.map((profile) => [profile.assetId, profile]));
+  const activeAssetIds = new Set(
     profiles
       .filter((profile) => profile.pocketKey === pocketKey && valueByAsset.has(profile.assetId))
       .map((profile) => profile.assetId)
   );
+  const assetIds = new Set(
+    data.transactions
+      .filter(
+        (transaction) =>
+          transaction.assetId !== null &&
+          profileMap.get(transaction.assetId)?.pocketKey === pocketKey
+      )
+      .map((transaction) => transaction.assetId!)
+  );
+  for (const assetId of activeAssetIds) assetIds.add(assetId);
   const assets = data.assets.filter((asset) => assetIds.has(asset.id));
+  const transactions = data.transactions.filter((transaction) =>
+    transaction.assetId === null ? false : assetIds.has(transaction.assetId)
+  );
   const benchmarkId = -100;
   const analytics = computePortfolioAnalytics(
-    data.transactions.filter((transaction) =>
-      transaction.assetId === null ? false : assetIds.has(transaction.assetId)
-    ),
+    transactions,
     [
       ...assets,
       {
@@ -88,7 +101,7 @@ function buildPocketPerformance(
     benchmarkKey: config.benchmarkKey,
     benchmarkLabel: config.benchmarkLabel,
     valueCents: [...assetIds].reduce((sum, assetId) => sum + (valueByAsset.get(assetId) ?? 0), 0),
-    assetCount: assetIds.size,
+    assetCount: activeAssetIds.size,
     twrFromOrigin: analytics.perfFromOrigin,
     twr12Months: analytics.perf12Months,
     benchmarkFromOrigin: analytics.benchmarkPerfFromOrigin,
@@ -98,5 +111,15 @@ function buildPocketPerformance(
       portfolioIndex: point.portfolioIndex,
       benchmarkIndex: point.benchmarkIndex,
     })),
+    contributingAssets: buildPocketContributingAssets({
+      assets,
+      transactions,
+      activeAssetIds,
+      valueByAsset,
+      pocketValueCents: [...activeAssetIds].reduce(
+        (sum, assetId) => sum + (valueByAsset.get(assetId) ?? 0),
+        0
+      ),
+    }),
   };
 }
