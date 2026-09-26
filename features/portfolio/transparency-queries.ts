@@ -4,6 +4,7 @@ import type { TransparencyPosition } from '@/lib/domain/portfolio-transparency-t
 import type { DataScope } from '@/lib/domain/scope';
 
 import { buildPocketPerformances, type BenchmarkPrice } from './pocket-performance';
+import { buildPocketWeightHistory } from './pocket-weight-history';
 import { getPortfolioPageData } from './queries';
 import {
   ensureExposureProfiles,
@@ -63,6 +64,15 @@ export function getPortfolioTransparencyData(
   return {
     analysis: computeTransparencyAnalysis(positions, profiles, holdings),
     pockets: buildPocketPerformances(portfolio, profiles, benchmarkPrices),
+    pocketWeightHistory: buildPocketWeightHistory({
+      dates: portfolio.analytics.monthlyValuations.map((valuation) => valuation.date),
+      transactions: portfolio.transactions,
+      assets: portfolio.assets,
+      prices: portfolio.prices,
+      fxRates: portfolio.fxRates,
+      splits: portfolio.splits,
+      profiles,
+    }),
     assets: portfolio.assets
       .filter((asset) => activeAssetIds.has(asset.id))
       .map((asset) => ({

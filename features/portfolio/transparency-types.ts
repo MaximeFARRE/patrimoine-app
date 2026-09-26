@@ -32,6 +32,11 @@ export interface PocketContributingAsset {
   currentWeightPercent: number;
 }
 
+export interface PocketWeightHistoryPoint {
+  date: string;
+  weights: Record<string, number>;
+}
+
 export interface EditableExposureAsset extends Asset {
   profile: ExposureProfile;
   holdingCount: number;
@@ -41,6 +46,7 @@ export interface EditableExposureAsset extends Asset {
 export interface PortfolioTransparencyData {
   analysis: TransparencyAnalysis;
   pockets: PocketPerformance[];
+  pocketWeightHistory: PocketWeightHistoryPoint[];
   assets: EditableExposureAsset[];
   lastHoldingsSync: string | null;
   provenance: {
