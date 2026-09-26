@@ -7,6 +7,7 @@ import {
   type PortfolioTransaction,
   type AssetSplit,
 } from './portfolio';
+import { getDayDifference, getTransactionCashFlowCents } from './portfolio-performance-flows';
 
 export interface MonthlyValuation {
   date: string;
@@ -30,6 +31,10 @@ export interface PortfolioAnalytics {
   sharpeRatio: number | null;
   benchmarkPerfFromOrigin: number | null;
   benchmarkPerf12Months: number | null;
+  cashFlowPortfolioValueCents: number | null;
+  cashFlowBenchmarkValueCents: number | null;
+  cashFlowDifferenceCents: number | null;
+  cashFlowDifferencePercent: number | null;
   monthlyValuations: MonthlyValuation[];
 }
 
@@ -123,10 +128,12 @@ export function computeMonthlyFlows(
   assets: Asset[],
   fxRates: FxRate[],
   targetCurrency: string = 'EUR'
-): { netCashFlowCents: number; dividendsCents: number } {
+): { netCashFlowCents: number; weightedCashFlowCents: number; dividendsCents: number } {
   const assetMap = new Map(assets.map((a) => [a.id, a]));
   let netCashFlowCents = 0;
+  let weightedCashFlowCents = 0;
   let dividendsCents = 0;
+  const periodDays = Math.max(1, getDayDifference(startDate, endDate));
 
   const txs = transactions.filter((tx) => tx.bookedAt > startDate && tx.bookedAt <= endDate);
 
@@ -137,26 +144,108 @@ export function computeMonthlyFlows(
     const asset = assetMap.get(tx.assetId);
     if (!asset) continue;
 
-    const qty = tx.quantity || 0;
-    const unitPrice = tx.unitPriceCents || 0;
-    const fees = tx.feesCents || 0;
-    const rate = getFxRate(fxRates, asset.currency, targetCurrency, tx.bookedAt);
-    if (rate === null) continue;
-
-    if (tx.transactionType === 'ACHAT') {
-      const costNative = qty * unitPrice + fees;
-      const costTarget = Math.round(costNative * rate);
-      netCashFlowCents += costTarget;
-    } else if (tx.transactionType === 'VENTE') {
-      const revenueNative = qty * unitPrice - fees;
-      const revenueTarget = Math.round(revenueNative * rate);
-      netCashFlowCents -= revenueTarget;
-    } else if (tx.transactionType === 'DIVIDENDE') {
+    if (tx.transactionType === 'DIVIDENDE') {
       dividendsCents += tx.amountCents;
+      continue;
     }
+
+    const cashFlowCents = getTransactionCashFlowCents(tx, asset, fxRates, targetCurrency);
+    if (cashFlowCents === null) continue;
+    const remainingDays = getDayDifference(tx.bookedAt, endDate);
+    netCashFlowCents += cashFlowCents;
+    weightedCashFlowCents += cashFlowCents * (remainingDays / periodDays);
   }
 
-  return { netCashFlowCents, dividendsCents };
+  return { netCashFlowCents, weightedCashFlowCents, dividendsCents };
+}
+
+function computeCashFlowComparison(
+  currentDate: string,
+  transactions: PortfolioTransaction[],
+  assets: Asset[],
+  prices: Price[],
+  fxRates: FxRate[],
+  benchmark: Asset | null,
+  targetCurrency: string,
+  splits: AssetSplit[]
+): Pick<
+  PortfolioAnalytics,
+  | 'cashFlowPortfolioValueCents'
+  | 'cashFlowBenchmarkValueCents'
+  | 'cashFlowDifferenceCents'
+  | 'cashFlowDifferencePercent'
+> {
+  const empty = {
+    cashFlowPortfolioValueCents: null,
+    cashFlowBenchmarkValueCents: null,
+    cashFlowDifferenceCents: null,
+    cashFlowDifferencePercent: null,
+  };
+  if (!benchmark) return empty;
+
+  const assetMap = new Map(assets.map((asset) => [asset.id, asset]));
+  let benchmarkUnits = 0;
+  let dividendsCents = 0;
+  for (const transaction of [...transactions].sort((a, b) =>
+    a.bookedAt.localeCompare(b.bookedAt)
+  )) {
+    if (transaction.bookedAt > currentDate || transaction.assetId === null) continue;
+    if (transaction.transactionType === 'DIVIDENDE') {
+      dividendsCents += transaction.amountCents;
+      continue;
+    }
+    const cashFlowCents = getTransactionCashFlowCents(
+      transaction,
+      assetMap.get(transaction.assetId),
+      fxRates,
+      targetCurrency
+    );
+    const benchmarkValue = computeBenchmarkValueAtDate(
+      transaction.bookedAt,
+      benchmark,
+      prices,
+      fxRates,
+      targetCurrency
+    );
+    if (cashFlowCents === null || benchmarkValue === null || benchmarkValue <= 0) return empty;
+    benchmarkUnits += cashFlowCents / benchmarkValue;
+  }
+
+  const portfolioValue = computePortfolioValueAtDate(
+    currentDate,
+    transactions,
+    assets,
+    prices,
+    fxRates,
+    targetCurrency,
+    splits
+  );
+  const benchmarkValue = computeBenchmarkValueAtDate(
+    currentDate,
+    benchmark,
+    prices,
+    fxRates,
+    targetCurrency
+  );
+  if (
+    !portfolioValue.isCalculable ||
+    portfolioValue.valuationCents === null ||
+    benchmarkValue === null
+  ) {
+    return empty;
+  }
+
+  const cashFlowPortfolioValueCents = portfolioValue.valuationCents + dividendsCents;
+  const cashFlowBenchmarkValueCents = Math.round(benchmarkUnits * benchmarkValue);
+  const cashFlowDifferenceCents = cashFlowPortfolioValueCents - cashFlowBenchmarkValueCents;
+  const cashFlowDifferencePercent =
+    cashFlowBenchmarkValueCents > 0 ? cashFlowDifferenceCents / cashFlowBenchmarkValueCents : null;
+  return {
+    cashFlowPortfolioValueCents,
+    cashFlowBenchmarkValueCents,
+    cashFlowDifferenceCents,
+    cashFlowDifferencePercent,
+  };
 }
 
 /**
@@ -230,6 +319,10 @@ export function computePortfolioAnalytics(
       sharpeRatio: null,
       benchmarkPerfFromOrigin: null,
       benchmarkPerf12Months: null,
+      cashFlowPortfolioValueCents: null,
+      cashFlowBenchmarkValueCents: null,
+      cashFlowDifferenceCents: null,
+      cashFlowDifferencePercent: null,
       monthlyValuations: [],
     };
   }
@@ -287,7 +380,7 @@ export function computePortfolioAnalytics(
     );
     const vCurr = vCurrVal.isCalculable ? vCurrVal.valuationCents : null;
 
-    const { netCashFlowCents, dividendsCents } = computeMonthlyFlows(
+    const { netCashFlowCents, weightedCashFlowCents, dividendsCents } = computeMonthlyFlows(
       dPrev,
       dCurr,
       transactions,
@@ -300,7 +393,11 @@ export function computePortfolioAnalytics(
     let returnPercent: number | null = null;
     if (vPrev !== null && vCurr !== null) {
       if (vPrev > 0) {
-        returnPercent = (vCurr - vPrev - netCashFlowCents + dividendsCents) / vPrev;
+        const modifiedDietzDenominator = vPrev + weightedCashFlowCents;
+        if (modifiedDietzDenominator > 0) {
+          returnPercent =
+            (vCurr - vPrev - netCashFlowCents + dividendsCents) / modifiedDietzDenominator;
+        }
       } else if (vPrev === 0) {
         if (netCashFlowCents > 0) {
           returnPercent = (vCurr - netCashFlowCents + dividendsCents) / netCashFlowCents;
@@ -419,6 +516,17 @@ export function computePortfolioAnalytics(
     sharpeRatio = (annualizedReturn - 0.02) / annualizedVolatility;
   }
 
+  const cashFlowComparison = computeCashFlowComparison(
+    today,
+    transactions,
+    assets,
+    prices,
+    fxRates,
+    benchmark,
+    targetCurrency,
+    splits
+  );
+
   return {
     hasHistory: true,
     benchmarkSymbol: benchmark ? benchmark.symbol : null,
@@ -430,6 +538,7 @@ export function computePortfolioAnalytics(
     sharpeRatio,
     benchmarkPerfFromOrigin,
     benchmarkPerf12Months,
+    ...cashFlowComparison,
     monthlyValuations,
   };
 }
