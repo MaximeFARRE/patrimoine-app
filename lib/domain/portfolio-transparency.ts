@@ -133,14 +133,16 @@ export function inferExposureProfile(asset: ExposureAsset): ExposureProfile {
   if (asset.assetType === 'cash_equivalent' || /fonds euro|cash/i.test(text)) {
     return withPocket(asset, 'CASH_EUR', { assetClass: 'Liquidités', geography: 'Zone euro' });
   }
-  if (asset.symbol.startsWith('US') && !/fund|fonds|etf/i.test(text)) {
+  if (asset.symbol.startsWith('US') && !/\b(?:fund|fonds|etf)\b/i.test(text)) {
     return withPocket(asset, 'US', {
       assetClass: 'Action',
       geography: 'États-Unis',
       transparencyMode: 'direct',
     });
   }
-  const etfRule = ETF_RULES.find((rule) => rule.pattern.test(text));
+  const isIndexFund =
+    asset.assetType === 'etf' || /\bucits etf\b|msci|stoxx|s&p|us tech esg/i.test(text);
+  const etfRule = isIndexFund ? ETF_RULES.find((rule) => rule.pattern.test(text)) : undefined;
   if (etfRule) {
     return withPocket(asset, etfRule.pocket, {
       assetClass: 'ETF',
@@ -151,7 +153,21 @@ export function inferExposureProfile(asset: ExposureAsset): ExposureProfile {
       proxyTicker: etfRule.proxy,
     });
   }
-  if (/small|mid.?cap/i.test(text)) {
+  if (asset.symbol.startsWith('FR') && asset.assetType === 'action') {
+    return withPocket(asset, 'EUROPE', {
+      assetClass: 'Action',
+      geography: 'Europe',
+      transparencyMode: 'direct',
+    });
+  }
+  if (/^(?:CN|HK)/.test(asset.symbol) && asset.assetType === 'action') {
+    return withPocket(asset, 'EMERGING', {
+      assetClass: 'Action',
+      geography: 'Marchés émergents',
+      transparencyMode: 'direct',
+    });
+  }
+  if (/small|\bmid\b|mid.?cap/i.test(text)) {
     return withPocket(asset, 'EUROPE_SMALL', { geography: 'Europe', style: 'Small & Mid Cap' });
   }
   if (/emergent|emerging/i.test(text)) {
