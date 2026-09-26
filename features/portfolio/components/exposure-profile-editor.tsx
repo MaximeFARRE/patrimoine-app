@@ -40,8 +40,8 @@ export function ExposureProfileEditor({ assets }: { assets: EditableExposureAsse
       <div className="border-b border-slate-200 px-5 py-4">
         <h2 className="font-semibold text-slate-950">Classification des actifs</h2>
         <p className="mt-1 text-xs text-slate-500">
-          Les valeurs détectées automatiquement restent toujours modifiables. La poche détermine le
-          benchmark de comparaison.
+          Les valeurs déduites localement restent modifiables. La poche détermine le benchmark de
+          comparaison.
         </p>
       </div>
       <div className="divide-y divide-slate-100">
@@ -55,9 +55,13 @@ export function ExposureProfileEditor({ assets }: { assets: EditableExposureAsse
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2 text-xs text-slate-500">
-                {asset.holdingCount > 0 && <span>{asset.holdingCount} sous-jacents</span>}
-                <span className="rounded-full bg-slate-100 px-2 py-1">
-                  {asset.profile.source === 'manual' ? 'Manuel' : 'Auto'}
+                {asset.holdingCount > 0 && (
+                  <span className="rounded-full bg-blue-100 px-2 py-1 text-blue-800">
+                    Yahoo via {asset.profile.proxyTicker} · {asset.holdingCount} lignes
+                  </span>
+                )}
+                <span className="rounded-full bg-amber-100 px-2 py-1 text-amber-900">
+                  {asset.profile.source === 'manual' ? 'Classé manuellement' : 'Déduit localement'}
                 </span>
               </div>
             </summary>
@@ -73,6 +77,12 @@ export function ExposureProfileEditor({ assets }: { assets: EditableExposureAsse
                 value={asset.profile.referenceIndex ?? ''}
               />
               <input name="proxyTicker" type="hidden" value={asset.profile.proxyTicker ?? ''} />
+              <p className="mb-3 text-xs text-slate-500">
+                Classification :{' '}
+                {asset.profile.source === 'manual'
+                  ? 'saisie manuelle'
+                  : 'règles locales fondées sur le type, l’ISIN et le nom — pas Yahoo Finance'}
+              </p>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <Field label="Classe d’actifs">
                   <select
