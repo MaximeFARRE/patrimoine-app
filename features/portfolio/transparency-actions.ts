@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 
 import { getDb } from '@/lib/db/client';
 import { migrateDatabase } from '@/lib/db/migrations';
+import { syncPortfolioExposures } from '@/lib/legacy/sync-market-data';
 import {
   POCKET_BENCHMARKS,
   type ExposureProfile,
@@ -53,5 +54,14 @@ export async function updateExposureProfileAction(formData: FormData): Promise<v
     source: 'manual',
   };
   saveExposureProfile(db, profile);
+  revalidatePath('/portefeuille/transparence');
+}
+
+export async function syncPortfolioExposuresAction(): Promise<void> {
+  migrateDatabase();
+  const result = await syncPortfolioExposures();
+  if (!result.success) {
+    throw new Error(result.error || 'La synchronisation des sous-jacents a échoué.');
+  }
   revalidatePath('/portefeuille/transparence');
 }
