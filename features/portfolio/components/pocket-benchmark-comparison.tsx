@@ -17,7 +17,7 @@ function PerformanceValue({ value }: { value: number | null }) {
 }
 
 export function PocketBenchmarkComparison({ pockets }: { pockets: PocketPerformance[] }) {
-  const [selectedKey, setSelectedKey] = useState(pockets[0]?.pocketKey ?? '');
+  const [selectedKey, setSelectedKey] = useState<string>(pockets[0]?.pocketKey ?? '');
   const pocket = pockets.find((item) => item.pocketKey === selectedKey) ?? pockets[0];
 
   if (!pocket) {
