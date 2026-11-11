@@ -330,6 +330,10 @@ export function TrImportClient({ assets, scope }: { assets: TrAssetOption[]; sco
 
   // Upgrade pytr package
   async function handleUpdatePytr() {
+    if (!window.confirm('Mettre à jour pytr depuis PyPI ? Cette opération modifie Python local.')) {
+      return;
+    }
+
     setUpdatingPytr(true);
     setUpdateMessage(null);
     setError(null);

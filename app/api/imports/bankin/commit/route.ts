@@ -4,19 +4,13 @@ import {
   importBankinCsv,
   type BankinImportDecisions,
 } from '@/features/imports/bankin-import-service';
+import { getImportFile, parseOptionalPersonId } from '@/lib/http/import-input';
 
 export async function POST(request: Request) {
   try {
     const formData = await request.formData();
-    const file = formData.get('file');
-
-    if (!(file instanceof File)) {
-      throw new Error('Fichier Bankin manquant');
-    }
-
-    const personIdValue = formData.get('personId');
-    const personId =
-      typeof personIdValue === 'string' && personIdValue.length > 0 ? Number(personIdValue) : null;
+    const file = getImportFile(formData.get('file'), 'Fichier Bankin');
+    const personId = parseOptionalPersonId(formData.get('personId'));
 
     const decisions = parseDecisions(formData.get('decisions'));
     const content = await file.text();
