@@ -75,44 +75,9 @@ export function migrateDatabase(): void {
     }
   }
 
-  const importRowsCheck = db
-    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='import_rows'")
-    .get();
-  if (importRowsCheck) {
-    addColumnIfMissing('import_rows', 'source_row_id', 'TEXT');
-    addColumnIfMissing('import_rows', 'source_account_id', 'TEXT');
-    addColumnIfMissing('import_rows', 'source_category_id', 'TEXT');
-    addColumnIfMissing('import_rows', 'transaction_hash', 'TEXT');
-    addColumnIfMissing('import_rows', 'status', "TEXT NOT NULL DEFAULT 'imported'");
-  }
-
-  const categoryMappingsCheck = db
-    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='category_mappings'")
-    .get();
-  if (categoryMappingsCheck) {
-    addColumnIfMissing('category_mappings', 'source_category_id', 'TEXT');
-  }
-
   const schemaPath = join(process.cwd(), 'lib', 'db', 'schema.sql');
   const schema = readFileSync(schemaPath, 'utf8');
   db.exec(schema);
-
-  db.prepare(
-    `
-    CREATE TABLE IF NOT EXISTS asset_splits (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
-      date TEXT NOT NULL,
-      ratio REAL NOT NULL CHECK (ratio > 0),
-      source TEXT NOT NULL DEFAULT 'manual',
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      UNIQUE(asset_id, date)
-    )
-    `
-  ).run();
-  db.prepare(
-    'CREATE INDEX IF NOT EXISTS idx_asset_splits_asset_date ON asset_splits(asset_id, date)'
-  ).run();
 
   const transactionColumns = getColumnSet('transactions');
   if (!transactionColumns.has('is_internal_transfer')) {
